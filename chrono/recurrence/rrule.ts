@@ -1,14 +1,10 @@
-import {
-  DateUnit,
-  Month,
-  NaiveDate,
-  PartialDate,
-  Result,
-  Tzname,
-  Weekday,
-  err,
-  ok,
-} from "../mod.ts";
+import { DateUnit } from "../units/date-unit.ts";
+import { Month } from "../units/month.ts";
+import { NaiveDate } from "../naive-date.ts";
+import { PartialDate } from "../units/partial-date.ts";
+import { err, ok, Result } from "../result.ts";
+import { Tzname } from "../timezone.ts";
+import { Weekday } from "../units/weekday.ts";
 import { TentoMath } from "../utils.ts";
 import { ExDate } from "./exdate.ts";
 import { frequencies, Frequency } from "./frequency.ts";

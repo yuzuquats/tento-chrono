@@ -1,4 +1,7 @@
-import { erm, NaiveDateTime, Result, TimezoneRegion, Tzname } from "../mod.ts";
+import { erm, Result } from "../result.ts";
+import { NaiveDateTime } from "../naive-datetime.ts";
+import { TimezoneRegion } from "../timezone-region.ts";
+import { Tzname } from "../timezone.ts";
 import { formatICalParameter, ICalAttributes, splitICalProperty, unquoteICalParameter } from "./ical-attributes.ts";
 import { IsoDate, readIsoDate } from "./iso-date.ts";
 import { NaiveTime } from "../naive-time.ts";
