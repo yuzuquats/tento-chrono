@@ -24,15 +24,9 @@ import type { Option } from "../option.ts";
 import type { RRule } from "./rrule.ts";
 import type { TimezoneRegion } from "../timezone-region.ts";
 import type { RruleJsCalendar } from "./rrule-js-calendar.ts";
+import type { ContinuousCalendar } from "./rule-calendar.ts";
 import { dateutilBackwardClock, validateDateutilExpandedClock } from "./dateutil-clock.ts";
 import { RecurrenceExpansionLimitError } from "./generation-limit.ts";
-import {
-  googleDateToGregorian,
-  googleDateToNominal,
-  googleNominalToDate,
-  gregorianToGoogleDate,
-  gregorianToGoogleDateOnOrBefore,
-} from "./google-julian-calendar.ts";
 
 export namespace RRuleInstances {
   const JS_DATE_LIMIT = 8_640_000_000_000_000;
@@ -119,9 +113,8 @@ export namespace RRuleInstances {
     const cutoff = Math.min(horizonMs, untilWall?.mse ?? (untilDay != null
       ? (untilDay.dse + (useGoogleCalendarBehavior ? 0 : 1)) * Time.MS_PER_DAY - 1 : Infinity));
     let emitted = 0;
-    const calendar = options?.googleJulianCalendar;
-    const startDate = calendar === "nominal" ? googleDateToNominal(dtstart.date)
-      : calendar === "continuous" ? googleDateToGregorian(dtstart.date) : dtstart.date;
+    const calendar = options?.calendar;
+    const startDate = calendar != null ? calendar.toAxis(dtstart.date) : dtstart.date;
     const startMse = startDate.mse + dtstart.time.toMs;
     for (const candidate of candidates(
       rule, dtstart, useGoogleCalendarBehavior, generationLimit, ignoreTimeParts, cutoff,
@@ -136,10 +129,10 @@ export namespace RRuleInstances {
       if (candidate.mse < startMse && !rewoundYear &&
         !options?.dateutilCheckUntilBeforeStart && referenceCalendar == null) continue;
 
-      const date = calendar === "nominal" ? googleNominalToDate(candidate.date)
-        : calendar === "continuous" ? gregorianToGoogleDate(candidate.date) ??
+      const date = calendar?.layout === "nominal" ? calendar.fromAxis(candidate.date)
+        : calendar?.layout === "continuous" ? calendar.fromAxis(candidate.date) ??
           (options?.bymonth?.length || options?.bymonthday?.length || options?.bynthday?.length
-            ? gregorianToGoogleDate(candidate.date.addDays(1))
+            ? calendar.fromAxis(candidate.date.addDays(1))
             : null)
         : candidate.date;
       if (date == null) {
@@ -521,14 +514,14 @@ export namespace RRuleInstances {
     for (const value of selected) if (value != null) yield value;
   }
 
-  function googleWeekNumber(date: NaiveDate, weekStart: Weekday, julianCalendar: boolean): number {
+  function googleWeekNumber(date: NaiveDate, weekStart: Weekday, julianCalendar: ContinuousCalendar | undefined): number {
     const daysIntoWeek = (date.dayOfWeek.dow - weekStart.dow + 7) % 7;
     const week = date.addDays(-daysIntoWeek);
     // The week containing January 1 is week zero, even when it starts in December.
     const end = week.addDays(6);
-    const year = julianCalendar ? gregorianToGoogleDateOnOrBefore(end).yr : end.yr;
+    const year = julianCalendar ? julianCalendar.fromAxisOnOrBefore(end).yr : end.yr;
     const january = NaiveDate.fromYmd1Exp(year, 1, 1);
-    const first = julianCalendar ? googleDateToGregorian(january) : january;
+    const first = julianCalendar ? julianCalendar.toAxis(january) : january;
     const lead = (first.dayOfWeek.dow - weekStart.dow + 7) % 7;
     return (week.dse - first.dse + lead) / 7;
   }
@@ -572,10 +565,11 @@ export namespace RRuleInstances {
       : 0;
     const referenceTime = (day: NaiveDate, offset: number) => rruleJsWallTime(day.mse + offset);
 
-    const julianCalendar = options?.googleJulianCalendar === "continuous";
-    const axisStart = julianCalendar ? googleDateToGregorian(dtstart.date) : dtstart.date;
-    const axisStartMse = options?.googleJulianCalendar === "nominal"
-      ? googleDateToNominal(dtstart.date).mse + dtstart.time.toMs
+    const calendar = options?.calendar;
+    const julianCalendar = calendar?.layout === "continuous" ? calendar : undefined;
+    const axisStart = julianCalendar ? julianCalendar.toAxis(dtstart.date) : dtstart.date;
+    const axisStartMse = calendar?.layout === "nominal"
+      ? calendar.toAxis(dtstart.date).mse + dtstart.time.toMs
       : axisStart.mse + dtstart.time.toMs;
     let start: NaiveDate.MaybeValid = options?.dateutilPeriodStart ??
       (options?.rfcWeekYear
@@ -606,7 +600,7 @@ export namespace RRuleInstances {
       // BYWEEKNO may select the preceding year's final days.
       const slack = props.options?.periodLookbehindDays ?? 0;
       const firstDate = julianCalendar
-        ? gregorianToGoogleDateOnOrBefore(firstDay.castValid())
+        ? julianCalendar.fromAxisOnOrBefore(firstDay.castValid())
         : firstDay;
       const earliest = (firstDate.dse - slack) * Time.MS_PER_DAY + earliestTime;
       if (earliest > horizonMs) return;

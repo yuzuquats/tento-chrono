@@ -12,7 +12,7 @@ import { Weekday } from "../units/weekday.ts";
 import { Year } from "../units/year.ts";
 import { readAsciiDigitPair } from "../utils.ts";
 import { Frequency } from "./frequency.ts";
-import { googleUsesWrappedYearlyPeriods, googleYearlyOrdinalRewinds } from "./google-yearly-day-wrap.ts";
+import { GOOGLE_YEARLY_DAY_WRAP, googleUsesWrappedYearlyPeriods, googleYearlyOrdinalRewinds } from "./google-yearly-day-wrap.ts";
 import { RecurrenceExpansionLimitError } from "./generation-limit.ts";
 import {
   calendarContentLines,
@@ -58,6 +58,8 @@ import { IsoDate } from "./iso-date.ts";
 import { resolveGoogleDateTimezone } from "./google-timezones.ts";
 import {
   googleDateToGregorian,
+  GOOGLE_CONTINUOUS_CALENDAR,
+  GOOGLE_NOMINAL_CALENDAR,
   googleUsesJulianCalendar,
   gregorianToGoogleDateOnOrBefore,
 } from "./google-julian-calendar.ts";
@@ -1260,7 +1262,7 @@ export class RecurrenceSeries {
       };
     }
     const wrappedGoogle = (rule: Recurrence) =>
-      this.profile === "google" && rule.inner.rrule?.inner.options?.googleYearlyDayWrap === true;
+      this.profile === "google" && rule.inner.rrule?.inner.options?.yearlyDayWrap != null;
     const build = (rule: Recurrence, policy: RecurrenceComposition) =>
       this.buildGenerator(rule, wrappedGoogle(rule) ? { ...policy, scanGoogleYearlyHorizon: true } : policy, generationLimit);
     if (this.profile === "rfc5545") {
@@ -2711,8 +2713,10 @@ function profileRecurrence(
     const start = raw.dtstart?.dates[0]?.date;
     if (start != null && options != null) {
       const julianCalendar = googleUsesJulianCalendar(start) && options.bymonth?.[0] !== 13;
-      const calendar = rule.inner.freq === "daily" && options.bymonthday?.length ? "nominal" : "continuous";
-      let adjusted: typeof options = julianCalendar ? { ...options, googleJulianCalendar: calendar } : options;
+      const calendar = rule.inner.freq === "daily" && options.bymonthday?.length
+        ? GOOGLE_NOMINAL_CALENDAR
+        : GOOGLE_CONTINUOUS_CALENDAR;
+      let adjusted: typeof options = julianCalendar ? { ...options, calendar } : options;
       if (rule.inner.freq === "weekly") {
         const interval = options.interval ?? 1;
         const positions = options.bysetpos;
@@ -2749,7 +2753,7 @@ function profileRecurrence(
     const options = rule.inner.options;
     if (start != null && options != null && googleUsesJulianCalendar(start) &&
       options.bymonth?.[0] !== 13) {
-      rule = new RRule({ ...rule.inner, options: { ...options, googleJulianCalendar: "nominal" } }, rule.parameterOrder);
+      rule = new RRule({ ...rule.inner, options: { ...options, calendar: GOOGLE_NOMINAL_CALENDAR } }, rule.parameterOrder);
       raw = new ICalendar.Raw({ ...raw.lines, rrule: rule }, raw.order);
     }
   }
@@ -2761,7 +2765,7 @@ function profileRecurrence(
       if (options.interval != null) {
         const rewind = googleYearlyOrdinalRewinds(start.yr, options.interval);
         if (rewind || googleUsesWrappedYearlyPeriods(start.yr, options.interval)) {
-          adjusted = { ...adjusted, googleYearlyDayWrap: true, googleYearlyOrdinalRewind: rewind };
+          adjusted = { ...adjusted, yearlyDayWrap: GOOGLE_YEARLY_DAY_WRAP, googleYearlyOrdinalRewind: rewind };
         }
       }
       if (options.bymonthday?.length && !options.bymonth?.length && !options.byyearday?.length) {

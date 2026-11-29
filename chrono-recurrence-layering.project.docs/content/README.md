@@ -429,6 +429,34 @@ alone and 18 merge with a same-named class. Decide after phase 5, using the
 eager-size gate's measured remainder.
 ```
 
+```review-callout
+kind: decision
+title: Agent-chosen, pending operator review — CRL-5, the generator takes calendar objects, not calendar tags
+Before: `RRuleLike.options.googleJulianCalendar` was a `"continuous" | "nominal"`
+tag. `rrule.ts` and `instances.ts` imported Google's conversion functions and
+filters to act on it.
+After: the option is `calendar: RuleCalendar`. Its `layout` says which of the
+two walks the generator does, and its methods do the conversion and
+filtering. The reader that sets the option supplies the object, so the
+generator loads no calendar code.
+Why: the two walks differ in control flow, not only in which function they
+call. The nominal daily walk steps a month at a time, and the continuous walk
+refilters written days. So the core keeps both walks and drops only the
+import.
+Strongest alternative: one interface with no `layout`, and the generator
+calling optional hooks. That makes the generator branch on which hooks exist,
+which is the tag again under another name.
+Tradeoff: `layout` still names two walks in the core, so a third calendar that
+needs a third walk adds a layout.
+`googleYearlyOrdinalRewind` stays a boolean for now. It needs no import, and
+`recurrence.ts` reads it eleven times. Its name moves in a later slice.
+State: implemented in slice 1 (Change-Id `I5c0e8a71d2f94b36`). `RRuleLike` is
+exported from `mod.ts`, so the rename is a public type change. No caller in
+the workspace sets either field; only Google's reader does.
+Reverse: revert that one commit to restore the tag and the imports. No
+persisted data carries either field.
+```
+
 ## Phases
 
 1. **Barrel fix and an eager-size gate, with no API change.** Done.
@@ -455,9 +483,30 @@ eager-size gate's measured remainder.
      all-day monthly rule. Read-and-query takes 36–225 µs on the benchmark host.
 2. **Behaviour names for the shared flags,** moving dialect helpers out of
    `rrule.ts`, `instances.ts` and `recurrence.ts` behind injected behaviour
-   (`googleJulianCalendar`, `dateutilBoundedCalendar`, `rruleJsClock`,
-   `googleExcludedByRule`, `rruleJsExruleWindow`, …). The no-dialect-import
-   gate turns on when this lands.
+   (`dateutilBoundedCalendar`, `rruleJsClock`, `googleExcludedByRule`,
+   `rruleJsExruleWindow`, …). In progress, one slice per behaviour.
+   - Slice 1, the calendar (CRL-5), is done:
+     - `googleJulianCalendar: "continuous" | "nominal"` became
+       `calendar: RuleCalendar`, and `googleYearlyDayWrap: boolean` became
+       `yearlyDayWrap: YearlyDayWrap`.
+     - The types live in `chrono/recurrence/rule-calendar.ts`, which loads
+       nothing. Google's reader in `series.ts` supplies
+       `GOOGLE_CONTINUOUS_CALENDAR`, `GOOGLE_NOMINAL_CALENDAR` and
+       `GOOGLE_YEARLY_DAY_WRAP`.
+     - `rrule.ts` now imports no dialect module, and `instances.ts` and
+       `recurrence.ts` no longer import `google-julian-calendar.ts`.
+     - The full suite is unchanged: 11,811 passed, 0 failed.
+   - The no-dialect-import gate is on from slice 1, as an allowance that only
+     shrinks. `tests/test_recurrence_dialect_imports.deno.test.ts` lists each
+     shared module's remaining dialect imports. It fails on a new import, and
+     on an entry that is no longer used.
+     - After slice 1: `instances.ts` → `dateutil-clock.ts`; `vtimezone.ts` →
+       `series.ts`; `recurrence.ts` → `dateutil-posix`, `dateutil-tzif`,
+       `google-calendar-utils`, `google-timezones`, `graph`,
+       `rrule-js-calendar` and `series`.
+     - Run against the tree before slice 1, it reports exactly the three
+       imports slice 1 removed.
+     - Phase 2 is done when the allowance is empty.
    - Prefixed flags are not the only dialect fields in the rule options type
      (`rrule.ts:15-90`). Some unprefixed fields carry one dialect's behaviour.
      Phase 2 must classify `byeaster`, a dateutil and rrule.js extension, and

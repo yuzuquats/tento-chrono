@@ -17,7 +17,6 @@ import {
   startDateMatchesByday,
 } from "./google-calendar-utils.ts";
 import { ExDate } from "./exdate.ts";
-import { GOOGLE_REFORM_GAP_DAYS } from "./google-julian-calendar.ts";
 import {
   ICalAttributes,
   calendarContentLines,
@@ -1181,7 +1180,7 @@ export class GoogleEventGenerator {
     // The library clock can traverse its axis out of order.
     const wallWindow = rrule?.inner.options?.rruleJsClock ? undefined : { endMse: -Infinity };
     const wallGenerator = rrule?.inner.options?.rfcWeekYear || rrule?.inner.options?.rruleJsClock ||
-        rrule?.inner.options?.googleJulianCalendar || rrule?.inner.options?.googlePositiveWeeklyPositions ||
+        rrule?.inner.options?.calendar != null || rrule?.inner.options?.googlePositiveWeeklyPositions ||
         clipFirstWeek || countRepeatedSetPositions ||
         shouldUseTimeParts(recurrence.inner)
       ? RRuleInstances.scan(
@@ -1227,7 +1226,7 @@ export class GoogleEventGenerator {
     const clockCarry = rrule != null
       ? RRuleInstances.rruleJsClockLookahead(rrule, startLocal, ignoreTimeParts)
       : 0;
-    const wallLookaheadMs = clock?.googleJulianCalendar === "nominal" ? GOOGLE_REFORM_GAP_DAYS * MS_PER_DAY
+    const wallLookaheadMs = clock?.calendar?.layout === "nominal" ? clock.calendar.maxShiftDays * MS_PER_DAY
       : overlapsWeek ? 7 * MS_PER_DAY + clockCarry
       : Math.max(clockCarry, unorderedClock || couldUseHostClock || carriesBack ? MS_PER_DAY : 0);
 

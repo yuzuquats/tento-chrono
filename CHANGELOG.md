@@ -38,3 +38,13 @@
   `FREQ=YEARLY;BYWEEKNO=10,20,-53;BYSETPOS=1`, the first occurrence is
   December 30, 2019 at 00:00 UTC. Previously it was January 1, 2020 at
   00:00 UTC.
+- The `RRule` options `googleJulianCalendar` and `googleYearlyDayWrap` are
+  removed. Google's reader now sets `calendar` and `yearlyDayWrap` to
+  objects that carry that behaviour, so a rule that needs Google's Julian
+  calendar comes from `Recurrence.fromICalendar(…, { profile: "google" })`.
+  A hand-built rule that still sets `googleJulianCalendar` walks the
+  proleptic Gregorian calendar, and one that sets `googleYearlyDayWrap` loses
+  Google's handling of yearly day ordinals that wrap into a neighbouring
+  year. For example, a daily `BYDAY=MO;COUNT=3` rule from
+  January 1, 1500 with `googleJulianCalendar: "continuous"` now returns
+  January 1, 8 and 15. Previously it returned January 6, 13 and 20.

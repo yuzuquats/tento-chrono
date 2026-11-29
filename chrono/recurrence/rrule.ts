@@ -8,11 +8,10 @@ import { Weekday } from "../units/weekday.ts";
 import { TentoMath } from "../utils.ts";
 import { ExDate } from "./exdate.ts";
 import { frequencies, Frequency } from "./frequency.ts";
-import { googleJulianDayFilter, googleJulianPeriodFilter, googleJulianWeekFilter } from "./google-julian-calendar.ts";
 import { ICalAttributes, icalPropertyName, splitICalProperty } from "./ical-attributes.ts";
-import { googleWrappedYearlyFilter } from "./google-yearly-day-wrap.ts";
 import { IsoDate } from "./iso-date.ts";
 import type { Option, Optional } from "../option.ts";
+import type { RuleCalendar, YearlyDayWrap } from "./rule-calendar.ts";
 import type { TimezoneRegion } from "../timezone-region.ts";
 import type { Month1 } from "../units/units.ts";
 
@@ -54,11 +53,11 @@ export interface RRuleLike {
     ordinalWeekdayPeriod: "year" | "month";
     /** Wrapped Google day stride for a weekly rule with implicit BYDAY. */
     googleWeeklyCadence: { start: NaiveDate; days: number };
-    /** Google yearly periods whose day ordinals wrap into the calendar. */
-    googleYearlyDayWrap: boolean;
+    /** Yearly periods whose day ordinals wrap into a neighbouring year. */
+    yearlyDayWrap: YearlyDayWrap;
     googleYearlyOrdinalRewind: boolean;
-    /** Use the Julian-to-Gregorian calendar for an early Google master. */
-    googleJulianCalendar: "continuous" | "nominal";
+    /** The calendar the rule's dates are written in, when it is not the proleptic Gregorian one. */
+    calendar: RuleCalendar;
     /** Google retains a positive weekly position until the week number changes. */
     googlePositiveWeeklyPositions: boolean;
     bymonth: number[];
@@ -648,7 +647,7 @@ export class RRule {
       hasWeekNoFilter &&
       (this.inner.freq === "monthly" || this.inner.freq === "weekly");
 
-    if (options?.googleJulianCalendar === "nominal" && this.inner.freq === "daily") {
+    if (options?.calendar?.layout === "nominal" && this.inner.freq === "daily") {
       step = DateUnit.months(1);
     } else if (shouldUseWeeklyStep) {
       step = DateUnit.weeks(1);
@@ -829,17 +828,18 @@ export class RRule {
 
     // BYMONTH limits dates selected within a week, including yearly BYWEEKNO.
     if (monthFilter != null && filterDaysByMonth) filters.push(monthFilter);
-    const julianDays = options?.googleJulianCalendar === "continuous" &&
-        (options.bymonth?.length || options.bymonthday?.length || options.bynthday?.length)
-      ? googleJulianDayFilter(options)
+    const calendar = options?.calendar;
+    const julianDays = calendar?.layout === "continuous" &&
+        (options!.bymonth?.length || options!.bymonthday?.length || options!.bynthday?.length)
+      ? calendar.dayFilter(options!)
       : undefined;
     const standard = filters.length === 1 ? filters[0]
       : filters.length > 1 ? NaiveDate.Filter.compose(filters) : NaiveDate.Filter.identity();
     let composed = standard;
-    if (options?.googleJulianCalendar === "nominal") {
+    if (calendar?.layout === "nominal") {
       composed = hasYearlyByweekno && googleYearlyStart != null
-        ? googleJulianWeekFilter(options, googleYearlyStart, standard)
-        : googleJulianPeriodFilter(options, this.inner.freq);
+        ? calendar.weekFilter(options!, googleYearlyStart, standard)
+        : calendar.periodFilter(options!, this.inner.freq);
     } else if (julianDays != null) {
       composed = wrappedDays == null ? julianDays : NaiveDate.Filter.compose([wrappedDays, julianDays]);
     }
@@ -912,25 +912,26 @@ export class RRule {
       filterOptions.weekStart = options?.wkst ?? Weekday.MON;
     }
     filterOptions.filter = filter;
-    if (options?.googleYearlyDayWrap) {
+    const wrap = options?.yearlyDayWrap;
+    if (wrap != null) {
       const julian = hasYearlyByweekno && googleYearlyStart != null
-        ? googleJulianWeekFilter(options, googleYearlyStart, standard)
-        : googleJulianPeriodFilter(options, this.inner.freq);
+        ? wrap.calendar.weekFilter(options!, googleYearlyStart, standard)
+        : wrap.calendar.periodFilter(options!, this.inner.freq);
       // Google accepts one clock value per field for an override. In that
       // case each distinct day contributes one position to the timed grid.
-      const singleClock = [options.byhour, options.byminute, options.bysecond]
+      const singleClock = [options!.byhour, options!.byminute, options!.bysecond]
         .every((values) => values == null || values.length <= 1);
       const highestPositiveRank = setpos?.length && setpos.every((position) => position > 0) && (rankDays || singleClock)
         ? Math.max(...setpos)
         : undefined;
-      Object.assign(filterOptions, googleWrappedYearlyFilter(
+      Object.assign(filterOptions, wrap.filter(
         interval,
         composed,
         julian,
-        options.googleJulianCalendar === "nominal",
+        calendar?.layout === "nominal",
         rankDays ? setpos : undefined,
         highestPositiveRank,
-        options.googleYearlyOrdinalRewind === true,
+        options!.googleYearlyOrdinalRewind === true,
       ));
     }
     filterOptions.periodLookbehindDays = step.type === "year" && hasWeekNoFilter && options?.libraryWeekNumberStart == null ? 7 : 0;

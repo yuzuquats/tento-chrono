@@ -1,6 +1,7 @@
 import { NaiveDate } from "../naive-date.ts";
 import type { DaysSinceEpoch } from "../units/units.ts";
-import { googleDateToNominal, googleNominalToDate } from "./google-julian-calendar.ts";
+import { GOOGLE_NOMINAL_CALENDAR, googleDateToNominal, googleNominalToDate } from "./google-julian-calendar.ts";
+import type { YearlyDayWrap } from "./rule-calendar.ts";
 
 const FIRST_JULIAN_DAY = 1721424;
 const UNIX_EPOCH_JULIAN_DAY = 2440588;
@@ -374,3 +375,9 @@ function* googleWrappedYearlyPeriods(
     if (!adjacentRepeat || retained != null) yield period;
   }
 }
+
+/** Google's wrapped yearly periods, ranking years before the common era on its Julian calendar. */
+export const GOOGLE_YEARLY_DAY_WRAP: YearlyDayWrap = {
+  calendar: GOOGLE_NOMINAL_CALENDAR,
+  filter: googleWrappedYearlyFilter,
+};

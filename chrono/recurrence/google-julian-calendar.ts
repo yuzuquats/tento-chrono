@@ -2,6 +2,7 @@ import { NaiveDate } from "../naive-date.ts";
 import type { PartialDate } from "../units/partial-date.ts";
 import { Weekday } from "../units/weekday.ts";
 import type { RRuleLike } from "./rrule.ts";
+import type { ContinuousCalendar, NominalCalendar } from "./rule-calendar.ts";
 
 const GREGORIAN_CUTOVER = NaiveDate.fromYmd1Exp(1582, 10, 15);
 // The nominal axis preserves a slot for each written October date.
@@ -231,3 +232,24 @@ export function googleJulianWeekFilter(
     }
   };
 }
+
+/** Google's dates on their true days: Julian before the 1582 reform, Gregorian after. */
+export const GOOGLE_CONTINUOUS_CALENDAR: ContinuousCalendar = {
+  layout: "continuous",
+  toAxis: googleDateToGregorian,
+  fromAxis: gregorianToGoogleDate,
+  fromAxisOnOrBefore: gregorianToGoogleDateOnOrBefore,
+  dayFilter: googleJulianDayFilter,
+  periodFilter: googleJulianPeriodFilter,
+  weekFilter: googleJulianWeekFilter,
+};
+
+/** Google's dates as written labels, walked on the Gregorian axis and shifted across the reform gap. */
+export const GOOGLE_NOMINAL_CALENDAR: NominalCalendar = {
+  layout: "nominal",
+  toAxis: googleDateToNominal,
+  fromAxis: googleNominalToDate,
+  maxShiftDays: GOOGLE_REFORM_GAP_DAYS,
+  periodFilter: googleJulianPeriodFilter,
+  weekFilter: googleJulianWeekFilter,
+};
