@@ -185,6 +185,54 @@
       ]
     },
     {
+      "name": "an options object without unfold splits the same fold on whitespace",
+      "input": {
+        "lines": [
+          "DTSTART:20260306T090000Z",
+          "RRULE:FREQ=DAILY;CO",
+          " UNT=3"
+        ],
+        "profile": "rrule-js",
+        "rruleJsCompatible": false,
+        "rruleJsNow": "2026-03-08T12:34:56.000Z",
+        "rruleJsHostTimeZone": "UTC",
+        "through": "2027-03-10",
+        "checkpoints": [
+          "2026-03-06",
+          "2026-03-07",
+          "2026-03-08",
+          "2027-03-06"
+        ]
+      },
+      "expected": {
+        "error": "Unknown RRULE property 'CO'"
+      }
+    },
+    {
+      "name": "a forced set without unfold splits the same fold on whitespace",
+      "input": {
+        "lines": [
+          "DTSTART:20260306T090000Z",
+          "RRULE:FREQ=DAILY;CO",
+          " UNT=3"
+        ],
+        "profile": "rrule-js",
+        "rruleJsForceSet": true,
+        "rruleJsNow": "2026-03-08T12:34:56.000Z",
+        "rruleJsHostTimeZone": "UTC",
+        "through": "2027-03-10",
+        "checkpoints": [
+          "2026-03-06",
+          "2026-03-07",
+          "2026-03-08",
+          "2027-03-06"
+        ]
+      },
+      "expected": {
+        "error": "Unknown RRULE property 'CO'"
+      }
+    },
+    {
       "name": "an unsupported property can fail without an implicit start",
       "input": {
         "lines": [
