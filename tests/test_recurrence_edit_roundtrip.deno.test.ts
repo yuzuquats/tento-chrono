@@ -11,7 +11,7 @@ import { assertEquals } from "@std/assert";
 import { DateTime } from "../chrono/datetime.ts";
 import { NaiveDate } from "../chrono/naive-date.ts";
 import { IsoDate } from "../chrono/recurrence/iso-date.ts";
-import { splitRdatesAt } from "../chrono/recurrence/recurrence.ts";
+import { splitRdatesAt } from "../chrono/recurrence/recurrence-line-edits.ts";
 import { RRule } from "../chrono/recurrence/rrule.ts";
 import { TimezoneRegion } from "../chrono/timezone-region.ts";
 import { Utc } from "../chrono/timezone.ts";

@@ -20,7 +20,7 @@ import { assert, assertEquals, assertRejects } from "@std/assert";
 import { TimezoneRegion } from "../chrono/timezone-region.ts";
 import type { Tzname } from "../chrono/timezone.ts";
 import { ICalDateLine } from "../chrono/recurrence/ical-date-line.ts";
-import { Recurrence } from "../chrono/recurrence/recurrence.ts";
+import { Recurrence } from "../chrono/recurrence/one-rule-recurrence.ts";
 import { installTimezoneLoader } from "./utils.deno.ts";
 
 // The checked-in 2024b fixtures: a name outside them does not load (and the platform does not know these).

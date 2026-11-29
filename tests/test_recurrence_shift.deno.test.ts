@@ -7,7 +7,8 @@
 import { assertEquals } from "@std/assert";
 import { NaiveDate } from "../chrono/naive-date.ts";
 import { ICalendar } from "../chrono/recurrence/ical.ts";
-import { Recurrence, shiftRecurrenceLines } from "../chrono/recurrence/recurrence.ts";
+import { Recurrence } from "../chrono/recurrence/one-rule-recurrence.ts";
+import { shiftRecurrenceLines } from "../chrono/recurrence/recurrence-line-edits.ts";
 import { TimezoneRegion } from "../chrono/timezone-region.ts";
 import { Utc } from "../chrono/timezone.ts";
 import { installTimezoneLoader } from "./utils.deno.ts";

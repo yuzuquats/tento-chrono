@@ -9,7 +9,7 @@ import { assertEquals, assertThrows } from "@std/assert";
 import { DateTime } from "../chrono/datetime.ts";
 import { ICalendar } from "../chrono/recurrence/ical.ts";
 import { NaiveDate } from "../chrono/naive-date.ts";
-import { Recurrence } from "../chrono/recurrence/recurrence.ts";
+import { Recurrence } from "../chrono/recurrence/one-rule-recurrence.ts";
 import { RecurrenceSeries } from "../chrono/recurrence/series.ts";
 import { TimezoneRegion } from "../chrono/timezone-region.ts";
 import { Utc } from "../chrono/timezone.ts";

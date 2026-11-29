@@ -1,7 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { naivedate } from "../chrono/mod.ts";
 import { NaiveDate } from "../chrono/naive-date.ts";
-import { Recurrence } from "../chrono/recurrence/recurrence.ts";
+import { Recurrence } from "../chrono/recurrence/one-rule-recurrence.ts";
 import { installTimezoneLoader } from "./utils.deno.ts";
 
 installTimezoneLoader();

@@ -13,7 +13,7 @@
 import { assertEquals } from "@std/assert";
 import { NaiveDate, Weekday, naivedate } from "../chrono/mod.ts";
 import { ICalendar } from "../chrono/recurrence/ical.ts";
-import { Recurrence } from "../chrono/recurrence/recurrence.ts";
+import { Recurrence } from "../chrono/recurrence/one-rule-recurrence.ts";
 
 async function dates(dtstart: string, rule: string): Promise<string[]> {
   const raw = (await ICalendar.Raw.parse([`DTSTART;VALUE=DATE:${dtstart}`, `RRULE:${rule}`])).exp();

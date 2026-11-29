@@ -4,11 +4,11 @@ import { resolveGoogleDateTimezone } from "../chrono/recurrence/google-timezones
 import { ICalendar } from "../chrono/recurrence/ical.ts";
 import {
   exclusionsOfLines,
-  isExcludedInstance,
   type RecurrenceShift,
   shiftRecurrenceLines,
   splitRdatesAt,
-} from "../chrono/recurrence/recurrence.ts";
+} from "../chrono/recurrence/recurrence-line-edits.ts";
+import { isExcludedInstance } from "../chrono/recurrence/recurrence.ts";
 import { RRule } from "../chrono/recurrence/rrule.ts";
 import { Fixtures } from "./fixture-runner.deno.ts";
 import { installTimezoneLoader } from "./utils.deno.ts";

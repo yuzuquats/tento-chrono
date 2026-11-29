@@ -67,12 +67,12 @@ import {
   GoogleEventGenerator,
   maxOffsetMsNear,
   minOffsetMsNear,
-  Recurrence,
   RecurrenceComposition,
   recurrenceCoverageEnd,
   requireRecurrenceCoverage,
   rfcWallOffsetBound,
 } from "./recurrence.ts";
+import { Recurrence } from "./one-rule-recurrence.ts";
 import {
   parseRuleParts,
   RULE_NUMBER_PARTS,

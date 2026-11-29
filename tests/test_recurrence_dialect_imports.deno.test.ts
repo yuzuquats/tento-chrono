@@ -22,24 +22,24 @@ const SHARED = [
   "rfc5545.ts",
   "rrule.ts",
   "rule-calendar.ts",
+  "rule-days.ts",
   "vtimezone.ts",
 ];
 
-/** Google, dateutil, rrule.js and Graph modules, and the series that dispatches between them. */
-const isDialect = (name: string) => /^(google|dateutil|rrule-js|graph)/.test(name) || name === "series.ts";
+/**
+ * Modules that dispatch to the dialects: the series reader, the old one-rule
+ * `Recurrence` with its dialect entry points, and the line-edit helpers that
+ * default to Google's composition and timezone names.
+ */
+const DISPATCH = new Set(["series.ts", "one-rule-recurrence.ts", "recurrence-line-edits.ts"]);
+
+/** Google, dateutil, rrule.js and Graph modules, and the dispatching modules. */
+const isDialect = (name: string) => /^(google|dateutil|rrule-js|graph)/.test(name) || DISPATCH.has(name);
 
 /** Dialect modules each shared module may still import. Remove entries as phase 2 moves them out. */
 const ALLOWED: Record<string, string[]> = {
   "instances.ts": ["dateutil-clock.ts"],
-  "recurrence.ts": [
-    "dateutil-posix.ts",
-    "dateutil-tzif.ts",
-    "google-calendar-utils.ts",
-    "google-timezones.ts",
-    "graph.ts",
-    "rrule-js-calendar.ts",
-    "series.ts",
-  ],
+  "recurrence.ts": ["rrule-js-calendar.ts"],
   "vtimezone.ts": ["series.ts"],
 };
 

@@ -27,7 +27,7 @@ import "./page.deno.ts";
 import { assert, assertEquals } from "@std/assert";
 import { TimezoneRegion } from "../chrono/timezone-region.ts";
 import { ICalDateLine } from "../chrono/recurrence/ical-date-line.ts";
-import { Recurrence } from "../chrono/recurrence/recurrence.ts";
+import { Recurrence } from "../chrono/recurrence/one-rule-recurrence.ts";
 import type { Tzname } from "../chrono/timezone.ts";
 import { installTimezoneLoader } from "./utils.deno.ts";
 
