@@ -38,6 +38,7 @@ short windows. The default expands 100 years.
 deno bench --lock=bench/deno.lock --frozen --allow-env=CHRONO_YEARS bench/recurrence_bench.ts
 deno test --lock=bench/deno.lock --frozen bench/monthly_permutations.ts
 deno bench --lock=bench/deno.lock --frozen bench/monthly_permutations.ts
+deno bench --lock=bench/deno.lock --frozen bench/recurrence_read_bench.ts
 ```
 
 To capture one memory probe, keep V8's GC trace and the phase markers in
