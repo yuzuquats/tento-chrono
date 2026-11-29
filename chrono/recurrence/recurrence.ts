@@ -15,7 +15,7 @@ import {
 import { ICalDateLine } from "./ical-date-line.ts";
 import { ICalendar } from "./ical.ts";
 import { RRuleInstances } from "./instances.ts";
-import { RruleJsCalendar } from "./rrule-js-calendar.ts";
+import type { RruleJsCalendar } from "./rrule-js-calendar.ts";
 import type { MsSinceEpoch } from "../units/units.ts";
 import type { Option } from "../option.ts";
 import type { Recurrence } from "./one-rule-recurrence.ts";
@@ -852,13 +852,8 @@ export class GoogleEventGenerator {
     const setPositionCount = rrule?.inner.options?.bysetpos?.length ?? 0;
     const clipFirstWeek = composition.clipFirstWeek === true && rrule?.inner.freq === "weekly" && setPositionCount > 0;
     const countRepeatedSetPositions = composition.countRepeatedSetPositions === true && setPositionCount > 1;
-    const interval = rrule?.inner.options?.interval ?? 1;
-    const referenceCalendar = rrule?.inner.options?.rruleJsClock &&
-        (rrule.inner.freq === "weekly" || rrule.inner.options.rruleJsWeekNumbers != null ||
-          rrule.inner.options.rruleJsIntervalText != null || interval < 0 ||
-          !Number.isSafeInteger(interval) || startLocal.date.yr < 100 ||
-          (startLocal.mse < 0 && startLocal.time.ms !== 0))
-      ? new RruleJsCalendar(rrule, startLocal)
+    const referenceCalendar = rrule?.inner.options?.rruleJsClock
+      ? rrule.inner.options.referenceCalendar?.(rrule, startLocal)
       : undefined;
     const ignoreTimeParts = !rrule?.inner.options?.rruleJsClock && isDateOnlyDtstart(recurrence.inner);
     // The library clock can traverse its axis out of order.

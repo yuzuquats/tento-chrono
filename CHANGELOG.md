@@ -48,3 +48,9 @@
   year. For example, a daily `BYDAY=MO;COUNT=3` rule from
   January 1, 1500 with `googleJulianCalendar: "continuous"` now returns
   January 1, 8 and 15. Previously it returned January 6, 13 and 20.
+- An `RRule` with `rruleJsClock: true` takes rrule.js's reference calendar
+  from its `referenceCalendar` option, which the rrule.js reader sets. A
+  hand-built rule without it runs on the ordinary calendar. For example,
+  `FREQ=SECONDLY;COUNT=2;INTERVAL=-1` with `rruleJsClock: true`, run through
+  `GoogleEventGenerator`, now throws `RangeError: recurrence interval must be
+  a nonnegative safe integer`. Previously it returned the start instant.

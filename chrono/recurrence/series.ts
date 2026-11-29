@@ -54,6 +54,7 @@ import { DateutilPosixZone } from "./dateutil-posix.ts";
 import { dateutilSelectors, serializeDateutilRule } from "./dateutil-serialization.ts";
 import { DateutilTzif, type DateutilZone } from "./dateutil-tzif.ts";
 import { RRuleInstances } from "./instances.ts";
+import { rruleJsReferenceCalendar } from "./rrule-js-calendar.ts";
 import { IsoDate } from "./iso-date.ts";
 import { resolveGoogleDateTimezone } from "./google-timezones.ts";
 import {
@@ -412,7 +413,7 @@ export class RecurrenceSeries {
     }
     const clockUnit = this.profile === "rrule-js" ? RRULE_JS_CLOCK_UNITS[freq] : undefined;
     if (freq !== "daily" && clockUnit == null) return;
-    const { count, interval, wkst: _weekStart, rruleJsClock: _clock, rruleJsHostZone: _host, ...selectors } = options ?? {};
+    const { count, interval, wkst: _weekStart, rruleJsClock: _clock, referenceCalendar: _calendar, rruleJsHostZone: _host, ...selectors } = options ?? {};
     const step = interval ?? 1;
     if (count == null || count <= 0 || !Number.isSafeInteger(count) || step <= 0 || !Number.isSafeInteger(step) ||
       Object.values(selectors).some((value) => value != null)) return;
@@ -1704,6 +1705,7 @@ export class RecurrenceSeries {
     if (rrule == null) return;
     const options = rrule.inner.options!;
     options.rruleJsClock = true;
+    options.referenceCalendar = rruleJsReferenceCalendar;
     options.rruleJsHostZone = undefined;
     const local = decodeRruleJsWall(parts);
     const dtstart = new ICalDateLine(
@@ -2853,6 +2855,7 @@ function profileRecurrence(
     }
     if (Object.keys(clockText).length !== 0) options.rruleJsClockText = clockText;
     options.rruleJsClock = true;
+    options.referenceCalendar = rruleJsReferenceCalendar;
     options.rruleJsHostZone = referenceHost;
   }
   const easter = attributes.get("BYEASTER");

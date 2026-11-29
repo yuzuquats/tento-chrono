@@ -12,6 +12,8 @@ import { ICalAttributes, icalPropertyName, splitICalProperty } from "./ical-attr
 import { IsoDate } from "./iso-date.ts";
 import type { Option, Optional } from "../option.ts";
 import type { RuleCalendar, YearlyDayWrap } from "./rule-calendar.ts";
+import type { NaiveDateTime } from "../naive-datetime.ts";
+import type { RruleJsCalendar } from "./rrule-js-calendar.ts";
 import type { TimezoneRegion } from "../timezone-region.ts";
 import type { Month1 } from "../units/units.ts";
 
@@ -76,6 +78,11 @@ export interface RRuleLike {
     rruleJsEasterOffset: number;
     /** Calendar bounds, clock multiplicity, carry, and precision for rrule.js. */
     rruleJsClock: boolean;
+    /**
+     * The calendar a library clock counts its periods on, when it differs
+     * from the rule's own. The reader that sets `rruleJsClock` supplies it.
+     */
+    referenceCalendar: (rule: RRule, start: NaiveDateTime) => RruleJsCalendar | undefined;
     /** Clock selectors that the JS reference parses as strings or mixed arrays. */
     rruleJsClockText: Partial<Record<"byhour" | "byminute" | "bysecond", string | (number | string)[]>>;
     /** Written noninteger INTERVAL; the reference retains it as text. */

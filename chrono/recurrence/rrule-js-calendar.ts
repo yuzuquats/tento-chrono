@@ -33,6 +33,23 @@ function weekday(index: number): Weekday {
  * a signed millisecond remainder can change its weekly weekday. Weekly
  * rules retain the reference's final period, including adjacent-year days.
  */
+/**
+ * rrule.js's own calendar for a rule read with its clock, when the rule's
+ * periods differ from the proleptic Gregorian ones: weekly rules, week
+ * numbers, interval text, negative or unsafe intervals, years before 100,
+ * and fractional anchors before the epoch.
+ */
+export function rruleJsReferenceCalendar(rule: RRule, start: NaiveDateTime): RruleJsCalendar | undefined {
+  const options = rule.inner.options;
+  const interval = options?.interval ?? 1;
+  return rule.inner.freq === "weekly" || options?.rruleJsWeekNumbers != null ||
+      options?.rruleJsIntervalText != null || interval < 0 ||
+      !Number.isSafeInteger(interval) || start.date.yr < 100 ||
+      (start.mse < 0 && start.time.ms !== 0)
+    ? new RruleJsCalendar(rule, start)
+    : undefined;
+}
+
 export class RruleJsCalendar {
   private readonly options: RRule["inner"]["options"];
   private readonly freq: RRule["inner"]["freq"];
