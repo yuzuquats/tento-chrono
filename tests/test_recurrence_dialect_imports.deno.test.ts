@@ -38,7 +38,6 @@ const isDialect = (name: string) => /^(google|dateutil|rrule-js|graph)/.test(nam
 
 /** Dialect modules each shared module may still import. Remove entries as phase 2 moves them out. */
 const ALLOWED: Record<string, string[]> = {
-  "instances.ts": ["dateutil-clock.ts"],
   "vtimezone.ts": ["series.ts"],
 };
 

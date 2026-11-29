@@ -288,3 +288,9 @@ export function dateutilBackwardClock(
       clockUnits * unitMs;
   };
 }
+
+/** dateutil's backward subdaily clock: Python's component carries and integer checks. */
+export const DATEUTIL_BACKWARD_CLOCK: RRuleLike.BackwardClock = {
+  stepper: dateutilBackwardClock,
+  validateExpanded: validateDateutilExpandedClock,
+};

@@ -54,3 +54,11 @@
   `FREQ=SECONDLY;COUNT=2;INTERVAL=-1` with `rruleJsClock: true`, run through
   `GoogleEventGenerator`, now throws `RangeError: recurrence interval must be
   a nonnegative safe integer`. Previously it returned the start instant.
+- A subdaily `RRule` with `dateutilNegativeInterval` steps backward through
+  its `backwardClock` option, which the dateutil reader sets. A hand-built
+  subdaily rule without it steps forward; daily and longer periods still read
+  `dateutilNegativeInterval` directly and are unchanged.
+  For example, an hourly rule with `count: 2`,
+  `dateutilNegativeInterval: "-1"` and `dateutilCheckUntilBeforeStart: true`
+  from midnight on January 4 now returns January 4 at 01:00 as its second
+  occurrence. Previously it returned January 3 at 23:00.

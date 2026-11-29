@@ -25,7 +25,6 @@ import type { RRule } from "./rrule.ts";
 import type { TimezoneRegion } from "../timezone-region.ts";
 import type { RruleJsCalendar } from "./rrule-js-calendar.ts";
 import type { ContinuousCalendar } from "./rule-calendar.ts";
-import { dateutilBackwardClock, validateDateutilExpandedClock } from "./dateutil-clock.ts";
 import { RecurrenceExpansionLimitError } from "./generation-limit.ts";
 
 export namespace RRuleInstances {
@@ -704,9 +703,8 @@ export namespace RRuleInstances {
     }
     const stepMs = unitMs * Math.max(1, interval);
     const negativeInterval = options?.dateutilNegativeInterval;
-    const backward = negativeInterval == null
-      ? undefined
-      : dateutilBackwardClock(rule.inner, BigInt(negativeInterval), generationLimit);
+    const backwardClock = negativeInterval == null ? undefined : options?.backwardClock;
+    const backward = backwardClock?.stepper(rule.inner, BigInt(negativeInterval!), generationLimit);
     const setpos = nonEmpty(options?.bysetpos);
     const byhour = ignoreTimeParts ? null : rruleJs
       ? limitingClock(options, "byhour", 23) : nonEmpty(options?.byhour);
@@ -835,7 +833,7 @@ export namespace RRuleInstances {
         throw new RangeError(invalidGrid);
       }
       if (backward != null && firstIteration && !filteredHour && !filteredMinute && !filteredSecond) {
-        validateDateutilExpandedClock(rule.inner);
+        backwardClock!.validateExpanded(rule.inner);
       }
       const filteredDay = !dayOk(period.date);
       if (filteredDay && options?.dateutilSinglePeriod) {

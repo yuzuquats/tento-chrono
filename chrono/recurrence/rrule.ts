@@ -17,6 +17,20 @@ import type { RruleJsCalendar } from "./rrule-js-calendar.ts";
 import type { TimezoneRegion } from "../timezone-region.ts";
 import type { Month1 } from "../units/units.ts";
 
+export namespace RRuleLike {
+  /** A subdaily clock that steps backward, with the carries of the reader that wrote the interval. */
+  export interface BackwardClock {
+    /** The stepper for `rule`: each call advances one period and returns the milliseconds it moved. */
+    stepper(
+      rule: RRuleLike,
+      step: bigint,
+      generationLimit?: number,
+    ): (period: NaiveDateTime, filtered: boolean) => number;
+    /** Reject clock values the reader cannot expand, at the first period that keeps them. */
+    validateExpanded(rule: RRuleLike): void;
+  }
+}
+
 export interface RRuleLike {
   freq: Frequency;
   options?: Optional<{
@@ -41,6 +55,8 @@ export interface RRuleLike {
     dateutilPeriodStart: NaiveDate;
     /** Exact signed interval for dateutil’s backward calendar or clock steps. */
     dateutilNegativeInterval: string;
+    /** How a clock steps backward by `dateutilNegativeInterval`. The reader that sets the interval supplies it. */
+    backwardClock: RRuleLike.BackwardClock;
     /** Written clock values when conversion to Number loses precision. */
     dateutilClockIntegers: Partial<Record<"byhour" | "byminute" | "bysecond", string[]>>;
     /** A programmatic empty selector contributes no expanded clock values. */

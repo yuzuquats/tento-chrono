@@ -26,7 +26,7 @@ import {
 } from "./ical-attributes.ts";
 import { ICalendar, readCalendarLines } from "./ical.ts";
 import { ICalDateLine } from "./ical-date-line.ts";
-import { validateDateutilClockPhase } from "./dateutil-clock.ts";
+import { DATEUTIL_BACKWARD_CLOCK, validateDateutilClockPhase } from "./dateutil-clock.ts";
 import type { DateutilDateContext } from "./dateutil-dates.ts";
 import { normalizeDateutilDigits } from "./dateutil-numbers.ts";
 import type { DateutilHost, DateutilLocalZone } from "./dateutil-host.ts";
@@ -2805,6 +2805,7 @@ function profileRecurrence(
     ? rule.inner.options : { ...rule.inner.options };
   if (backwardStep < 0n) {
     options.dateutilNegativeInterval = negativeInterval;
+    options.backwardClock = DATEUTIL_BACKWARD_CLOCK;
     options.interval = 1;
   }
   if (profile === "dateutil" && untilOffset != null && untilOffset !== 0) {
