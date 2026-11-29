@@ -1,12 +1,14 @@
 # Recurrence readers depend on the core, and the core depends on none of them
 
-Status: design draft r3, with the operator's CRL-1 to CRL-4 answers (2026-11-28). r2 passed reviews by Fable and gpt-6.2-astra. r3
+Status: design draft r3, with the operator's CRL-1 to CRL-4 answers (2026-11-28), CRL-5 and CRL-6 confirmed and CRL-7 decided (2026-11-29). r2 passed reviews by Fable and gpt-6.2-astra. r3
 then fixes nine correctness findings from checking the API sketch against the
-code before phase 1; they are listed under "Findings carried as tests". Phase 1 is
-in: Change-Id `I693bf131d6ac3f9e` dropped the barrel import, and the eager-size gate now measures
-with code splitting, covers `mod.ts` and has a read-and-query benchmark beside
-it. Its measurement moved one item to phase 3 (see "Why splitting does not
-help `mod.ts` yet"). The new API is not implemented. r3 adds two rrule.js
+code before phase 1; they are listed under "Findings carried as tests". Phases 1
+and 2 are in. Phase 1 dropped the barrel import, and the eager-size gate now
+measures with code splitting, covers `mod.ts` and has a read-and-query
+benchmark beside it. Its measurement moved one item to phase 3 (see "Why
+splitting does not help `mod.ts` yet"). Phase 2 left the shared generator
+with no dialect imports, and a gate holds it there (CRL-5, CRL-6). The new API
+is not implemented. r3 adds two rrule.js
 fixture cases. Sizes
 come from an export of the development tree before phase 1, and line
 references are to that tree; r3's own sections use a slightly later one. The class naming is operator-chosen
@@ -53,7 +55,8 @@ Three mechanisms keep the eager graph large:
 
 1. **The core imports the barrel.** `chrono/recurrence/rrule.ts:11` imports
    `../mod.ts`, so any importer of `RRule` statically reaches the whole package.
-2. **Shared code calls dialect helpers through vendor flags.**
+2. **Shared code calls dialect helpers through vendor flags.** Phase 2
+   removed these imports; the sites below are as the plan found them.
    - `rrule.ts:15,17` and `instances.ts:27`, `:29-35` value-import Google
      Julian-calendar, Google yearly-wrap and dateutil clock helpers, selected by
      flags such as `googleJulianCalendar`, `dateutilBoundedCalendar` and
@@ -431,7 +434,7 @@ eager-size gate's measured remainder.
 
 ```review-callout
 kind: decision
-title: Agent-chosen, pending operator review — CRL-5, the generator takes calendar objects, not calendar tags
+title: Operator-confirmed (2026-11-29, open-questions) — CRL-5, the generator takes calendar objects, not calendar tags
 Before: `RRuleLike.options.googleJulianCalendar` was a `"continuous" | "nominal"`
 tag. `rrule.ts` and `instances.ts` imported Google's conversion functions and
 filters to act on it.
@@ -455,6 +458,46 @@ exported from `mod.ts`, so the rename is a public type change. No caller in
 the workspace sets either field; only Google's reader does.
 Reverse: revert that one commit to restore the tag and the imports. No
 persisted data carries either field.
+```
+
+```review-callout
+kind: decision
+title: Operator-confirmed (2026-11-29, open-questions) — CRL-6, dialect-named fields keep their names until phase 4
+Before: phase 2 was to rename the shared flags to behaviour names
+(`dateutilBoundedCalendar`, `rruleJsClock`, `googleExcludedByRule`, …).
+After: phase 2 renamed only the four behaviours it injected. The other
+dialect-prefixed rule options and the composition's `google*` and `rruleJs*`
+members keep their names.
+Why: most of them are not one behaviour. `rruleJsClock` switches rrule.js's
+whole clock model, and `instances.ts` reads `rruleJs*` names 85 times. A
+neutral name would hide which dialect a branch serves, and phase 4 needs that
+to move the branch into the dialect that owns it. The fields are types, so
+the names cost no bundle bytes.
+Strongest alternative: rename them all now, so the core's option type stops
+naming dialects. The tradeoff is a large edit through files another session
+changes every few minutes, before phase 4 settles where each branch lives.
+State: no renames applied. The operator chose to keep the names until phase 4,
+which renames whatever stays shared once each dialect's branches have moved.
+Reverse: rename at any time. Each is a mechanical, type-checked edit inside
+chrono; the dialect readers in `series.ts` are what set these fields.
+```
+
+```review-callout
+kind: decision
+title: Operator-decided (2026-11-29, publication review) — CRL-7, hand-built rules lose the old dialect switches
+Before: a caller could build an `RRule` by hand with `googleJulianCalendar`,
+`googleYearlyDayWrap`, `rruleJsClock` or `dateutilNegativeInterval` and get
+that dialect's behaviour.
+After: the behaviour comes only with the object the dialect's reader sets
+(`calendar`, `yearlyDayWrap`, `referenceCalendar`, `backwardClock`). The first
+two fields are gone from the type. The other two still type-check, and
+without their object a hand-built rule can return different dates or throw.
+Why: the operator chose to migrate now rather than keep a compatibility
+layer ("migrate now, we're the only user"). Only chrono's readers set these
+fields; no other source does. `CHANGELOG.md` records each change with an
+example, and a rule read through `Recurrence.fromICalendar` is unchanged.
+Rejected: translating the old options in the `RRule` exported from `mod.ts`,
+a compatibility layer that CRL-3 already declined.
 ```
 
 ## Phases
@@ -481,41 +524,60 @@ persisted data carries either field.
    - `bench/recurrence_read_bench.ts` times `RRule.parse`, then read, query,
      and read-and-query for each iCalendar profile, on a timed weekly and an
      all-day monthly rule. Read-and-query takes 36–225 µs on the benchmark host.
-2. **Behaviour names for the shared flags,** moving dialect helpers out of
-   `rrule.ts`, `instances.ts` and `recurrence.ts` behind injected behaviour
-   (`dateutilBoundedCalendar`, `rruleJsClock`, `googleExcludedByRule`,
-   `rruleJsExruleWindow`, …). In progress, one slice per behaviour.
-   - Slice 1, the calendar (CRL-5), is done:
-     - `googleJulianCalendar: "continuous" | "nominal"` became
-       `calendar: RuleCalendar`, and `googleYearlyDayWrap: boolean` became
-       `yearlyDayWrap: YearlyDayWrap`.
-     - The types live in `chrono/recurrence/rule-calendar.ts`, which loads
-       nothing. Google's reader in `series.ts` supplies
-       `GOOGLE_CONTINUOUS_CALENDAR`, `GOOGLE_NOMINAL_CALENDAR` and
-       `GOOGLE_YEARLY_DAY_WRAP`.
-     - `rrule.ts` now imports no dialect module, and `instances.ts` and
-       `recurrence.ts` no longer import `google-julian-calendar.ts`.
-     - The full suite is unchanged: 11,811 passed, 0 failed.
-   - The no-dialect-import gate is on from slice 1, as an allowance that only
-     shrinks. `tests/test_recurrence_dialect_imports.deno.test.ts` lists each
-     shared module's remaining dialect imports. It fails on a new import, and
-     on an entry that is no longer used.
-     - After slice 1: `instances.ts` → `dateutil-clock.ts`; `vtimezone.ts` →
-       `series.ts`; `recurrence.ts` → `dateutil-posix`, `dateutil-tzif`,
-       `google-calendar-utils`, `google-timezones`, `graph`,
-       `rrule-js-calendar` and `series`.
-     - Run against the tree before slice 1, it reports exactly the three
-       imports slice 1 removed.
-     - Phase 2 is done when the allowance is empty.
-   - Prefixed flags are not the only dialect fields in the rule options type
-     (`rrule.ts:15-90`). Some unprefixed fields carry one dialect's behaviour.
-     Phase 2 must classify `byeaster`, a dateutil and rrule.js extension, and
-     candidates such as `implicitYearlyMonth`, `intersectWeekdaySelectors`,
-     `ordinalWeekdayPeriod` and `libraryWeekNumberStart`, by what they mean. A
-     gate that only checks name prefixes would pass with these still in place.
+2. **Dialect behaviour reaches the shared generator by injection.** Done.
+   - `rrule.ts`, `instances.ts` and `recurrence.ts` import no dialect module.
+     Each dialect behaviour they used is now an object that the dialect's
+     reader puts on the rule options:
+
+     ```review-table
+     | Behaviour                    | Was                                                     | Now                          | Supplied by                                              |
+     | ---------------------------- | ------------------------------------------------------- | ---------------------------- | -------------------------------------------------------- |
+     | written calendar (CRL-5)     | `googleJulianCalendar` tag; Google's conversions imported | `calendar: RuleCalendar`     | `GOOGLE_CONTINUOUS_CALENDAR`, `GOOGLE_NOMINAL_CALENDAR`  |
+     | wrapped yearly periods       | `googleYearlyDayWrap` flag; Google's filter imported     | `yearlyDayWrap`              | `GOOGLE_YEARLY_DAY_WRAP`                                 |
+     | rrule.js reference calendar  | the generator built `RruleJsCalendar` itself             | `referenceCalendar` factory  | `rruleJsReferenceCalendar`                               |
+     | backward subdaily clock      | `instances.ts` imported dateutil's clock                 | `backwardClock`              | `DATEUTIL_BACKWARD_CLOCK`                                |
+     ```
+
+   - Code that is not shared left `recurrence.ts`. The old one-rule
+     `Recurrence` moved to `one-rule-recurrence.ts`. The EXDATE and RDATE
+     line-edit helpers, which default to Google, moved to
+     `recurrence-line-edits.ts`. `mod.ts` exports the same names.
+   - `google-calendar-utils.ts` was shared code under a Google name: every
+     composition's day path runs through it. It is now `rule-days.ts`, and the
+     gate checks it as a shared module.
+   - Change-Ids `I5c0e8a71d2f94b36`, `I8d3f61b0c2a7e945`,
+     `Ib47e2d9a6c13f805` and `I3e9a07c5d18b62f4`. At the last one's tree, the
+     full suite with `tests.e2e` has no failures, both on the local stack
+     (11,816 passed) and replayed onto the published base (11,750 passed).
+   - A hand-built `RRule` that set the old dialect switches loses their
+     behaviour (CRL-7); `CHANGELOG.md` records each case.
+   - The gate, `tests/test_recurrence_dialect_imports.deno.test.ts`, lists
+     each shared module's remaining dialect imports. It fails on a new
+     import, and on an entry that is no longer used. It reads Deno's module
+     graph (`deno info --json`), so quoting, comments and statement layout
+     cannot hide an import.
+     - One entry is left: `vtimezone.ts` → `series.ts`. VTIMEZONE
+       observances are read as RFC 5545 series, and the only RFC reader lives
+       in the series dispatcher until phase 3 builds `Rfc5545Recurrence`.
+   - Field names stay as they are (CRL-6). The unprefixed fields were
+     classified by what they mean, and none needs to leave the core:
+
+     ```review-table
+     | Field                       | Set by                          | Meaning                                                     | Verdict                                  |
+     | --------------------------- | ------------------------------- | ----------------------------------------------------------- | ---------------------------------------- |
+     | `intersectWeekdaySelectors` | dateutil and rrule.js readers   | ordinary and ordinal BYDAY masks apply independently        | a behaviour; stays                       |
+     | `ordinalWeekdayPeriod`      | Google reader                   | the period an ordinal weekday counts in, submonthly rules   | a behaviour; stays                       |
+     | `implicitYearlyMonth`       | Google reader                   | the month a yearly month-day rule uses without BYMONTH      | a behaviour; stays                       |
+     | `libraryWeekNumberStart`    | dateutil and rrule.js readers   | the anchor of calendar-year week masks                      | a behaviour under a dialect-family name  |
+     | `rfcWeekYear`               | RFC reader                      | yearly BYWEEKNO periods advance by week-numbering year      | an RFC behaviour; stays                  |
+     | `byeaster`                  | dateutil reader                 | BYEASTER, a dateutil extension rule part                    | a selector; stays, no RFC reader sets it |
+     ```
+
      (`bynthday` is RFC ordinal BYDAY and stays in the core.)
 3. **The core entry:** the `Recurrence` base with protected hooks, shared
    traversal and explicit dates, `ContentLines`, RFC 5545. Internal `Parts`.
+   - `vtimezone.ts` reads its observances through `Rfc5545Recurrence`, and
+     the dialect-import gate's allowance becomes empty.
    - No class in `core.ts` or a dialect module has a member keyed by a
      computed value. `series.ts:1664`'s symbol-keyed static becomes a plain
      module function or an ordinary member. The gate gains a side-effect-only
@@ -558,7 +620,7 @@ behaviour broken. Where the suite passed anyway, r3 added the missing test.
 | 5  | defaults that depend on other options were not stated                      | "Defaults that depend on other props"                                       | dateutil compatible-mode fixture; two new rrule.js whitespace cases; Google fractional fixtures                        | dateutil: the named case fails. rrule.js: **all 11,807 passed** on the owner's development stack before r3's cases; with them, both new cases fail. Google: 18 fail |
 | 6  | RFC 5545 props were unspecified                                            | `Rfc5545Recurrence.Props`                                                   | existing api-contract `rfcDateMode` and `rfcTimeZone` tests                                                             | not broken on purpose in r3                                                 |
 | 7  | query sync/async and errors were unstated; `CursorQuery` undeclared        | stated in the sketch; `Cursor` internal                                     | phase 3: the sketch's signatures `deno check` against the implementation                                                | type-level                                                                  |
-| 8  | the core options type still names dialects through unprefixed fields       | phase 2 classifies fields by what they mean                                 | phase 2 gate over the options type                                                                                     | to be written with phase 2                                                  |
+| 8  | the core options type still names dialects through unprefixed fields       | phase 2 classifies fields by what they mean                                 | none: phase 2 classified the fields by hand                                                                                     | not gated: a new reader setting one passes                                                  |
 | 9  | the `mod.ts` façade must import every dialect                              | moot: CRL-3 drops the façade                                                | eager-size gate's `mod.ts` budget tightens when phase 5 lands                                                          | to be written with phase 5                                                  |
 ```
 
