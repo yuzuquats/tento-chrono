@@ -1128,6 +1128,14 @@ published message say. The full suite passed apart from the
 `platform recurrence ranges` timing check, which exceeds its 10-second
 budget on the published base as well when the host is loaded.
 
+The operator reviewed the design on 2026-11-29 (LO-1) and kept the
+two-sided link over restructuring the units so that no cycle reads the
+other side at load time. Restructuring is the strongest alternative: it
+needs no helper, but it is a larger change to the units, which already
+carry the `YearMonthDay` cycle. Revisit it if more aliases across cycles
+appear. Reversing is internal: `linkCycleAlias` is not exported, so a
+restructure can delete it without changing any caller.
+
 ### The master slot after 2099
 
 After 2099 Google emits only the earliest surviving start. In 7 of the
