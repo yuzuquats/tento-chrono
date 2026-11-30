@@ -5,8 +5,10 @@ import { assertEquals } from "@std/assert";
 // for an evaluation-time read of a binding that isn't initialised yet; a
 // hoisted-var bundle reads `undefined` instead (`DateTime.utc` in a
 // code-split catalog). Loading every module first, each in a fresh graph,
-// finds every such read. After that first import, the worker also checks
-// that each alias read inside a cycle names its target.
+// finds every such read of a class, `let` or `const` binding, because those
+// throw. A read of an exported `var` gives `undefined` without throwing, so
+// after that first import the worker checks that each alias read inside a
+// cycle names its target; an alias it does not check could still be missed.
 
 const chrono = new URL("../chrono/", import.meta.url);
 const worker = new URL("./first-entry-worker.deno.ts", import.meta.url);

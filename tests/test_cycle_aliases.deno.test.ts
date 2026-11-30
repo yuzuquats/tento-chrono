@@ -167,7 +167,9 @@ Deno.test("a static importer can lock the cycle aliases at its top level", async
     for (const first of CYCLE_MODULES) {
       const file = `${dir}/${first.replaceAll("/", "-")}.js`;
       await Deno.writeTextFile(file, importer(first));
-      results[first] = await run(new URL(`file://${file}`));
+      // Encoding each segment escapes `#`, `?`, `%` and `\` in the temp path.
+      const path = file.split("/").map(encodeURIComponent).join("/");
+      results[first] = await run(new URL(`file://${path}`));
     }
     assertEquals(results, Object.fromEntries(CYCLE_MODULES.map((m) => [m, []])));
   } finally {
