@@ -11,6 +11,10 @@ import { TimeOfDay } from "./time-of-day.ts";
 import { TimePoint } from "./time-point.ts";
 import { Signed } from "./units.ts";
 import type { Option, Optional } from "../option.ts";
+// Last, so it adds no edge that changes the evaluation order: an import above
+// already reaches duration.ts.
+import { Duration } from "./duration.ts";
+import { linkCycleAlias } from "../cycle-alias.ts";
 
 /**
  * TimeUnit represents a duration or point in time in terms of days, hours, minutes, seconds, and milliseconds.
@@ -608,3 +612,6 @@ export class EnTimeDeltaFormatter implements TimeDeltaFormatter {
 }
 
 export const DEFAULT_FORMATTER = new EnTimeDeltaFormatter();
+
+// Completes `Duration.Time` when duration.ts evaluated first (see cycle-alias.ts).
+linkCycleAlias(() => Duration, "Time", () => DurationTime);

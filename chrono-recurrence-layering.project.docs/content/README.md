@@ -602,6 +602,23 @@ a compatibility layer that CRL-3 already declined.
    decision: the namespaces are 48,531 of the deep `NaiveDate` graph's 66,483
    bytes, which the recurrence work does not touch.
 
+### Load order inside a cycle
+
+After phase 1, a code-split app bundle read `DateTime.utc` as `undefined`.
+`datetime.ts` and `timezone.ts` import each other, and `static utc = Utc`
+copied `Utc` while the class was defined. The cycle is older than this
+project; the split entries changed which of the two a shared chunk evaluates
+first. Native ESM throws a TDZ error for the same read, so the gate imports
+every module under `chrono/` as the first module of a fresh worker
+(`test_module_entry_order`). It found two more such reads: `Duration.Time` and
+`NaiveDate.Partial`. All four aliases (`DateTime.local` too) are now set by
+`linkCycleAlias`, which both modules of each cycle call right after defining
+their own side. The owner's call reserves the key in place; whichever call
+runs second stores the value. The alias is always a plain data property, as
+before, and holds its value as soon as both modules have evaluated, so a
+module that imports the cycle can read, redefine or freeze it at its top
+level. The aliases keep their types and key positions (`test_cycle_aliases`).
+
 ## Findings carried as tests
 
 r3 comes from a correctness review of r2's API sketch against the code. Each

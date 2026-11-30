@@ -6,6 +6,7 @@ import { Epoch } from "./units/epoch.ts";
 import { MsSinceEpoch, Sign } from "./units/units.ts";
 import { TentoMath } from "./utils.ts";
 import type { Option } from "./option.ts";
+import { linkCycleAlias } from "./cycle-alias.ts";
 
 export type Tzname = string & { type: "iana-timezone-name" }; // "America/New_York", "UTC"
 export namespace Tzname {
@@ -171,6 +172,8 @@ class UtcTimezone implements LogicalTimezone<"utc"> {
 }
 
 export const Utc = new UtcTimezone();
+// Completes `DateTime.utc` when datetime.ts evaluated first (see cycle-alias.ts).
+linkCycleAlias(() => DateTime, "utc", () => Utc);
 export type Utc = "utc";
 
 export class FixedTimezone<Id extends Tzabbr = FixedOffset>
@@ -249,6 +252,8 @@ export class LocalTimezone implements LogicalTimezone<Local> {
 }
 
 export const Local = new LocalTimezone();
+// Completes `DateTime.local` when datetime.ts evaluated first.
+linkCycleAlias(() => DateTime, "local", () => Local);
 export type Local = "local";
 
 export type FixedOffset = string & Exclude<string, Local | Utc>;

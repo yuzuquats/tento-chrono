@@ -12,6 +12,7 @@ import { Year } from "./year.ts";
 import { YearMonth, Ym1Like } from "./year-month.ts";
 import { YearMonthDay } from "./year-month-day.ts";
 import type { Option, Optional } from "../option.ts";
+import { linkCycleAlias } from "../cycle-alias.ts";
 
 export class PartialDate {
   /**
@@ -481,3 +482,7 @@ export namespace PartialDate {
     }
   }
 }
+
+// Completes `YearMonthDay.Partial` when year-month-day.ts evaluated first
+// (see cycle-alias.ts).
+linkCycleAlias(() => YearMonthDay, "Partial", () => PartialDate);

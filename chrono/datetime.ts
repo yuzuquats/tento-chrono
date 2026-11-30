@@ -6,6 +6,7 @@ import { Result, erm, ok } from "./result.ts";
 import { Time } from "./time.ts";
 import { FixedOffset, Local, LocalTimezone, LogicalTimezone, Utc } from "./timezone.ts";
 import { Duration } from "./units/duration.ts";
+import { linkCycleAlias } from "./cycle-alias.ts";
 import { DurationTime } from "./units/duration-time.ts";
 import { Ms } from "./units/ms.ts";
 import { TimeOfDay } from "./units/time-of-day.ts";
@@ -140,10 +141,14 @@ let rfc3339OffsetZones: Map<number, LogicalTimezone<FixedOffset>> | undefined;
  * ```
  */
 export class DateTime<TzType extends string = any> {
+  // Declared here and linked after the class: timezone.ts and this module
+  // import each other, and a field initialiser would read Utc before
+  // timezone.ts has assigned it whenever a bundle evaluates this module first.
+  // Whichever module evaluates second sets the value (see cycle-alias.ts).
   /** Represents the UTC timezone. */
-  static utc = Utc;
+  declare static utc: typeof Utc;
   /** Represents the system's local timezone. */
-  static local = Local;
+  declare static local: typeof Local;
 
   /**
    * Creates a new DateTime instance.
@@ -591,6 +596,8 @@ export class DateTime<TzType extends string = any> {
     return new Date(this.mse);
   }
 }
+linkCycleAlias(() => DateTime, "utc", () => Utc);
+linkCycleAlias(() => DateTime, "local", () => Local);
 
 /**
  * Namespace containing static factory methods and nested types related to DateTime.

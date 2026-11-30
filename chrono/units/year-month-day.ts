@@ -33,6 +33,7 @@ import { Week, yw1, Yw1Like } from "./week.ts";
 import { YearMonth, YmLike } from "./year-month.ts";
 import { YearMonthDayFilter } from "./year-month-day-filter.ts";
 import type { Option, Optional } from "../option.ts";
+import { linkCycleAlias } from "../cycle-alias.ts";
 
 export interface YmdLike<Index> extends YmLike<Index> {
   readonly yr: number;
@@ -828,7 +829,11 @@ export namespace YearMonthDay {
   export type Filter = YearMonthDayFilter;
   export const Filter: typeof YearMonthDayFilter = YearMonthDayFilter;
 
-  export import Partial = PartialDate;
+  // Linked, not copied by an alias: partial-date.ts and this module import
+  // each other, so an alias would read PartialDate before it is assigned
+  // whenever a bundle evaluates this module first. Whichever module evaluates
+  // second sets the value (see cycle-alias.ts).
+  linkCycleAlias(() => YearMonthDay, "Partial", () => PartialDate);
 
   export class PartialRange extends GenericRange<Partial> {
     toRange(): NaiveDate.Range {
@@ -936,4 +941,8 @@ export namespace YearMonthDay {
       return `${this.start.toString()}..${this.end.toString()}`;
     }
   }
+}
+
+export declare namespace YearMonthDay {
+  export import Partial = PartialDate;
 }
