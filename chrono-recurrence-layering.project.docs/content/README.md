@@ -1114,6 +1114,20 @@ before, and holds its value as soon as both modules have evaluated, so a
 module that imports the cycle can read, redefine or freeze it at its top
 level. The aliases keep their types and key positions (`test_cycle_aliases`).
 
+Published to tento-chrono master at `32a2272` (2026-11-29), on its own and
+ahead of phases 3 to 6, which ship with their callers. It took four agent
+review rounds; the operator authorized the fourth. Round three found that
+an accessor which settles on a later microtask can be frozen before it
+settles, leaving `undefined`. The published version links each alias from
+both of its modules instead, so it never uses an accessor. Round four was
+ready with two notes, both since fixed: the static-importer
+test built its URLs by interpolating the temp path, which a `#` breaks, and
+the entry-order gate catches only reads that throw (an exported `var` reads
+`undefined` silently), not every such read as its comment and the
+published message say. The full suite passed apart from the
+`platform recurrence ranges` timing check, which exceeds its 10-second
+budget on the published base as well when the host is loaded.
+
 ### The master slot after 2099
 
 After 2099 Google emits only the earliest surviving start. In 7 of the
