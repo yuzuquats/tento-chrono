@@ -1,0 +1,17 @@
+{
+  "type": "test_rrulejs_order_dense",
+  "name": "rrule.js dense reverse-hour rules",
+  "digestGeneration": "Generated from rrule.js 2.8.1, whose occurrences Chrono returns in chronological order: TZ=UTC deno eval '\nimport rrule from \"npm:rrule@2.8.1\";\nconst axis = (length, value) => Array.from({ length }, (_, i) => value(i)).join(\",\");\nconst rule = \"RRULE:FREQ=DAILY;BYHOUR=\" + axis(24, i => 23 - i) + \";BYMINUTE=\" + axis(30, i => 2 * i) + \";BYSECOND=\" + axis(60, i => i);\nfor (const [start, from] of [[\"20240229T000000Z\", \"2024-02-29T00:00:00Z\"], [\"20240229T235959Z\", \"2024-02-29T23:59:59Z\"]]) {\n  const events = rrule.RRule.fromString(\"DTSTART:\" + start + \"\\n\" + rule)\n    .between(new Date(from), new Date(\"2024-02-29T23:59:59.999Z\"), true)\n    .map(d => d.toISOString().replace(\".000Z\", \"Z\")).sort();\n  const digest = await crypto.subtle.digest(\"SHA-256\", new TextEncoder().encode(events.join(\"\\n\")));\n  console.log(start, events.length, new Uint8Array(digest).toHex());\n}'",
+  "cases": [
+    {
+      "name": "full day",
+      "input": { "start": "20240229T000000Z", "through": "2024-02-29" },
+      "expected": { "count": 43200, "first": "2024-02-29T00:00:00Z", "last": "2024-02-29T23:58:59Z", "sha256": "89708bd28acbd4084ac71f4356a21eae45166f8f9d6852ab9daa9315747f82ad" }
+    },
+    {
+      "name": "start after the last selected clock",
+      "input": { "start": "20240229T235959Z", "through": "2024-02-29" },
+      "expected": { "count": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }
+    }
+  ]
+}

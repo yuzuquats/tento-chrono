@@ -4,9 +4,14 @@
 
 - `DateTime.rfc3339()`, `toString()`, and `toJSON()` now use a
   minute-precision offset (or `Z` for UTC) while preserving the instant.
-  For historical offsets with seconds, the printed wall clock can differ
-  from `.ndt` by up to 30 seconds. The offset seconds are lost when the
-  string is parsed back. For example,
+  Ordinary nearest-minute rounding moves the printed wall clock by at
+  most 30 seconds from `.ndt`. When rounding would reach a ±24:00
+  offset or move the wall clock outside years 0000–9999, the serializer
+  chooses the adjacent minute instead, shifting the wall clock by up to
+  59 seconds: `2024-01-01T12:00:00+23:59:59` prints as
+  `2024-01-01T11:59:01+23:59`. An instant with no four-digit form at any
+  legal offset prints as an extended-year UTC timestamp. The offset
+  seconds are lost when the string is parsed back. For example,
   `DateTime.fromRfc3339("1900-03-01T00:00:00-00:43:08").exp().rfc3339()`
   now returns `1900-03-01T00:00:08-00:43`. Previously it returned
   `1900-03-01T00:00:00-00:43:08`.

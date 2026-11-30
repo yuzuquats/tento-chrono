@@ -84,6 +84,234 @@
         "2026-01-05T09:00:00Z",
         "2026-01-06T09:00:00Z"
       ]
+    },
+    {
+      "name": "reject start.dateTime \"garbage\"",
+      "input": {
+        "graph": {
+          "start": {"dateTime": "garbage", "timeZone": "UTC"},
+          "recurrence": {
+            "pattern": {"type": "daily", "interval": 1},
+            "range": {"type": "numbered", "startDate": "2026-01-05", "numberOfOccurrences": 2, "recurrenceTimeZone": "UTC"}
+          }
+        },
+        "through": "2026-01-06"
+      },
+      "expected": {"error": "Invalid Graph start.dateTime \"garbage\""}
+    },
+    {
+      "name": "reject start.dateTime \"\"",
+      "input": {
+        "graph": {
+          "start": {"dateTime": "", "timeZone": "UTC"},
+          "recurrence": {
+            "pattern": {"type": "daily", "interval": 1},
+            "range": {"type": "numbered", "startDate": "2026-01-05", "numberOfOccurrences": 2, "recurrenceTimeZone": "UTC"}
+          }
+        },
+        "through": "2026-01-06"
+      },
+      "expected": {"error": "Invalid Graph start.dateTime \"\""}
+    },
+    {
+      "name": "reject start.dateTime \"2026-01-05\"",
+      "input": {
+        "graph": {
+          "start": {"dateTime": "2026-01-05", "timeZone": "UTC"},
+          "recurrence": {
+            "pattern": {"type": "daily", "interval": 1},
+            "range": {"type": "numbered", "startDate": "2026-01-05", "numberOfOccurrences": 2, "recurrenceTimeZone": "UTC"}
+          }
+        },
+        "through": "2026-01-06"
+      },
+      "expected": {"error": "Invalid Graph start.dateTime \"2026-01-05\""}
+    },
+    {
+      "name": "reject end.dateTime \"garbage\"",
+      "input": {
+        "graph": {
+          "start": {"dateTime": "2026-01-05T09:00:00", "timeZone": "UTC"},
+          "end": {"dateTime": "garbage", "timeZone": "GMT Standard Time"},
+          "recurrence": {
+            "pattern": {"type": "daily", "interval": 1},
+            "range": {"type": "numbered", "startDate": "2026-01-05", "numberOfOccurrences": 2, "recurrenceTimeZone": "UTC"}
+          }
+        },
+        "through": "2026-01-06"
+      },
+      "expected": {"error": "Invalid Graph end.dateTime \"garbage\""}
+    },
+    {
+      "name": "reject end.dateTime \"\"",
+      "input": {
+        "graph": {
+          "start": {"dateTime": "2026-01-05T09:00:00", "timeZone": "UTC"},
+          "end": {"dateTime": "", "timeZone": "GMT Standard Time"},
+          "recurrence": {
+            "pattern": {"type": "daily", "interval": 1},
+            "range": {"type": "numbered", "startDate": "2026-01-05", "numberOfOccurrences": 2, "recurrenceTimeZone": "UTC"}
+          }
+        },
+        "through": "2026-01-06"
+      },
+      "expected": {"error": "Invalid Graph end.dateTime \"\""}
+    },
+    {
+      "name": "reject end.dateTime \"2026-01-06\"",
+      "input": {
+        "graph": {
+          "start": {"dateTime": "2026-01-05T09:00:00", "timeZone": "UTC"},
+          "end": {"dateTime": "2026-01-06", "timeZone": "GMT Standard Time"},
+          "recurrence": {
+            "pattern": {"type": "daily", "interval": 1},
+            "range": {"type": "numbered", "startDate": "2026-01-05", "numberOfOccurrences": 2, "recurrenceTimeZone": "UTC"}
+          }
+        },
+        "through": "2026-01-06"
+      },
+      "expected": {"error": "Invalid Graph end.dateTime \"2026-01-06\""}
+    },
+    {
+      "name": "reject range.startDate \"garbage\"",
+      "input": {
+        "graph": {
+          "start": {"dateTime": "2026-01-05T09:00:00", "timeZone": "UTC"},
+          "recurrence": {
+            "pattern": {"type": "daily", "interval": 1},
+            "range": {"type": "numbered", "startDate": "garbage", "numberOfOccurrences": 2, "recurrenceTimeZone": "UTC"}
+          }
+        },
+        "through": "2026-01-06"
+      },
+      "expected": {"error": "Invalid Graph range.startDate \"garbage\""}
+    },
+    {
+      "name": "reject range.startDate \"\"",
+      "input": {
+        "graph": {
+          "start": {"dateTime": "2026-01-05T09:00:00", "timeZone": "UTC"},
+          "recurrence": {
+            "pattern": {"type": "daily", "interval": 1},
+            "range": {"type": "numbered", "startDate": "", "numberOfOccurrences": 2, "recurrenceTimeZone": "UTC"}
+          }
+        },
+        "through": "2026-01-06"
+      },
+      "expected": {"error": "Invalid Graph range.startDate \"\""}
+    },
+    {
+      "name": "reject range.startDate \"2026-01-05T09:00:00\"",
+      "input": {
+        "graph": {
+          "start": {"dateTime": "2026-01-05T09:00:00", "timeZone": "UTC"},
+          "recurrence": {
+            "pattern": {"type": "daily", "interval": 1},
+            "range": {"type": "numbered", "startDate": "2026-01-05T09:00:00", "numberOfOccurrences": 2, "recurrenceTimeZone": "UTC"}
+          }
+        },
+        "through": "2026-01-06"
+      },
+      "expected": {"error": "Invalid Graph range.startDate \"2026-01-05T09:00:00\""}
+    },
+    {
+      "name": "reject range.endDate \"garbage\"",
+      "input": {
+        "graph": {
+          "start": {"dateTime": "2026-01-05T09:00:00", "timeZone": "UTC"},
+          "recurrence": {
+            "pattern": {"type": "daily", "interval": 1},
+            "range": {"type": "endDate", "startDate": "2026-01-05", "recurrenceTimeZone": "UTC", "endDate": "garbage"}
+          }
+        },
+        "through": "2026-01-06"
+      },
+      "expected": {"error": "Invalid Graph range.endDate \"garbage\""}
+    },
+    {
+      "name": "reject range.endDate \"\"",
+      "input": {
+        "graph": {
+          "start": {"dateTime": "2026-01-05T09:00:00", "timeZone": "UTC"},
+          "recurrence": {
+            "pattern": {"type": "daily", "interval": 1},
+            "range": {"type": "endDate", "startDate": "2026-01-05", "recurrenceTimeZone": "UTC", "endDate": ""}
+          }
+        },
+        "through": "2026-01-06"
+      },
+      "expected": {"error": "Invalid Graph range.endDate \"\""}
+    },
+    {
+      "name": "reject range.endDate \"2026-01-06T09:00:00\"",
+      "input": {
+        "graph": {
+          "start": {"dateTime": "2026-01-05T09:00:00", "timeZone": "UTC"},
+          "recurrence": {
+            "pattern": {"type": "daily", "interval": 1},
+            "range": {"type": "endDate", "startDate": "2026-01-05", "recurrenceTimeZone": "UTC", "endDate": "2026-01-06T09:00:00"}
+          }
+        },
+        "through": "2026-01-06"
+      },
+      "expected": {"error": "Invalid Graph range.endDate \"2026-01-06T09:00:00\""}
+    },
+    {
+      "name": "validate the wire start for an all-day master",
+      "input": {
+        "graph": {
+          "start": {"dateTime": "garbage", "timeZone": "UTC"},
+          "isAllDay": true,
+          "recurrence": {
+            "pattern": {"type": "daily", "interval": 1},
+            "range": {"type": "numbered", "startDate": "2026-01-05", "numberOfOccurrences": 2, "recurrenceTimeZone": "UTC"}
+          }
+        },
+        "through": "2026-01-06"
+      },
+      "expected": {"error": "Invalid Graph start.dateTime \"garbage\""}
+    },
+    {
+      "name": "ignore an empty endDate on a noEnd range",
+      "input": {
+        "graph": {
+          "start": {"dateTime": "2026-01-05T09:00:00", "timeZone": "UTC"},
+          "recurrence": {
+            "pattern": {"type": "daily", "interval": 1},
+            "range": {"type": "noEnd", "startDate": "2026-01-05", "recurrenceTimeZone": "UTC", "endDate": ""}
+          }
+        },
+        "through": "2026-01-06"
+      },
+      "expected": ["2026-01-05T09:00:00Z", "2026-01-06T09:00:00Z"]
+    },
+    {
+      "name": "ignore a null endDate on a numbered range",
+      "input": {
+        "graph": {
+          "start": {"dateTime": "2026-01-05T09:00:00", "timeZone": "UTC"},
+          "recurrence": {
+            "pattern": {"type": "daily", "interval": 1},
+            "range": {"type": "numbered", "startDate": "2026-01-05", "numberOfOccurrences": 2, "recurrenceTimeZone": "UTC", "endDate": null}
+          }
+        },
+        "through": "2026-01-06"
+      },
+      "expected": ["2026-01-05T09:00:00Z", "2026-01-06T09:00:00Z"]
+    },
+    {
+      "name": "ignore the Graph placeholder endDate on a noEnd range",
+      "input": {
+        "graph": {
+          "start": {"dateTime": "2026-01-05T09:00:00", "timeZone": "UTC"},
+          "recurrence": {
+            "pattern": {"type": "daily", "interval": 1},
+            "range": {"type": "noEnd", "startDate": "2026-01-05", "recurrenceTimeZone": "UTC", "endDate": "0001-01-01"}
+          }
+        },
+        "through": "2026-01-06"
+      },
+      "expected": ["2026-01-05T09:00:00Z", "2026-01-06T09:00:00Z"]
     }
   ]
 }

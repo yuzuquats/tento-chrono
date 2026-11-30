@@ -272,6 +272,33 @@ export namespace RRuleInstances {
     return groups.map(({ offset }) => offset);
   }
 
+  /**
+   * Sorted offsets of each minute-second pair in one period. rrule.js keeps
+   * every pair, repeats and overflow included. Other profiles keep distinct
+   * pairs inside the period; only a product larger than an hour's 60 by 61
+   * distinct pairs must hold repeats, so its axes are reduced first. Building
+   * the offsets here keeps the intermediate arrays out of a paused cursor.
+   */
+  function clockOffsets(
+    minutes: readonly ClockValue[],
+    seconds: readonly ClockValue[],
+    milliseconds: number,
+    unitMs: number,
+    rruleJs: boolean,
+  ): number[] {
+    const reduce = !rruleJs && minutes.length * seconds.length > 60 * 61;
+    const minuteAxis = reduce ? [...new Set(minutes)] : minutes;
+    const secondAxis = reduce ? [...new Set(seconds)] : seconds;
+    const candidates: number[] = [];
+    for (const minute of minuteAxis) {
+      for (const second of secondAxis) {
+        const offset = clockOffset(0, minute, second, rruleJs) + milliseconds;
+        if (rruleJs || (offset >= 0 && offset < unitMs)) candidates.push(offset);
+      }
+    }
+    return (rruleJs ? candidates : [...new Set(candidates)]).sort((a, b) => a - b);
+  }
+
   function clockOffsetBoundary(
     values: readonly number[],
     precedesBoundary: (value: number) => boolean,
@@ -732,14 +759,7 @@ export namespace RRuleInstances {
     const hasText = minuteGrid.some((value) => typeof value === "string") ||
       secondGrid.some((value) => typeof value === "string");
     if (rruleJs) checkClockGrid(generationLimit, minuteGrid.length * secondGrid.length);
-    const candidates: number[] = [];
-    for (const minute of minuteGrid) {
-      for (const second of secondGrid) {
-        const offset = clockOffset(0, minute, second, rruleJs) + t.ms;
-        if (rruleJs || (offset >= 0 && offset < unitMs)) candidates.push(offset);
-      }
-    }
-    const offsets = (rruleJs ? candidates : [...new Set(candidates)]).sort((a, b) => a - b);
+    const offsets = clockOffsets(minuteGrid, secondGrid, t.ms, unitMs, rruleJs);
     const validateEmptyDateutilDays = options?.dateutilValidateEmptyCalendar && offsets.length === 0;
     if (backward == null && !invalidGrid &&
         ((offsets.length === 0 && !validateEmptyDateutilDays) || !rruleJsPositionsFit(rule, offsets.length))) return;

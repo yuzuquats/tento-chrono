@@ -219,10 +219,13 @@ const fallbackRangeCases = [
 for (const { end, includesNovember } of fallbackRangeCases) {
   Deno.test(`platform fallback returns exact onsets through ${end}`, async () => {
     // Run the synchronous scan in a worker so a stuck bisection can be stopped.
+    // The timer starts once the worker has loaded the library, so a cold
+    // type-check cache does not count against the scan.
     const module = new URL("../chrono/mod.ts", import.meta.url);
     const script = `
       import { TimezoneRegion } from ${JSON.stringify(module.href)};
       Reflect.deleteProperty(globalThis, "Temporal");
+      self.postMessage("ready");
       const ny = TimezoneRegion.platformRecurrenceZone("America/New_York");
       const start = Date.parse("2074-12-01T00:00:00.123Z");
       const end = Date.parse(${JSON.stringify(end)});
@@ -233,8 +236,10 @@ for (const { end, includesNovember } of fallbackRangeCases) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const actual = await new Promise<number[]>((resolve, reject) => {
-        timer = setTimeout(() => reject(new Error("Fallback transition scan exceeded 4 seconds")), 4_000);
-        worker.onmessage = (event) => resolve(event.data);
+        worker.onmessage = (event) => {
+          if (event.data !== "ready") return resolve(event.data);
+          timer = setTimeout(() => reject(new Error("Fallback transition scan exceeded 4 seconds")), 4_000);
+        };
         worker.onerror = (event) => {
           event.preventDefault();
           reject(new Error(event.message));

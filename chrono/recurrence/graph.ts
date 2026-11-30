@@ -355,8 +355,19 @@ async function findGraphZone(name: string, startYear: number, override: string |
     : historical;
 }
 
+function parseGraphField<T>(field: string, value: string, parse: (value: string) => Result<T>): T {
+  try {
+    const parsed = parse(value);
+    if (parsed.isErr) throw parsed.expe();
+    return parsed.exp();
+  } catch (cause) {
+    throw new Error(`Invalid Graph ${field} ${JSON.stringify(value)}`, { cause });
+  }
+}
+
 /** Drop fractional seconds without rounding the master clock into the next minute. */
 function parseGraphMasterClock(value: string): Result<DateTime<FixedOffset>> {
+  if (value.length < 19) return err(new Error("Expected a date-time"));
   const whole = value.replace(/(:\d{2}:\d{2})\.\d+/, "$1");
   if (whole === value) return DateTime.fromRfc3339(value);
   const validated = DateTime.epochFromRfc3339(value);
@@ -374,7 +385,16 @@ export async function readGraphRecurrence(
 ): Promise<Result<RecurrenceSeries>> {
   try {
     const { pattern, range } = master.recurrence;
-    const startDay = NaiveDate.parse(range.startDate);
+    const startDay = parseGraphField("range.startDate", range.startDate, NaiveDate.fromRfc3339);
+    // Graph only reads endDate on endDate ranges; other range types may carry a placeholder.
+    const endDay = range.type === "endDate"
+      ? parseGraphField("range.endDate", range.endDate ?? "", NaiveDate.fromRfc3339)
+      : undefined;
+    const startValue = master.start.dateTime;
+    const parsedStart = parseGraphField("start.dateTime", startValue, parseGraphMasterClock);
+    const parsedEnd = master.end == null
+      ? undefined
+      : parseGraphField("end.dateTime", master.end.dateTime, parseGraphMasterClock);
     const parts = patternParts(pattern);
     switch (range.type) {
       case "numbered":
@@ -383,7 +403,7 @@ export async function readGraphRecurrence(
         );
         break;
       case "endDate": {
-        const end = NaiveDate.parse(range.endDate ?? "");
+        const end = endDay!;
         if (end.dse < startDay.dse) {
           throw new Error("Graph recurrence endDate precedes startDate");
         }
@@ -438,16 +458,8 @@ export async function readGraphRecurrence(
       const wireZone = samoa != null && master.start.timeZone === originalZone
         ? samoa
         : await requireZone(master.start.timeZone);
-      const startValue = master.start.dateTime;
       const offset = /(?:Z|[+-]\d{2}:\d{2})$/i.test(startValue);
-      const parsedStart = parseGraphMasterClock(startValue);
-      if (parsedStart.isErr) {
-        throw new Error(`Invalid Graph start.dateTime ${JSON.stringify(startValue)}`, {
-          cause: parsedStart.asErr(),
-        });
-      }
-      const parsed = parsedStart.exp();
-      const exact = offset ? parsed : wireZone.toRfc5545WallClock(parsed.ndt);
+      const exact = offset ? parsedStart : wireZone.toRfc5545WallClock(parsedStart.ndt);
       // Graph stores seconds on the master but expands starts at minute precision.
       const instant = truncateGraphMinute(exact);
       // A bare range can still recur in the original zone when the server
@@ -544,7 +556,7 @@ export async function readGraphRecurrence(
         occurrence == null && samoa == null && anchor === local &&
         wireZone.fullname === "UTC" && exact.tz.info.offset.toMs === 0 && master.end?.timeZone === "UTC"
       ) {
-        const end = parseGraphMasterClock(master.end.dateTime).asOk();
+        const end = parsedEnd;
         if (end != null && end.tz.info.offset.toMs === 0 && end.mse >= exact.mse) {
           // Truncate the wire endpoints independently, then recover their local clocks.
           const minuteEnd = truncateGraphMinute(end);

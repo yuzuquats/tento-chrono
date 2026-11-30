@@ -433,12 +433,30 @@ function appendGenerated(
     return;
   }
   // Preserve chronological order if a DST spring-forward gap shifts an earlier
-  // wall-clock candidate past a later post-gap instant.
-  let idx = list.length;
-  while (idx > state.lastReturnedIndex && list[idx - 1]!.instant.mse > event.mse) {
-    idx--;
+  // wall-clock candidate past a later post-gap instant, or a library visits a
+  // period's times out of order. The unread events are sorted, so place this
+  // one after every unread event at or before its instant. Gallop back from the
+  // end, then search the last step, so a nearby slot costs a few comparisons.
+  const floor = state.lastReturnedIndex;
+  let hi = list.length - 1; // list[hi] is after the event
+  if (hi < floor) {
+    list.push(occurrence);
+    return;
   }
-  list.splice(idx, 0, occurrence);
+  let step = 1;
+  let lo = hi - 1;
+  while (lo >= floor && list[lo]!.instant.mse > event.mse) {
+    hi = lo;
+    step *= 2;
+    lo = hi - step;
+  }
+  lo = Math.max(lo + 1, floor);
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (list[mid]!.instant.mse > event.mse) hi = mid;
+    else lo = mid + 1;
+  }
+  list.splice(hi, 0, occurrence);
 }
 function countCandidate(state: RecurrenceGenerationState): void {
   if (state.generationLimit != null && ++state.candidates > state.generationLimit) {
