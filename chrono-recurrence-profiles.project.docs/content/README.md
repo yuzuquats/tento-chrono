@@ -209,26 +209,146 @@ The separate 350-case dateutil comparison found no weekly Easter
 mismatches.
 
 RP-PUB-2 (operator, 2026-11-27): the review rounds after `fd50bc1`
-publish as a new squashed TypeScript export on top of `4b6210f`, in the
-format of that export, with `Source-Revision: 7dc86d7`. This session
+publish as a new squashed TypeScript export on top of public GitHub
+master (`4b6210f` then, `29bcf89` now), in the format of that export,
+with a `Source-Revision` trailer naming the local source commit. This session
 builds it, scans the public content, checks the exact trees and has it
 reviewed independently. The push waits for the operator's explicit word.
 
-Status (2026-11-28): blocked, not pushed; GitHub master is still
-`4b6210f`. The operator gave the word with `/sink-and-push`, and the
-export went through the three allowed agent review rounds. Rounds 1 and
-2 found six rrule.js BYSETPOS mismatches, which were fixed in `b8e3b9f`,
-`e1e9a30` and `0485713` with red-first tests. Candidate 3 (`6b82b9e`,
-tree `c727f52`, `Source-Revision: 0485713`) passed typechecking, 98
-doctests, 11,797 tests and the JSR dry run. A 1,500-rule seeded
-comparison found no mismatches with rrule.js. Round 3 still found two
-blocking gaps. First, an integer negative position on the empty first
-grid of a backwards hourly rule reads the host clock, but the rewind
-cutoff ends the series first. Second, on grids too large to index
-exactly, a fractional position whose clock rounds to a real slot is
-treated as the host clock. Publishing needs fixes for both and a new
-independent review under a fresh operator decision. The candidates are
-held at `refs/safety/chrono-rp-pub-2-candidate-{2,3}`.
+Status (2026-11-29): published. On the operator's "sink and push",
+GitHub `origin/master` fast-forwarded from `29bcf89` to
+`3da92d24220aeb706f6bbd01047da5b1eb54cd5e`, candidate 21 below, after a
+fresh fetch confirmed the base and the reviewed tree `a9ab5b7`. The
+other session's layering publication had moved master from `4b6210f`
+to `29bcf89`, so the export sits on `29bcf89`. The local commits it
+squashes stay on local master as its `Source-Revision` lineage.
+
+Review rounds 4–15 fixed each finding red-first. The fixes grew
+`instances.ts` from 1,007 to 1,702 lines, with six rrule.js clock-grid
+forms chosen by six size thresholds. Every round from 12 on found a
+regression where one form handed off to another. On 2026-11-29 the
+operator directed: "The design is too complex to verify … simplify our
+design", then "make sure we're conformant to rfc 5545 … the focus after
+conformance should be speed".
+
+RP-SIMPLIFY-1 (operator direction; scope confirmed by the operator on
+2026-11-29 in /open-questions: "Keep simplified"):
+- Before: candidate 15 (`64c21ef`, tree `f1da79d`). It chased rrule.js on
+  fractional BYSETPOS, on out-of-range clock values and on clock grids of
+  up to 2^54 slots. (An earlier version of this note said the rrule.js
+  string parser rejects fractional BYSETPOS. It does not:
+  `RRule.fromString` accepts `-0.9999999999999999` in a list.)
+- After: `8cff4a1` returns `instances.ts` to public master's blob
+  `6551a94`. Public's blob is exactly `fd50bc1` plus the peer layering
+  changes `415d4bf` and `15cd7ab`, so no peer work is lost. The same
+  commit drops the lookahead's generation-limit argument, which is a
+  one-line `recurrence.ts` change, and the option-array CHANGELOG entry.
+  It returns the budget clock-grid test and fixture to public's, and
+  deletes the cross-axis, fractional, large BYSETPOS and subdaily-sort
+  test files.
+- Kept: Graph field errors and endDate reading (`10d8260`, `7fa4f2c`),
+  the fallback scan timer (`92f12ea`) and the RFC 3339 rounding text
+  (`f8d7c50`).
+- Strongest alternative: keep fixing candidate 15's boundaries. It cost a
+  regression per round and gained nothing on realistic rules.
+- Reversal: cherry-pick `447ecb2`..`2eadeb2` onto master again (high cost:
+  rounds 12–15 would have to be re-reviewed).
+
+Rounds 16–21 on the simplified tree:
+- `eda4388` and `1c3d2a6` replace the rrule.js sort-on-read with a
+  searched insertion. An early occurrence's slot is found by galloping
+  back from the end of the sorted unread buffer, then by binary search.
+  It picks the slot public master's linear walk picks, and never one
+  before what a paused cursor has returned. A day listing its 24 hours
+  in reverse took 18–27 s on public master and now takes 1.2–2.8 s.
+- `eda4388`, `6b50c34`, `319f579` and `7d4b4bd` drop repeated BYMINUTE
+  and BYSECOND values outside the rrule.js profile, only when the
+  product exceeds an hour's 60 × 61 distinct minute-second pairs. The
+  offsets are built in a plain function, `clockOffsets`, so a paused
+  cursor keeps none of the intermediate arrays. 4,000 repeats of 0 on
+  each axis no longer build 16 million slots.
+- `6b50c34` also computes the search midpoint without 32-bit
+  truncation.
+
+Conformance (RFC 5545 profile):
+- Strict validation rejects every invalid form probed. BYSECOND=60 is
+  accepted as the RFC allows.
+- Duplicate BY values act as sets, matching python-dateutil.
+- 1,500 random valid rules against python-dateutil 2.8.2:
+  - 1,478 match.
+  - 14 are correctly rejected: BYSETPOS without another BY part.
+  - 8 differ: 4 WEEKLY+BYSETPOS, where dateutil starts the first week at
+    DTSTART instead of WKST; 4 YEARLY+BYWEEKNO, from public's documented
+    ISO week-year periods.
+- Negative intervals and oversized grids cannot arise in this profile.
+- Left as is; each confirmed by the operator on 2026-11-29 in
+  /open-questions. All four were already the shipped behaviour, so none
+  needs code:
+  - RP-OQ-1, dateutil INTERVAL=0: keep one occurrence. For
+    `FREQ=DAILY;INTERVAL=0;COUNT=3` Python yields DTSTART three times and
+    chrono once, because duplicate identical events have no calendar
+    meaning. Rejected: repeating DTSTART, or rejecting the rule as the
+    rfc5545 profile does.
+  - RP-OQ-2, dateutil BYMONTHDAY=32 and BYMONTH=13: keep the limit
+    error. A normal read returns [] as Python does. Only a caller-set
+    `generationLimit` reports RecurrenceExpansionLimitError, because
+    COUNT can never be met. Rejected: detecting impossible selectors and
+    returning [] early.
+  - RP-OQ-3, rrule.js `FREQ=HOURLY;INTERVAL=-1;COUNT=2;BYHOUR=6;
+    BYMINUTE=15,0;BYSECOND=7;BYSETPOS=-2` (New York host, DTSTART
+    2024-01-01T10:30Z): keep []. rrule.js returns 19:00:00Z, a time the
+    rule never names, and does not terminate.
+  - RP-OQ-4, rrule.js fractional BYSETPOS lists, for example
+    `BYSETPOS=-0.9999999999999999,1` on June and September 1 at
+    09:00:07: keep chrono's 09:00:07 on both days, as public master
+    does. rrule.js falls back to midnight on September 1. Reproducing it
+    would reopen the grid paths that RP-SIMPLIFY-1 removed.
+
+Earlier agent choices, reviewed by the operator on 2026-11-29 in
+/open-questions, group by group. All 52 were already implemented and
+published, so none needs code:
+- Timezone data, 9 confirmed: RP-TZIF-1, RP-TZIF-2, SP-1, SP-2,
+  CRP-Platform-01, CRP-Platform-02, CRP-Dateutil-01 (the lazily loaded
+  251 KiB dateutil TZif catalog), DH-1 and DY-1.
+- Per-profile reading rules, 16 confirmed: RP-RRULEJS-1 (UTC host
+  default), RP-RRULEJS-2, RP-GRAPH-1, GRAPH-VIEW-1, DU-1, RP-SORT-1,
+  RP-ZERO-1 and RP-29 to RP-37.
+- RFC 5545 details, 5 confirmed: RP-DATE-1, RP-RFC-WEEK-1,
+  RP-RFC-DATES-1, RP-RFC-PERIOD-1 and RP-RFC-FOLD-1.
+- API additions, 22 behaviours confirmed: RP-22 to RP-28 and RP-38 to
+  RP-52. Their names and shapes belong to the chrono-recurrence-layering
+  project, whose clean break (CRL-3) removed the series and the profile
+  options on local master.
+
+Candidate 21: `3da92d2`, tree `a9ab5b7`, parent `29bcf89`,
+`Source-Revision: 7d4b4bd`, Change-Id `I510510984f8b36cb801a909e`.
+- It changes 9 scoped paths (+398/−30).
+- It differs from local master only by the unpublished layering commits
+  `a967103`, `36f85ab`, `5703f09`, `b26616b` and `141607f`; reversing
+  their scoped hunks reproduces every scoped file.
+- Validation: typecheck clean; 98 doctests; 11,770 tests passed with 7
+  ignored; JSR dry run passes. Local `7d4b4bd`: 104 doctests and 11,805
+  tests passed.
+- Outputs match public master on 1,500 generated rrule.js rules, 160
+  incremental cases and 80 clock-threshold cases.
+- Speed: CPU medians 0.94–1.03 of public master, within a
+  public-against-public control.
+- Memory: paused cursors on grids near the 60 × 61 cutoff keep 10 to
+  300 more bytes than public master's 34 KB; 60 × 60 keeps 1.3 KB less
+  and short cursors 140 bytes less. At 2 × 1,831 the reviewer's settled
+  batches read 5,624 bytes against public's 5,760.
+- Disk: package inputs grow by 2,063 bytes.
+- The full-Date-range timezone timing test (10 s budget) fails on public
+  master too when the host load is above 20; it passes at about 8 s
+  otherwise.
+
+Agent review (gpt-6.2-astra, high): rounds 16–20 asked for changes and
+each finding was fixed; round 21 (`rp-pub-2-c21-review-r1`) found
+candidate 21 ready. This is an agent review, not an operator verdict.
+Earlier candidates are held at
+`refs/safety/chrono-rp-pub-2-candidate-{15..20}`.
+Receipts are in the RP-PUB-2 scratch entry (`brief16.md`–`brief21.md`,
+`*-w20.log`, `repro/round16/`–`repro/round21-review/`).
 
 ## Partial weeks, encoded UNTIL, and fold equality
 
@@ -466,7 +586,7 @@ and UTC-to-wall conversion at 27,952 instants in 15 zones. It found
 zero differences with dateutil 2.8.2. The sweep covered both sides of
 historical transitions, terminal transitions, and fixed-offset data.
 
-RP-TZIF-1 is agent-chosen, pending operator review. The caller supplies
+RP-TZIF-1 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions. The caller supplies
 the files through `dateutilTzif` because the Python installation's
 bytes determine the result. The alternative of pinning one system's
 TZif snapshot in the library would give every caller that one
@@ -521,7 +641,7 @@ fraction truncation on DTSTART, and the rejection of leap seconds and
 PERIOD inclusions. Input forms accepted by dateutil's general-purpose
 date parser outside the captured ISO forms remain open.
 
-RP-TZIF-2 is agent-chosen, pending operator review. The callback uses
+RP-TZIF-2 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions. The callback uses
 `null` for an unresolved zone and `undefined` to delegate to Chrono.
 This lets a caller reproduce a Python installation that lacks a zone
 Chrono knows. The previous fallback used `null`. An alternative is a
@@ -541,7 +661,7 @@ cursor compares all six digits as Python does. Chrono's public date
 types hold milliseconds, so the fixtures truncate the captured starts
 only after reference selection.
 
-RP-DATE-1 is agent-chosen, pending operator review. Return the existing
+RP-DATE-1 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions. Return the existing
 date types at millisecond resolution and preserve microseconds inside
 the dateutil set cursor. Adding a higher-precision occurrence type
 would expose those digits but change the caller contract. The
@@ -569,7 +689,7 @@ difference between the literal UTC identifier and its Etc/UTC alias.
 A 252-case differential run across seven host zones matched in both
 full expansion and one UTC day per call.
 
-RP-RRULEJS-1 is agent-chosen, pending operator review. The rrule.js
+RP-RRULEJS-1 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions. The rrule.js
 profile uses UTC by default and takes an explicit
 `rruleJsHostTimeZone` when a caller wants to replay a different host.
 Defaulting to the calling process zone would match the reference
@@ -585,7 +705,7 @@ shows the Moscow, Line Islands and Morocco cases and the capture
 provenance. The 118 stored masters replay through the existing profile
 fixture runner using one-shot and incremental reads.
 
-RP-GRAPH-1 is agent-chosen, pending operator review. The Graph adapter
+RP-GRAPH-1 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions. The Graph adapter
 uses the original zone when a blank range's civil date agrees, retains
 the resolved Windows region through binding, and recovers the late-2025
 Morocco recurrence clock from the stored range form. A generic IANA
@@ -606,7 +726,7 @@ encoded dates for DTSTART and UNTIL comparisons, and buffers the
 pre-cutover results so COUNT can finish in reference order while
 the cursor serves chronological windows.
 
-RP-RRULEJS-2 is agent-chosen, pending operator review. This calendar
+RP-RRULEJS-2 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions. This calendar
 path is selected by the rrule.js rule policy for ancient literal
 starts. The ordinary day and subdaily time selectors still supply
 the clock grid. Removing the extra calendar would restore ordinary
@@ -628,7 +748,7 @@ each selected week and applies BYSETPOS to the resulting yearly set.
 The Python oracle enumerates calendar days independently and
 cross-checks Monday weeks with `date.isocalendar()`.
 
-RP-RFC-WEEK-1 is agent-chosen, pending operator review. A boundary
+RP-RFC-WEEK-1 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions. A boundary
 DTSTART anchors to its week-numbering year when the rule uses BYWEEKNO.
 A civil-year anchor would keep FREQ's usual label and make an aligned
 December week-one start belong to a different period from the week it
@@ -649,7 +769,7 @@ The follow-up validates each EXDATE against its own VALUE type so
 that, for example, a timed EXDATE can remove a timed RDATE in a
 DATE-start series.
 
-RP-RFC-DATES-1 is agent-chosen, pending operator review. The default
+RP-RFC-DATES-1 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions. The default
 uses each value's UTC or civil fields as a stable query and sort key.
 Distinct values at identical fields retain rule-first and RDATE input
 order. Binding floating values to a viewer timezone before comparison
@@ -668,7 +788,7 @@ endpoint depends on the viewer's timezone. A UTC endpoint has a fixed
 instant. Their written clocks can be compared without a viewer only
 when the order is invariant across the legal offsets.
 
-RP-RFC-PERIOD-1 is agent-chosen, pending operator review. The default
+RP-RFC-PERIOD-1 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions. The default
 reader uses the offset range from §§3.3.12 and 3.3.14. It accepts a mixed
 pair whose written end leads its start by more than 23:59:59. It
 rejects one whose written end trails by at least that amount. In the
@@ -1177,7 +1297,7 @@ the range and one hour earlier when the range zone is blank. This
 adjustment follows the series across New Year. Series starting
 before and after the window exercise the ordinary anchor path.
 
-SP-1, agent-chosen and pending operator review. Apply the sampled
+SP-1, agent-chosen, operator-confirmed 2026-11-29 in /open-questions. Apply the sampled
 legacy schedule from 1900 through 2003 when reading the Windows
 identifier. Retain the loaded transitions from 2004. This avoids
 using IANA's different historical dates in sampled Graph series.
@@ -1200,7 +1320,7 @@ occurs in a series anchored before the November window. Captures
 at 00:00, 00:59, and 01:00 bound the affected hour. Adjacent years
 provide controls.
 
-SP-2, agent-chosen and pending operator review. Apply the January 1
+SP-2, agent-chosen, operator-confirmed 2026-11-29 in /open-questions. Apply the January 1
 adjustment when resolving timed occurrences in the effective Windows
 São Paulo recurrence zone. The observed shift occupies one hour of
 one date. A timezone table override would also affect how the reader
@@ -1284,7 +1404,7 @@ across zones validates the offset before COUNT, so an invalid UNTIL
 can fail even on a zero-count rule. A floating DTSTART still fails
 the awareness check when it is paired with an aware cutoff.
 
-DU-1, agent-chosen and pending operator review. Retain the invalid
+DU-1, agent-chosen, operator-confirmed 2026-11-29 in /open-questions. Retain the invalid
 candidate's wall date to decide when an otherwise isolated output
 would enter a read window. The value has no representable UTC date.
 Failing on the first query regardless of its cutoff would surface
@@ -1366,7 +1486,7 @@ as the recurrence zone, the first rule candidate must start at
 fields to `05:30Z`. A UTC cutoff between them incorrectly admitted
 that earlier candidate.
 
-RP-RFC-FOLD-1 is agent-chosen, pending operator review. When an
+RP-RFC-FOLD-1 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions. When an
 absolute external start selects the later side of a fold, keep
 that side for candidates in the remaining initial overlap.
 Reverting to the first side immediately would produce rule starts
@@ -1514,7 +1634,7 @@ starting March 12, 2050 yields 14:00Z on March 13, when the IANA rule
 calls for 13:00Z. The baseline grid compares 132 series in six zones
 through year 9998.
 
-**CRP-Platform-01, agent-chosen, pending operator review.** For RFC
+**CRP-Platform-01, agent-chosen, operator-confirmed 2026-11-29 in /open-questions.** For RFC
 recurrence, platform-built zones use a view that loads the UTC
 calendar year of an out-of-range lookup, with enough padding for
 wall clocks and UTC cutoff lookahead. An occurrence, explicit date,
@@ -1553,7 +1673,7 @@ The 2050 tables left Eastern on standard time and Lord Howe on
 daylight time. Five of the 18 captures diverged, including two
 Lord Howe starts that Chrono assigned to the previous local day.
 
-**CRP-Platform-02, agent-chosen, pending operator review.** Extend
+**CRP-Platform-02, agent-chosen, operator-confirmed 2026-11-29 in /open-questions.** Extend
 the supplied Eastern and Lord Howe tables after their final recorded
 calendar year when the platform and served offset agree at the
 boundary. The Graph adapter selects these rules by the captured
@@ -1603,7 +1723,7 @@ Dateutil stops reading transitions at the end of the TZif 32-bit
 block and uses its last standard offset. Before the first transition
 it uses the file's initial standard type.
 
-**CRP-Dateutil-01, agent-chosen, pending operator review.** Use the
+**CRP-Dateutil-01, agent-chosen, operator-confirmed 2026-11-29 in /open-questions.** Use the
 deduplicated TZif 32-bit blocks from IANA tzdata 2026e for known
 names in the dateutil profile. Load the catalog with the first
 named-zone lookup. A caller can still supply its own TZif bytes or
@@ -1855,7 +1975,7 @@ and when reading an implicit start. Explicit dates keep their
 parsed fold and timezone object identity. Recurrence generation
 starts with fold zero, matching dateutil.
 
-Decision DH-1, agent-chosen and pending operator review. Replay
+Decision DH-1, agent-chosen, operator-confirmed 2026-11-29 in /open-questions. Replay
 accepts the captured process state through an optional callback
 (`I663fe5b0f9ee4114ace2fee048660e`). An IANA name is a simpler input,
 but does not identify the reference libc's daylight flags or offsets.
@@ -1900,7 +2020,7 @@ Punctuation also affects how dateutil tokenizes a year. For example,
 The dateutil profile applies the same parsing to DTSTART, RDATE,
 EXDATE and UNTIL.
 
-Decision DY-1, agent-chosen and pending operator review. The optional
+Decision DY-1, agent-chosen, operator-confirmed 2026-11-29 in /open-questions. The optional
 `dateutilParserYear` setting pins the reference window
 (`I53d234231da540649f9df05431c5f1f1`). Using the current year alone
 would keep the API smaller but would change the result when replaying
@@ -2231,7 +2351,7 @@ Direct comparison with CPython
 3.12.3 matched exact ordering and comparison traces for 1,050 additional
 lists up to 4,096 entries, including equal and cyclic comparisons.
 
-**RP-SORT-1 (agent-chosen, pending operator review).** The dateutil reader
+**RP-SORT-1 (agent-chosen, operator-confirmed 2026-11-29 in /open-questions).** The dateutil reader
 used Deno's array sort. The implementation with Change-Id
 `I9e2e28bfad054c84bb0d5266336106b` uses the reference's comparison
 sequence, which preserves the reference's input-order-dependent outcome
@@ -2392,7 +2512,7 @@ cover daily, weekly, monthly, subdaily, and transition behavior
 as well as Chrono's termination control. The 896 large-integer and
 1,960 transition-composition cases still match.
 
-**RP-ZERO-1 (agent-chosen, pending operator review).** Chrono used
+**RP-ZERO-1 (agent-chosen, operator-confirmed 2026-11-29 in /open-questions).** Chrono used
 a step of one for zero intervals. Change-Id
 `I1b1ed716655b427b933a161e88b930` implements finite recurrence
 repetition. When a repeated period can no longer advance or finish,
@@ -3638,7 +3758,7 @@ continuations per property, so it can split a sibling property
 even after unfolding another one. Python chooses once for the
 whole `rrulestr` call.
 
-**RP-22 · agent-chosen, pending operator review.** Add an optional
+**RP-22 · agent-chosen, operator-confirmed 2026-11-29 in /open-questions; names follow the layering project's CRL-3, CRL-6 and CRL-11 to CRL-13.** Add an optional
 `dateutilUnfold` boolean to the existing profile options. `true`
 selects Python's physical-line mode, `false` selects its whitespace
 split mode, and omission keeps Chrono's existing automatic behavior.
@@ -3675,7 +3795,7 @@ before joining continuations, and recognizes an ASCII space as the
 continuation marker. Its split mode uses JavaScript whitespace.
 The reference scans DTSTART on the original text in either mode.
 
-**RP-23 · agent-chosen, pending operator review.** Add
+**RP-23 · agent-chosen, operator-confirmed 2026-11-29 in /open-questions; names follow the layering project's CRL-3, CRL-6 and CRL-11 to CRL-13.** Add
 `rruleJsUnfold` alongside `rruleJsHostTimeZone`. A boolean chooses
 the corresponding library reader, while omission retains the current
 automatic behavior for existing callers. Reusing the Python tokenizer
@@ -3711,7 +3831,7 @@ DTSTART followed by `FREQ=DAILY;BYHOUR=13;COUNT=2` yields two 13:00
 starts under ordinary forced-set parsing. Compatible mode also
 includes the original 09:00. EXDATE and EXRULE can remove it.
 
-**RP-24 · agent-chosen, pending operator review.** Add an optional
+**RP-24 · agent-chosen, operator-confirmed 2026-11-29 in /open-questions; names follow the layering project's CRL-3, CRL-6 and CRL-11 to CRL-13.** Add an optional
 `dateutilCompatible` boolean. When true, it selects whole-input
 unfolding and queues an explicitly supplied DTSTART as an inclusion
 after the original RDATE values. The set merger must share its
@@ -3750,7 +3870,7 @@ external start API on every row. Most rows supply both a textual
 start and a different external start, which Chrono rejects as a
 duplicate.
 
-**RP-25 · agent-chosen, pending operator review.** Add an optional
+**RP-25 · agent-chosen, operator-confirmed 2026-11-29 in /open-questions; names follow the layering project's CRL-3, CRL-6 and CRL-11 to CRL-13.** Add an optional
 `rruleJsCompatible` boolean for exact forced-set replay when present.
 Both values select reference handling of the external argument.
 `true` adds the textual DTSTART when the external argument is
@@ -3780,7 +3900,7 @@ parsing also falls back to an annual rule for DTSTART-only text, and
 its external DTSTART takes precedence over a textual start when the
 rule has no inline anchor.
 
-**RP-26 · agent-chosen, pending operator review.** Add
+**RP-26 · agent-chosen, operator-confirmed 2026-11-29 in /open-questions; names follow the layering project's CRL-3, CRL-6 and CRL-11 to CRL-13.** Add
 `rruleJsForceSet`. `false` selects the library's standalone path
 when the input has at most one inclusion rule and no date lists or
 exclusion rules. `true` selects forced-set handling. A compatible
@@ -3881,7 +4001,7 @@ A DAYLIGHT block with local DTSTART at 02:00 and TZOFFSETFROM at
 UNTIL to use UTC. The event reader currently rejects that pairing
 because an ordinary floating DTSTART requires a floating UNTIL.
 
-RP-27, agent-chosen and pending operator review, accepts a single wrapped
+RP-27, agent-chosen, operator-confirmed 2026-11-29 in /open-questions; names follow the layering project's CRL-3, CRL-6 and CRL-11 to CRL-13, accepts a single wrapped
 STANDARD or DAYLIGHT block through the existing recurrence entry point.
 The block supplies its own fixed onset offset from TZOFFSETFROM.
 Calendar and clock selectors operate on the local fields. UTC UNTIL
@@ -3921,7 +4041,7 @@ from the previous onset's TZOFFSETTO. Those can differ, as in the
 RFC's fictitious zone, where the STANDARD rule repeats for decades
 before the first DAYLIGHT onset.
 
-RP-28, agent-chosen and pending operator review, adds a bounded
+RP-28, agent-chosen, operator-confirmed 2026-11-29 in /open-questions; names follow the layering project's CRL-3, CRL-6 and CRL-11 to CRL-13, adds a bounded
 VTIMEZONE reader for calendar importers. It expands each observance
 through an explicit UTC date, combines onsets in time order, and
 returns a TimezoneRegion for the existing rfcTimeZone callback. A
@@ -4350,7 +4470,7 @@ both fractions removed from the master. Start and end timestamps
 accept up to nine fractional digits. A start ending in `.123999`
 and an end ending in `.124000` return HTTP 400.
 
-RP-29 is agent-chosen, pending operator review. The Google profile
+RP-29 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions. The Google profile
 previously rounded the external start to milliseconds. It now binds
 the whole-second clock and accepts an optional `dtend` to validate
 the duration when a caller has the submitted end. Keeping that
@@ -4403,7 +4523,7 @@ omits WKST. With a Tuesday DTSTART on August 5, 1997 and a biweekly
 Tuesday/Sunday rule, Monday makes August 10 the second start.
 Sunday makes August 17 the second start.
 
-RP-30 is agent-chosen, pending operator review. The dateutil profile
+RP-30 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions. The dateutil profile
 previously assumed Monday for every rule without WKST. It now accepts
 an optional `dateutilWeekStart` and uses it for each RRULE and EXRULE
 that omits WKST. Each explicit field keeps its precedence. Callers
@@ -4428,7 +4548,7 @@ with an unmapped-timezone error unless the caller provided a resolver.
 The fixture runner supplied its own Windows map, so the tests missed
 the failure at the ordinary entry point.
 
-RP-31 is agent-chosen, pending operator review. The Outlook reader
+RP-31 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions. The Outlook reader
 now uses the 139 territory `001` defaults from Unicode CLDR 47.
 This matches the mapping edition used to inventory the live captures.
 An explicit callback still chooses the mapping when it supplies a
@@ -4593,7 +4713,7 @@ Captures on advances 364, 366, 399, 400 and 401 distinguish those
 two edges. The result holds in the tested short and wide query
 windows and with common-year, leap-year and ancient anchors.
 
-RP-32 is agent-chosen, pending operator review. The Google profile
+RP-32 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions. The Google profile
 uses the first forward return within 400 unsigned 32-bit additions
 as the effective interval, with the observed exception on advance
 365. Retaining the submitted interval for every yearly rule would
@@ -4619,7 +4739,7 @@ with several WKST values, all-day dates and local dates on either
 side of UTC midnight match a search extending 182,616 civil days
 from the master.
 
-RP-33 is agent-chosen, pending operator review. The Google profile
+RP-33 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions. The Google profile
 uses the normal weekly selectors to find the last eligible week
 inside that search. That week supplies the lookahead for earlier
 positions and has no later week to finalize its own positions.
@@ -4651,7 +4771,7 @@ the master and generates rule starts from October 18. A daily
 COUNT=21 series starting February 20, 1500 returns 20 instances.
 The missing Julian February 29 takes a count slot.
 
-RP-34 is agent-chosen, pending operator review. For daily and
+RP-34 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions. For daily and
 weekly rules with ordinary or implicit weekdays and no month
 selectors, Chrono applies the Julian-to-Gregorian day conversion
 inside the Google profile. Weekly selectors use the continuous day
@@ -4680,7 +4800,7 @@ keep selecting dates from all three periods. For intervals of
 first resumes. The captured week numbers start with the week
 containing January 1.
 
-RP-35 is agent-chosen, pending operator review. Chrono retains
+RP-35 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions. Chrono retains
 the preceding eligible week number for weekly Google rules
 with only positive positions. A selected position before DTSTART
 or removed by EXDATE still occupies its week number. An interval
@@ -4709,7 +4829,7 @@ slots for one occurrence. A cutoff on October 16 ends the rule
 at the first selected date, which normalizes beyond the cutoff.
 The same controls pass for monthly and yearly rules.
 
-RP-36 is agent-chosen, pending operator review. The Google profile
+RP-36 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions. The Google profile
 uses the continuous calendar for daily and weekly day stepping.
 Numeric day selectors that expand a calendar month preserve written
 order through the reform, including the leap day in a Julian century.
@@ -4742,7 +4862,7 @@ start that falls before the reform on the Gregorian calendar
 uses the Julian numbering. The captured Mondays of weeks 41
 and 42 in 1582 both select October 18, which counts once.
 
-RP-37 is agent-chosen, pending operator review. Chrono applies
+RP-37 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions. Chrono applies
 year-day selectors on the same written-date sequence as numeric
 month-day selectors. It derives historical numbered weeks from
 the Gregorian and Julian calendars, selects the appropriate
@@ -4862,7 +4982,7 @@ ends exactly at the occurrence start excludes it.
 The timed `graphCalendarView` method applies this selection before
 returning the displayed UTC values. It replays the exact windows while
 `occurrences` and `generator` continue to read by displayed date.
-Decision GRAPH-VIEW-1 is agent-chosen, pending operator review. Making
+Decision GRAPH-VIEW-1 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions. Making
 query selection part of the default cursor would change date expansion
 for existing callers. The new method is additive and can be removed
 with its fixtures if callers keep Graph's server-side windowing.
@@ -5051,7 +5171,7 @@ visits 06:45Z and then 06:15Z. Python's `before(06:30Z)` stops on
 06:45Z and returns no value. `between()` can retain a later-visited
 instant below its lower bound once it has accepted the first match.
 
-RP-38 is agent-chosen, pending operator review. Four dateutil query
+RP-38 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions; names follow the layering project's CRL-3, CRL-6 and CRL-11 to CRL-13. Four dateutil query
 methods consume the same rule and exclusion streams as the date
 cursor. The queries stop in reference traversal order and compare
 microseconds before projecting to Chrono's millisecond values.
@@ -5076,7 +5196,7 @@ Python returns 06:45Z at index zero and 06:15Z at index minus one.
 A daily rule with `INTERVAL=0;COUNT=3` counts three values in
 standalone mode and one in set mode.
 
-RP-39 is agent-chosen, pending operator review. `dateutilAt`,
+RP-39 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions; names follow the layering project's CRL-3, CRL-6 and CRL-11 to CRL-13. `dateutilAt`,
 `dateutilSlice` and `dateutilCount` use the dateutil cursor before
 projection. Forward reads stop at the requested position. Reverse
 reads exhaust the iterator and count consumes it without creating
@@ -5098,7 +5218,7 @@ The forced-set form sorts those same starts. A set's `all()`
 uses each candidate's narrow EXRULE scan, so an exclusion visited
 out of order can produce a different result from `between()`.
 
-RP-40 is agent-chosen, pending operator review. `rruleJsAll`
+RP-40 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions; names follow the layering project's CRL-3, CRL-6 and CRL-11 to CRL-13. `rruleJsAll`
 uses the reference traversal at its calendar limit. A `null`
 entry records each Invalid Date produced when a named zone
 projects a clock outside the formatter's four-digit year range.
@@ -5125,7 +5245,7 @@ In the New York spring gap, a series can visit 06:45Z before
 the first value. At a fall fold, two timezone objects can compare
 unequal even when their datetimes order at the same UTC instant.
 
-RP-41 is agent-chosen, pending operator review. `dateutilContains`
+RP-41 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions; names follow the layering project's CRL-3, CRL-6 and CRL-11 to CRL-13. `dateutilContains`
 uses the dateutil cursor and compares candidates before UTC
 projection. A bound can carry its timezone object's identity and
 whether toggling its fold changes its offset. A timestamp alone
@@ -5157,7 +5277,7 @@ for these typed date lists.
 
 Chrono type checking, 98 doc tests and 7,901 suite tests passed.
 
-RP-42 is agent-chosen, pending operator review. Consumers replaying
+RP-42 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions; names follow the layering project's CRL-3, CRL-6 and CRL-11 to CRL-13. Consumers replaying
 persisted Google masters can opt into `googleStartMode: "stored"`.
 An offset-bearing start keeps its milliseconds and selected fold.
 The default continues to interpret the input as a new submission.
@@ -5207,7 +5327,7 @@ displayed occurrence two minutes long. Truncating 23:59:00.100
 and 00:00:59.500 makes the other series one minute long. In both
 cases calendarView tests overlap with the displayed endpoints.
 
-RP-43 is agent-chosen, pending operator review. A timed UTC Graph
+RP-43 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions; names follow the layering project's CRL-3, CRL-6 and CRL-11 to CRL-13. A timed UTC Graph
 master can supply the stored end and omit the query duration.
 The reader derives selection duration from the minute-truncated
 endpoints. The explicit duration still takes precedence and is
@@ -5235,7 +5355,7 @@ the nominal clock. If the projections cross, Graph returns a zero-length
 occurrence at the projected start. The Lord Howe controls show an
 hour-forward projection when either endpoint falls in the half-hour gap.
 
-RP-44 is agent-chosen, pending operator review. A timed Graph query can
+RP-44 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions; names follow the layering project's CRL-3, CRL-6 and CRL-11 to CRL-13. A timed Graph query can
 infer wall duration when the UTC endpoints identify the same recurrence
 clock and both minute-truncated endpoints round-trip. The query uses the
 rule candidate's original wall time to place the end, including in a gap.
@@ -5266,7 +5386,7 @@ DTSTART. Repeating the same written name with a callback that creates
 a fresh timezone object keeps that occurrence. A callback error can
 also precede validation of a later parameter on the same property.
 
-RP-45 is agent-chosen, pending operator review. The `dateutilTzids`
+RP-45 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions; names follow the layering project's CRL-3, CRL-6 and CRL-11 to CRL-13. The `dateutilTzids`
 option accepts a record or callback for textual DTSTART and EXDATE.
 Returned objects preserve reference identity. The bytes-only
 `dateutilTzif` option keeps its existing per-name lookup behavior.
@@ -5295,7 +5415,7 @@ clock selectors according to Python's canonical order, and retains
 integer values beyond JavaScript's safe range. The output reproduces
 Python's omission of offsets and fractions in timestamps.
 
-RP-46 is agent-chosen, pending operator review. The formatter lives
+RP-46 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions; names follow the layering project's CRL-3, CRL-6 and CRL-11 to CRL-13. The formatter lives
 on a standalone parsed dateutil series and retains parsed source
 selectors alongside the expansion rule. This keeps the existing
 iCalendar serializer available to callers that need a wire form.
@@ -5315,7 +5435,7 @@ dates in a single heap. `Recurrence.dateutilSet()` exposes those
 insertions, iteration and counting. It uses dateutil's ordering and
 equality rules before projecting occurrences to Chrono values.
 
-RP-47 is agent-chosen, pending operator review. Active cached iterators
+RP-47 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions; names follow the layering project's CRL-3, CRL-6 and CRL-11 to CRL-13. Active cached iterators
 retain their traversal when an insertion invalidates the cache for
 subsequent reads. The uncached date streams can observe appended dates
 while active, as in dateutil. Python 2.8.2 can raise a TypeError when an
@@ -5342,7 +5462,7 @@ can discard odd BYHOUR values at construction. Replacing the
 interval with one hour retains the even values. A rule whose
 month day was implicit instead recomputes it when DTSTART changes.
 
-RP-48 is agent-chosen, pending operator review. `dateutilReplace`
+RP-48 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions; names follow the layering project's CRL-3, CRL-6 and CRL-11 to CRL-13. `dateutilReplace`
 uses Python's keyword names and Chrono's external start format.
 It returns a new standalone rule through the existing `Result`
 convention. Omitted keys inherit the reference's retained values,
@@ -5369,7 +5489,7 @@ that stops at the first later candidate to equality across cached
 values. This matters when a spring gap causes traversal to move
 backward in UTC. Slices also switch to Python list semantics.
 
-RP-49 is agent-chosen, pending operator review. The opt-in
+RP-49 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions; names follow the layering project's CRL-3, CRL-6 and CRL-11 to CRL-13. The opt-in
 `dateutilCache` setting applies to the dateutil query methods.
 The occurrence cursor keeps its independent expansion state.
 Each forced-set mode keeps a cache for its most recent generation
@@ -5409,7 +5529,7 @@ displayed end date starts at 08:00Z. A moved instance with the
 same start and end dates matches through 07:59:59Z. During the
 spring transition, both kinds stop at the earlier civil midnight.
 
-RP-50 is agent-chosen, pending operator review. For regular Google
+RP-50 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions; names follow the layering project's CRL-3, CRL-6 and CRL-11 to CRL-13. For regular Google
 all-day instances, select from the starting midnight to the earlier
 of the ending midnight and the start plus 24 elapsed hours per
 civil day. Moved instances retain the recorded civil endpoints.
@@ -5450,7 +5570,7 @@ identity and submillisecond precision through comparison. Completed
 caches use list membership and slicing. New queries after an
 insertion use the invalidated set state.
 
-RP-51 is agent-chosen, pending operator review. The mutable object
+RP-51 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions; names follow the layering project's CRL-3, CRL-6 and CRL-11 to CRL-13. The mutable object
 uses positional datetime bounds and zero-based indexes, as in
 Python. A slice takes named start, stop and step options.
 `xafter()` starts on its first pull and uses the same active
@@ -5471,7 +5591,7 @@ can return repeated invalid slots. A set's between query deduplicates
 them through its exclusion hash, while neighbor queries may select
 an invalid slot after the set's numeric sort.
 
-RP-52 is agent-chosen, pending operator review. Pass
+RP-52 is agent-chosen, operator-confirmed 2026-11-29 in /open-questions; names follow the layering project's CRL-3, CRL-6 and CRL-11 to CRL-13. Pass
 `preserveInvalidDates: true` to opt into the reference result shape.
 Between returns null entries for invalid slots, consistent with
 `rruleJsAll()`. A neighbor returns the literal `"Invalid Date"`
