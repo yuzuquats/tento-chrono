@@ -10,11 +10,12 @@ import {
   ICalendar,
   NaiveDate,
   readVTimeZone,
-  Recurrence,
   RecurrenceComposition,
   TimezoneRegion,
 } from "../chrono/mod.ts";
 import { Fixtures } from "./fixture-runner.deno.ts";
+import { readRfc5545 } from "./recurrence-readers.deno.ts";
+import { RecurrenceRule } from "../chrono/recurrence/recurrence-rule.ts";
 
 interface Input {
   lines: string[];
@@ -76,11 +77,11 @@ fixtures.run(
     }
 
     if (event == null) return { name: zone.fullname, transitions };
-    const series = (await Recurrence.fromICalendar(event, {
-      rfcTimeZone: (id) => id === zone.fullname ? zone : undefined,
+    const series = (await readRfc5545(event, {
+      timeZone: (id) => id === zone.fullname ? zone : undefined,
     })).exp();
     const actual = series.occurrences({ through: day }).map(String);
-    const cursor = series.generator();
+    const cursor = series.cursor();
     const rejectOutsideCoverage = () => {
       if (outsideThrough == null) return;
       const outside = NaiveDate.parse(outsideThrough);
@@ -136,15 +137,15 @@ for (const rfcDateMode of ["dtstart", "written"] as const) {
     const lastDay = NaiveDate.parse(through);
     const outside = NaiveDate.parse(outsideThrough);
     const zone = (await readVTimeZone(lines, { through: lastDay })).exp();
-    const series = (await Recurrence.fromICalendar(event, {
+    const series = (await readRfc5545(event, {
       rfcDateMode,
-      rfcTimeZone: (id) => id === zone.fullname ? zone : undefined,
+      timeZone: (id) => id === zone.fullname ? zone : undefined,
     })).exp();
     const message = "VTIMEZONE table does not cover the full UTC date " + outside;
     assertEquals(series.occurrences({ through: lastDay }).map(String), expected);
     assertThrows(() => series.occurrences({ through: outside }), RangeError, message);
 
-    const cursor = series.generator();
+    const cursor = series.cursor();
     assertEquals(cursor.generateUpToDate(lastDay.addDays(-1)).map(String), expected.slice(0, 1));
     assertThrows(() => cursor.generateUpToDate(outside), RangeError, message);
     assertEquals(cursor.generateUpToDate(lastDay).map(String), expected.slice(1));
@@ -162,7 +163,7 @@ for (const { cases } of fixtures.items) {
         const outside = NaiveDate.parse(outsideThrough);
         const zone = (await readVTimeZone(lines, { through: day })).exp();
         const raw = (await ICalendar.Raw.parse(event, true, new Map([[zone.fullname, zone]]))).exp();
-        const recurrence = new Recurrence(raw);
+        const recurrence = new RecurrenceRule(raw);
         const start = DateTime.fromRfc3339(legacyStart).exp();
         const startZone = raw.dtstart?.region ?? null;
         const cursor = reader === "generateEvents"

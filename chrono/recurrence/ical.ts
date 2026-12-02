@@ -4,7 +4,8 @@ import { ICalDateLine, readICalDateLine } from "./ical-date-line.ts";
 import type { IsoDate } from "./iso-date.ts";
 import { RRule } from "./rrule.ts";
 import type { Option, Optional } from "../option.ts";
-import type { TimezoneRegion } from "../timezone-region.ts";
+import { TimezoneRegion } from "../timezone-region.ts";
+import { Tzname } from "../timezone.ts";
 
 export namespace ICalendar {
   export type Lines = Optional<{
@@ -31,6 +32,19 @@ export namespace ICalendar {
 
     get dtstart(): Option<ICalDateLine> {
       return this.lines.dtstart;
+    }
+
+    /**
+     * The zone the lines name: DTSTART's TZID region, otherwise the RRULE's
+     * `TZID` part, loaded with UTC as the fallback and reported as the
+     * rule's zone. Null when neither names one.
+     */
+    async timezone(): Promise<Option<TimezoneRegion>> {
+      const startRegion = this.dtstart?.region;
+      if (startRegion != null) return startRegion;
+      const tzid = this.rrule?.inner.options?.tzid;
+      if (!tzid) return null;
+      return await TimezoneRegion.get(tzid, Tzname.UTC, "rrule");
     }
 
     static parse(

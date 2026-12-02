@@ -1,15 +1,22 @@
 # Recurrence and iCalendar
 
-`Recurrence.fromICalendar()` binds an input profile before validation and
-expansion. Omit the profile for RFC 5545 recurrence properties.
+Each iCalendar dialect has its own reader, a class that extends
+`Recurrence` and lives in its own package entry. `Rfc5545Recurrence`, from
+`@tento/chrono/recurrence`, reads RFC 5545 recurrence properties. Its input
+is the content lines, split and unfolded once by `ContentLines.make`.
+`@tento/chrono` itself exports no reader class. Importing it reaches the
+RFC 5545 engine through the core, but none of the Google, Graph, dateutil
+or rrule.js reader entries.
 
 ```ts
-import { NaiveDate, Recurrence } from "@tento/chrono";
+import { NaiveDate } from "@tento/chrono";
+import { ContentLines, Rfc5545Recurrence } from "@tento/chrono/recurrence";
 
-const series = (await Recurrence.fromICalendar([
+const lines = ContentLines.make([
   "DTSTART:20260101T090000Z",
   "RRULE:FREQ=DAILY;COUNT=3",
-])).exp();
+]).exp();
+const series = (await Rfc5545Recurrence.make({ lines })).exp();
 const starts = series.occurrences({ through: NaiveDate.parse("2026-01-07") });
 ```
 
@@ -17,7 +24,7 @@ Supply `DTSTART` in the content lines or as an external `dtstart` value.
 The reader accepts recurrence text in one array entry and
 physical lines with or without their terminators. Splitting CRLF
 text with `split("\n")` retains the same folding semantics.
-The RFC profile validates each content-line header after unfolding.
+The RFC reader validates each content-line header after unfolding.
 Values of unrelated properties are ignored after their headers pass.
 Malformed headers produce a parse error, including whitespace
 between a property name and its colon or parameter list.
@@ -25,7 +32,7 @@ Extension parameters can use comma-separated bare or quoted values.
 Quote a value that includes a literal comma, colon or semicolon.
 `occurrences()` returns civil dates for `DATE` starts, naive date-times for
 floating starts, and UTC date-times for starts with a zone or offset.
-By default, the RFC profile uses the DTSTART frame for explicit dates.
+By default, the RFC reader uses the DTSTART frame for explicit dates.
 A floating EXDATE in a zoned series compares in the series timezone.
 EXDATE must use the same DATE or DATE-TIME value type as DTSTART, and
 returned starts use the kind of DTSTART.
@@ -38,7 +45,7 @@ value stays in the civil frame and cannot remove an absolute start.
 
 With external `dtstart`, an absolute `dateTime` together with
 `timeZone` can select a particular occurrence of a repeated local
-time. In the initial overlap, the RFC profile selects the first
+time. In the initial overlap, the RFC reader selects the first
 matching instant at or after that anchor. Before a supplied table's
 first transition, it uses that transition's initial offset. Later
 folds and textual TZID values use the first occurrence per §3.3.5.
@@ -47,12 +54,12 @@ seconds component when the platform's timezone data supplies one.
 RFC recurrences continue to use that platform data before 1900 and
 from 2050 onward. The loader fills the transition window for the
 queried year on demand. Recurrences backed by a supplied transition
-table use that table's timezone rules. The rrule.js profile also loads
+table use that table's timezone rules. The rrule.js reader also loads
 distant platform transitions when replaying its host and target zones.
-For Windows zones with matching Outlook captures, the Outlook profile
+For Windows zones with matching Outlook captures, the Graph reader
 extends recurrence timezone rules past the supplied table's final
 recorded calendar year when the offset agrees with platform data at
-the boundary. The Google profile checks both ends of a served IANA
+the boundary. The Google reader checks both ends of a served IANA
 table independently. Outside a matching boundary, the recurrence
 uses platform offsets, including historical offsets with seconds and
 future seasonal transitions.
@@ -63,7 +70,7 @@ unbounded for COUNT and prevents a second interval within the
 supported millisecond calendar.
 
 Each explicit PERIOD end must follow its start. If exactly one endpoint
-is floating, the RFC profile accepts the pair when it increases at
+is floating, the RFC reader accepts the pair when it increases at
 every offset allowed by RFC 5545. If the order depends on the offset,
 the reader reports that it needs the floating timezone to compare
 the endpoints. A start followed by a positive duration requires no
@@ -75,22 +82,25 @@ wall fields together, with civil dates at midnight for sorting. At equal
 fields, rule starts precede distinct RDATEs, which keep their input order.
 Calendar consumers can bind floating starts to the viewer's timezone
 when displaying or comparing them as instants. Use
-`series.generator().generateUpToDate(day)` for successive reads, with
-an optional generation limit on the generator. An RFC rule can pause
+`series.cursor().generateUpToDate(day)` for successive reads, with
+an optional generation limit on the cursor. An RFC rule can pause
 at the end of an empty window and resume on a later read.
-For recurrence candidates in a timezone gap, the RFC profile uses the
+For recurrence candidates in a timezone gap, the RFC reader uses the
 offset before the transition, as clarified by verified RFC 5545 erratum
 4271. If two candidates resolve to one instant, the recurrence set
 includes it once.
 
-## Compatibility profiles
+## Compatibility readers
 
-Select the profile at the import boundary. A Google Calendar event master
+Choose the reader at the import boundary. A Google Calendar event master
 supplies the recurrence lines and start separately.
 
 ```ts
-const series = (await Recurrence.fromICalendar(master.recurrence, {
-  profile: "google",
+import { ContentLines } from "@tento/chrono/recurrence";
+import { GoogleRecurrence } from "@tento/chrono/recurrence/google";
+
+const series = (await GoogleRecurrence.make({
+  lines: ContentLines.make(master.recurrence).exp(),
   dtstart: master.start,
 })).exp();
 ```
@@ -102,19 +112,19 @@ recurring event timestamps. When replaying a submitted event, pass its
 millisecond remainders after truncation to milliseconds. Google stores
 accepted timestamps at whole-second precision and expands from that clock.
 
-A timed consumer can use `series.googleTimedGenerator()` for
+A timed consumer can use `series.timedCursor()` for
 incremental reads and the timed EXDATE decision for the first
 slot. A consumer that renders raw masters from already-loaded
 timezone data can use `googleTimedStartExcluded()`. It returns
 `null` when the synchronous decision needs another timezone.
-Applications can provide `googleTimeZoneFallback` to keep their
-zone fallback policy before the profile reconstructs missing
+Applications can provide `timeZoneFallback` to keep their
+zone fallback policy before the reader reconstructs missing
 transition data from the platform.
 
 A date-only `UNTIL` cuts off at midnight UTC for both inclusion and
 exclusion rules. A date-time cutoff requires `Z`.
 An occurrence exactly at the cutoff is included by RRULE or excluded
-by EXRULE. The Google profile stops rule and explicit recurrence
+by EXRULE. The Google reader stops rule and explicit recurrence
 starts at midnight UTC on January 1, 2100. A master dated beyond
 that boundary can still appear as an instance.
 Google also accepts multiple
@@ -241,16 +251,16 @@ the original content-line parameters on both halves and puts an exact
 cut match on the following series. `shiftRecurrenceLines` keeps quoted
 parameters when it rewrites the dates, including fixed-offset TZIDs.
 
-The RFC profile accepts case-insensitive ASCII property and rule
+The RFC reader accepts case-insensitive ASCII property and rule
 tokens. Unicode text is valid in content-line parameter values and
 does not participate in token matching.
 
-Select `dateutil` or `rrule-js` to replay those libraries' rule sets. Both
-profiles subtract instances generated by `EXRULE` and apply weekly
+Use `DateutilRecurrence` or `RruleJsRecurrence` to replay those libraries' rule sets. Both
+readers subtract instances generated by `EXRULE` and apply weekly
 `BYSETPOS` to a first week beginning on the `DTSTART` date. Both libraries
 intersect ordinary and ordinal `BYDAY` selectors when ordinals apply, and
 use calendar-year masks for `BYWEEKNO`. The RFC default rejects `EXRULE`
-and uses the RFC weekday and week-number rules. The library profiles
+and uses the RFC weekday and week-number rules. The library readers
 accept `BYWEEKDAY` as an alias for `BYDAY` and reject unknown rule parts.
 The rrule.js reader scans the input for DTSTART before unfolding physical
 continuation lines. The first recognized start sets the clock, including
@@ -271,7 +281,7 @@ times throughout the set, including midnight. Numeric rrule.js rules
 retain sparse matches up to the reference's calendar boundary, subject
 to the caller's expansion budget.
 
-The rrule.js profile also preserves the reference's distinction between
+The rrule.js reader also preserves the reference's distinction between
 numeric and string entries in recurrence selectors. A malformed month
 selector can match nothing, and a fractional position in a BYSETPOS list
 can select the host's clock time at UTC midnight.
@@ -288,34 +298,34 @@ written spelling and order. The start recognizer can include a
 semicolon in a DTSTART zone name. Unknown zone names can fail when
 expansion first rezones a candidate or explicit date.
 
-Pass `rruleJsUnfold: true` to select the rrule.js 2.8.1 physical-line
+Pass `unfold: true` to select the rrule.js 2.8.1 physical-line
 reader. It trims trailing whitespace on LF-separated lines and joins
-lines that start with an ASCII space. Pass `rruleJsUnfold: false` to
+lines that start with an ASCII space. Pass `unfold: false` to
 split the input on JavaScript whitespace. Omit the option to detect
 continuations automatically. Both modes read DTSTART from the original
 text before selecting properties.
 
-Pass `rruleJsCompatible: true` or `false` to replay the rrule.js
+Pass `compatible: true` or `false` to replay the rrule.js
 forced-set handling of external DTSTART. The rules use the textual
 start or the library's implicit clock. With `true` and an external
 `dtstart` supplied, the set includes the textual start as an explicit
 date. That case requires a textual DTSTART. The initial text reader
-uses `rruleJsUnfold` and defaults to split mode.
+uses `unfold` and defaults to split mode.
 
-Pass `rruleJsForceSet: false` to replay the standalone rule when
+Pass `forceSet: false` to replay the standalone rule when
 the text has at most one RRULE and contains no RDATE, EXDATE or
 EXRULE. Standalone replay keeps repeated starts in chronological
 order and uses a default annual rule for DTSTART-only text.
 An inline rule start wins, followed by the external start and
 then the textual DTSTART. Standalone external timestamps without an
-offset are parsed in `rruleJsHostTimeZone` (UTC by default), then
+offset are parsed in `hostTimeZone` (UTC by default), then
 passed to the recurrence as instants at millisecond precision.
 Standalone external `dateTime` also accepts the runtime's ISO-style
 JavaScript Date spellings, including an omitted seconds field,
 an offset without a colon and end-of-day `24:00`. A date-only string
 in `dateTime` uses UTC.
-`rruleJsForceSet: true` forces the set
-reader, as does `rruleJsCompatible: true`. With both options
+`forceSet: true` forces the set
+reader, as does `compatible: true`. With both options
 omitted, callers can continue to supply Chrono's external anchor.
 
 The dateutil reader recognizes Python's physical line boundaries.
@@ -324,14 +334,14 @@ whitespace inside the resulting logical line is preserved. Other
 tokens are separated using Python's whitespace rules, which include
 Unicode spaces and the information separators U+001C–001F.
 
-Pass `dateutilUnfold: true` to reproduce the physical-line mode of
+Pass `unfold: true` to reproduce the physical-line mode of
 `rrulestr(..., unfold=True)` for the whole input. An ASCII-space
 continuation joins the previous line, and each resulting logical line
-is read as a property. Pass `dateutilUnfold: false` to reproduce
+is read as a property. Pass `unfold: false` to reproduce
 `unfold=False` and split the input on Python whitespace. Omit the option
 to detect continuations automatically.
 
-Pass `dateutilCompatible: true` to use dateutil's compatible set mode.
+Pass `compatible: true` to use dateutil's compatible set mode.
 It selects whole-input unfolding and includes the explicitly supplied
 DTSTART as an additional date. COUNT still applies to occurrences from
 the rule. Explicit dates and rules share duplicate handling and
@@ -361,7 +371,7 @@ Python's last year keeps its exact subdaily clock residue. A large
 negative COUNT still suppresses rule starts. A zero INTERVAL repeats
 the current period for a counted dateutil rule. If neither COUNT nor
 UNTIL stops that repetition, expansion reports the lack of progress.
-For negative yearly, monthly, weekly and daily intervals, the profile
+For negative yearly, monthly, weekly and daily intervals, the reader
 follows dateutil's raw calendar-field steps. An underflow can fail
 during expansion, and a negative monthly index can select a later
 month through Python's slice rules.
@@ -376,7 +386,7 @@ Chrono samples the clock once per set at second precision. The chosen
 start stays with each rule, including exclusion rules, across successive
 reads.
 
-The dateutil 2.8.2 profile supports `BYEASTER` offsets, checks DTSTART
+The dateutil 2.8.2 reader supports `BYEASTER` offsets, checks DTSTART
 and UNTIL awareness when it reads a rule, and accepts only
 `VALUE=DATE-TIME` as an `RDATE` parameter. It merges all inclusion streams
 and all exclusion streams using dateutil's wall-time and cross-zone
@@ -391,9 +401,9 @@ DATE rules still return dates. Distinct surviving wall times can
 project to the same UTC instant around a gap or
 fold. Chrono returns those occurrences in UTC chronological order.
 
-Use `dateutilBefore({ at })`, `dateutilAfter({ at })`,
-`dateutilBetween({ after, before })`, or the lazy
-`dateutilXAfter({ at, count })` to query in Python's traversal order.
+Use `before({ at })`, `after({ at })`,
+`between({ after, before })`, or the lazy
+`xafter({ at, count })` to query in Python's traversal order.
 All four accept `inclusive` and `generationLimit`. A standalone rule
 preserves repeated values. Set inputs use dateutil's merge rules, and
 `forceSet: true` applies those rules to a standalone input.
@@ -409,12 +419,12 @@ floating values are `NaiveDateTime`, both at millisecond precision.
 
 For example, a New York rule starting at 01:45 on March 8, 2026 and
 repeating every 30 minutes visits 06:45Z, 06:15Z, and 06:45Z in that
-order. `dateutilBefore` at 06:30Z returns `null` because the first
-candidate ends the search. `dateutilBetween` checks the upper bound
+order. `before` at 06:30Z returns `null` because the first
+candidate ends the search. `between` checks the upper bound
 on every candidate and checks the lower bound until the first match.
 
-Use `dateutilAt({ index })`, `dateutilSlice({ start, stop, step })`,
-or `dateutilCount()` to consume that same sequence by position.
+Use `at({ index })`, `slice({ start, stop, step })`,
+or `count()` to consume that same sequence by position.
 Indexes are zero-based, and a negative index counts from the end.
 Forward slices with a finite stop can return before exhausting the
 rule. A negative index, a reverse slice, and a count consume the
@@ -428,7 +438,7 @@ Python list slicing. With a forward step, a zero stop acts as an
 omitted stop and a zero step acts as one. Forward slices reject
 negative bounds. An out-of-range scalar index raises `RangeError`.
 
-Set `dateutilCache: true` when reading a dateutil series to reproduce
+Pass `cache: true` to `DateutilRecurrence.make` to reproduce
 `rrulestr(cache=True)` for the dateutil query methods. The first read
 fills up to ten candidates. An expansion error in a batch surfaces
 before that batch yields any results. After exhaustion, slicing uses
@@ -436,10 +446,10 @@ Python list rules: negative bounds work, zero stop gives an empty list,
 and zero step raises. Completed-cache membership checks equality across
 the entire cache, including when traversal moves backwards in UTC.
 Use the same generation limit across calls to reuse the cache.
-`dateutilReplace()` inherits the cache setting and starts with a fresh
+`replace()` inherits the cache setting and starts with a fresh
 cache. Pass `cache: false` to make the new rule uncached.
 
-Use `dateutilToString()` on a standalone dateutil rule to
+Use `ruleString()` on a standalone dateutil rule to
 reproduce Python's `str(rrule)` output. It uses the original rule
 selectors, including BYEASTER, and the parser's effective week start.
 Python's text omits timezone and fractional fields on DTSTART and
@@ -447,25 +457,25 @@ UNTIL and can omit leading zeroes from the year. Preserve the source
 representation for round trips that need these fields. A recurrence
 set has no corresponding standalone rule string.
 
-Use `await rule.dateutilReplace({ bymonthday: 6 })` to build a new
-standalone dateutil rule. It returns a `Result<RecurrenceSeries>`.
+Use `await rule.replace({ bymonthday: 6 })` to build a new
+standalone dateutil rule. It returns a `Result<DateutilRecurrence>`.
 Overrides use dateutil's keyword names, including `byweekday` for
 BYDAY. Pass a scalar or a list for a selector, or `null` to clear
 it. An empty list follows the Python constructor. For example,
 `bymonthday: []` suppresses the implicit day, and an empty clock
 selector at its own frequency fails construction. A new `dtstart`
 uses the external start format
-accepted by `Recurrence.fromICalendar`. The replacement recalculates
+accepted by `DateutilRecurrence.make`. The replacement recalculates
 implicit selectors from the resulting start and frequency. Explicit
 selectors retained from the original follow dateutil's constructor
 normalization, including its subdaily clock filtering.
 Use `dtstart: null` to recalculate the anchor at the current time.
 An aware UNTIL supplies the timezone for that clock. Otherwise the
-anchor uses the local clock, with `dateutilHost` available for replay.
-Use `wkst: null` to restore the configured `dateutilWeekStart`, which
+anchor uses the local clock, with `host` available for replay.
+Use `wkst: null` to restore the configured `weekStart`, which
 defaults to Monday.
 
-Use `Recurrence.dateutilSet({ cache, generationLimit })` to compose
+Use `dateutilSet({ cache, generationLimit })` to compose
 independently anchored standalone dateutil rules. Add inclusions with
 `rrule(series)` and `rdate(value)`, and exclusions with `exrule(series)`
 and `exdate(value)`. The date methods accept a `NaiveDateTime`, a
@@ -490,7 +500,7 @@ Uncached iterators can see new explicit dates while their date stream
 is still active. Finish an iteration before mutating the set when the
 caller needs the same behavior in both cache modes.
 
-Use `dateutilContains({ at })` for the uncached reference's
+Use `contains({ at })` for the uncached reference's
 membership check. It compares each candidate for equality and
 stops when a candidate is later than the bound. In the spring-gap
 example, membership at 06:15Z is false because 06:45Z arrives first.
@@ -513,7 +523,7 @@ ahead past the last occurrence, Chrono reports it as a `RangeError` during
 expansion. A large ordinal weekday can also exceed dateutil's weekday
 mask when it rebuilds a monthly or yearly period. Chrono reports the
 same expansion error if the iterator reaches that period. The dateutil
-profile truncates fractional seconds in DTSTART
+reader truncates fractional seconds in DTSTART
 before expanding each rule. A fixed-offset DTSTART keeps its local date
 and wall time for selectors. Numeric offsets on RDATE, EXDATE and UNTIL
 are compared by instant. dateutil checks expanded clock selectors when it
@@ -528,7 +538,7 @@ EXDATE values are compared to microsecond precision. Returned starts
 use Chrono's millisecond resolution, so distinct starts within the
 same millisecond can appear as repeated values.
 
-The dateutil profile uses Python's calendar years 0001–9999.
+The dateutil reader uses Python's calendar years 0001–9999.
 A valid local date can compare against a cutoff or exclusion even
 when its UTC projection falls outside those years. Returning a
 surviving start as UTC then raises `date value out of range`.
@@ -546,12 +556,12 @@ leave every day eligible. On yearly rules with ordinal `BYDAY`, dateutil
 uses `BYMONTH` to slice the weekday mask and reports an expansion error
 when a month index cannot supply both range endpoints.
 
-Use `dateutilWeekStart`, such as `Weekday.SUN`, to replay a process
+Use `weekStart`, such as `Weekday.SUN`, to replay a process
 that changed Python's `calendar.firstweekday()`. It supplies the
 default for each RRULE and EXRULE that omits WKST. An explicit WKST
 takes precedence, and the default is Monday.
 
-Pass `dateutilTzids` to replay dateutil's `tzids` argument for
+Pass `tzids` to replay dateutil's `tzids` argument for
 textual DTSTART and EXDATE properties. Supply a record keyed by the
 written TZID or a callback, which may be async. A missing key or null
 result leaves the text's own awareness in effect. The callback runs
@@ -564,15 +574,15 @@ can pass the resolver-returned object as `timeZone` to select its
 identity even when successive uses of a TZID resolve differently.
 
 When reproducing a Python installation's timezone behavior, pass
-`dateutilTzif` to `Recurrence.fromICalendar` with `profile: "dateutil"`.
+`tzif` to `DateutilRecurrence.make`.
 The callback receives a named timezone and returns the bytes of the
 TZif file used by the reference, including for private timezone names.
 Returning `undefined` selects Chrono's default lookup. The dateutil
-profile uses IANA tzdata 2026e TZif for bundled names and aliases.
+reader uses IANA tzdata 2026e TZif for bundled names and aliases.
 Those names require their exact spelling. A case variant can still
 resolve through dateutil's POSIX parser when its syntax permits it.
 Names outside the bundled catalog use Chrono's timezone lookup. When an IANA zone cannot
-be loaded, the dateutil profile also recognizes
+be loaded, the dateutil reader also recognizes
 fixed names such as `UTC+3`, `GMT+0230` and `EST5`.
 Literal uppercase UTC and GMT use east-positive signs. Other prefixes
 use POSIX west-positive signs. Returning `null` leaves an iCalendar
@@ -600,7 +610,7 @@ offset raises when a cross-zone comparison or UTC output requires it.
 An active daylight shift at or beyond ±24 hours can raise when rule
 iteration begins, even with `COUNT=0`.
 
-The dateutil profile checks property parameters and reads DTSTART
+The dateutil reader checks property parameters and reads DTSTART
 and EXDATE during the initial scan. It then validates RRULEs,
 reads RDATE values, and validates EXRULEs in that order.
 This determines which error is returned when several parts are invalid.
@@ -612,11 +622,11 @@ The reader splits property headers at literal colons and semicolons,
 including those inside quotes. A token without a colon is parsed as
 a bare rule. An empty date value raises at the phase that reads it.
 
-The dateutil profile accepts year-first dates with hyphen or slash
+The dateutil reader accepts year-first dates with hyphen or slash
 separators, or with a pair of dots, in DTSTART, RDATE, EXDATE and
 UNTIL. Calendar and clock ranges follow dateutil's diagnostics for
 these forms. Bare unknown timezone abbreviations on a timed value
-leave it floating. Pass `dateutilHost` to replay abbreviations from a
+leave it floating. Pass `host` to replay abbreviations from a
 specific Python process. Supply `time.tzname`, seconds east of UTC
 for standard and daylight time, and a `localTime(epochSeconds)`
 callback returning `{ isDaylight, offsetSeconds }` from that process's
@@ -648,14 +658,14 @@ default to month first when the year is last. A leading value from
 13 through 31 selects day first. These rules also apply to short dates
 such as `01/02/26` and six-digit dates such as `760102`.
 Two-digit years resolve from 50 years before through 49 years after
-the parser year. Set `dateutilParserYear` to replay the year in which
+the parser year. Set `parserYear` to replay the year in which
 the reference parser was initialized. Without it, Chrono uses the
-current local year, taking the supplied `dateutilHost` clock into
+current local year, taking the supplied `host` clock into
 account when present. Partial dates such as `2025-02` and `03/01`
 inherit missing calendar fields from the process-local date. An
 inherited day clips to the last day of the resolved month. A
 written day must exist in the resolved month. The parser-year
-option affects two-digit years only. The profile also reads ordinal
+option affects two-digit years only. The reader also reads ordinal
 suffixes in separator-delimited dates such as `3rd-MAR-2026`.
 A weekday name moves an inherited day forward to the same or next
 named weekday. An explicit day takes precedence over the weekday.
@@ -667,7 +677,7 @@ single numeric hour or a compact clock. A six-digit token with a
 fraction, such as `091530.5`, is a clock with fractional seconds.
 Dateutil compares explicit additions and exclusions at microsecond
 precision before projecting occurrence starts to milliseconds. The
-profile follows the CPython 3.12 list sort used by the reference.
+reader follows the CPython 3.12 list sort used by the reference.
 That ordering can affect exclusions when wall and instant comparisons
 disagree around a spring gap.
 A rule checks UNTIL before discarding a candidate earlier than DTSTART.
@@ -685,9 +695,9 @@ dateutil 2.8.2 reads the TZif 32-bit block and uses the last standard
 offset at the final transition and after it. The transition date
 depends on the timezone and the source file.
 
-The rrule.js 2.8.1 profile treats `BYEASTER` as a single numeric offset
+The rrule.js 2.8.1 reader treats `BYEASTER` as a single numeric offset
 and uses yearly periods whenever it is present. A comma-separated list
-produces no rule occurrences. The profile compares `UNTIL` to the encoded
+produces no rule occurrences. The reader compares `UNTIL` to the encoded
 wall fields before resolving rule candidates in the series timezone.
 In its subdaily rules, a carry across filtered hours or minutes preserves
 the lower clock fields from that carry. The first subdaily period retains
@@ -695,13 +705,13 @@ the external DTSTART's millisecond remainder. Before 1970, rrule.js
 uses a signed remainder. It can move the clock to the previous second
 and change the weekday used to advance a midnight weekly rule. Later
 subdaily periods use whole seconds. Both library
-profiles read a bare `UNTIL` date as midnight. For a timed series they
+readers read a bare `UNTIL` date as midnight. For a timed series they
 also read bare `RDATE` and `EXDATE` values at midnight. In rrule.js, each
-`BYSETPOS` pick consumes a count slot even when picks coincide. The profile
+`BYSETPOS` pick consumes a count slot even when picks coincide. The reader
 returns the deduplicated result of an rrule.js rule set. Added rrule.js
 date-time fields use the same timezone conversion as rule candidates.
-The profile defaults to the results from a reference process running
-with `TZ=UTC`. Pass `rruleJsHostTimeZone` to reproduce a different
+The reader defaults to the results from a reference process running
+with `TZ=UTC`. Pass `hostTimeZone` to reproduce a different
 reference process timezone. The engine subtracts the target zone's
 offset relative to the host at the encoded instant. A series with no
 TZID or with a literal `TZID=UTC` keeps its encoded instants. Target
@@ -713,20 +723,26 @@ extends one millisecond on either side. The lookup stops at the first
 projected exclusion beyond that window. An earlier projected instant
 can therefore survive when the rule visits it later, as it does
 across a forward offset change or with unordered clock selectors.
-The rrule.js profile keeps those results in full and incremental
+The rrule.js reader keeps those results in full and incremental
 reads. Explicit EXDATE values still exclude matching instants.
 
-Use `rruleJsBetween` to replay rrule.js 2.8.1 with instant bounds.
-Set `rruleJsForceSet: false` to match `rrulestr` when it returns a
+Use `between` to replay rrule.js 2.8.1 with instant bounds.
+Set `forceSet: false` to match `rrulestr` when it returns a
 standalone rule. Set it to `true` when the reference forces an
 `RRuleSet`.
 
 ```ts
-const series = (await Recurrence.fromICalendar([
-  "DTSTART:20260101T000000Z",
-  "RRULE:FREQ=DAILY;BYHOUR=18,9;COUNT=6",
-], { profile: "rrule-js", rruleJsForceSet: false })).exp();
-const starts = series.rruleJsBetween({
+import { DateTime } from "@tento/chrono";
+import { RruleJsRecurrence } from "@tento/chrono/recurrence/rrule-js";
+
+const series = (await RruleJsRecurrence.make({
+  source: [
+    "DTSTART:20260101T000000Z",
+    "RRULE:FREQ=DAILY;BYHOUR=18,9;COUNT=6",
+  ],
+  forceSet: false,
+})).exp();
+const starts = series.between({
   after: DateTime.fromRfc3339("2026-01-01T00:00:00Z").exp(),
   before: DateTime.fromRfc3339("2026-01-01T12:00:00Z").exp(),
   inclusive: true,
@@ -741,14 +757,14 @@ and sort the resulting starts. Sets coalesce rules that serialize
 to the same original options. Reordering the options can make the
 rules distinct. The regular date cursor remains chronological.
 
-Use `rruleJsBefore({ at, inclusive })` or
-`rruleJsAfter({ at, inclusive })` for a single reference neighbor.
+Use `before({ at, inclusive })` or
+`after({ at, inclusive })` for a single reference neighbor.
 Both return a UTC start or `null`. The bound is exclusive by default.
 A standalone rule's `after()` accepts its first visited candidate
 at or past the eligible bound. Its `before()` returns the last
 visited candidate accepted before the scan stops. With the 18:00,
 09:00 selector order above, an inclusive query at midnight returns
-18:00 from `rruleJsAfter`.
+18:00 from `after`.
 
 A set evaluates each explicit-date or rule stream independently and
 chooses the earliest returned `after()` or the latest returned
@@ -760,13 +776,13 @@ candidate projects back into it.
 
 Pass `preserveInvalidDates: true` to a bounded query to retain rrule.js
 2.8.1's Invalid Date results from timezone projection at calendar
-extremes. `rruleJsBetween()` represents each retained slot with
+extremes. `between()` represents each retained slot with
 `null`. The neighbor methods return `"Invalid Date"` for that
 result and `null` when the reference finds no occurrence. Sets
 apply their reference-specific deduplication and exclusion rules
 before selecting or sorting these slots.
 
-Use `rruleJsAll({ generationLimit })` to replay the entire library
+Use `all({ generationLimit })` to replay the entire library
 sequence. Standalone rules retain traversal order and repeated
 values. Sets use the same one-millisecond EXRULE windows as
 `before()` and `after()`, skip repeated instants and sort their
@@ -807,8 +823,8 @@ negative position can then use the reference host's clock at UTC
 midnight.
 In textual recurrence dates rrule.js interprets years 0000–0099 as
 1900–1999. Chrono applies that encoding to text read by the rrule.js
-profile, including UNTIL and date-list values. For a literal external
-start before 0100, the rrule.js profile follows the reference's
+reader, including UNTIL and date-list values. For a literal external
+start before 0100, the rrule.js reader follows the reference's
 literal counter and encoded output dates. COUNT follows the reference's
 iteration order, and Chrono serves the resulting starts chronologically.
 Some ancient results with a named timezone are Invalid Date in the
@@ -822,7 +838,7 @@ using `NaiveDate.fromYmd1Exp`.
 RFC expansion preserves the instant of a UTC `RDATE` and resolves a
 `TZID` value in its named zone.
 
-For a default-profile YEARLY rule with BYWEEKNO, the numbered week
+For an RFC YEARLY rule with BYWEEKNO, the numbered week
 can contribute dates from December or January of an adjacent calendar
 year. INTERVAL advances from DTSTART's week-numbering year, using the
 rule's WKST. BYSETPOS ranks the entire filtered set for each selected
@@ -835,14 +851,14 @@ is also an explicit onset. An equivalent rule occurrence and that
 onset share the same instant.
 
 To import a calendar-defined zone, pass one complete `VTIMEZONE`
-component to `readVTimeZone`, then supply its result to the default
-recurrence reader.
+component to `readVTimeZone`, then supply its result to the RFC reader.
 
 ```ts
 const through = NaiveDate.parse("2027-12-31");
 const zone = (await readVTimeZone(vtimezoneLines, { through })).exp();
-const series = await Recurrence.fromICalendar(recurrenceLines, {
-  rfcTimeZone: (tzid) => tzid === zone.fullname ? zone : undefined,
+const series = await Rfc5545Recurrence.make({
+  lines: ContentLines.make(recurrenceLines).exp(),
+  timeZone: (tzid) => tzid === zone.fullname ? zone : undefined,
 });
 ```
 
@@ -875,12 +891,12 @@ DTSTART identifiers normalize CRLF and CR to LF. Each identifier uses
 its returned transitions even when definitions share a region name.
 
 For an already persisted timed master, pass
-`googleStartMode: "stored"` with an offset-bearing `dtstart`. Chrono
+`startMode: "stored"` with an offset-bearing `dtstart`. Chrono
 keeps the supplied instant, including its milliseconds and its side
 of a fold, and uses the event timezone for later recurrence slots.
 The default `"submitted"` mode applies Google’s submission rules.
 
-A timed incremental consumer can use `googleTimedGenerator()`.
+A timed incremental consumer can use `timedCursor()`.
 After a cursor advance that reaches DTSTART, `startDateExcluded`
 also reports removal by EXRULE. A DATE RDATE on the same instant
 can still appear in the generated starts as a replacement.
@@ -889,12 +905,12 @@ To replay a bounded Google `events.instances` query, pass the original
 timestamp strings and the master duration:
 
 ```ts
-const series = (await Recurrence.fromICalendar(master.recurrence, {
-  profile: "google",
+const series = (await GoogleRecurrence.make({
+  lines: ContentLines.make(master.recurrence).exp(),
   dtstart: master.start,
   dtend: master.end,
 })).exp();
-const starts = await series.googleCalendarInstances({
+const starts = await series.calendarInstances({
   timeMin: "2026-03-03T09:25:00Z",
   timeMax: "2026-03-03T09:30:00Z",
   duration: Duration.Time.mins(20),
@@ -925,7 +941,7 @@ first and moved starts appended in original-slot order. Distinct
 occurrences can share a displayed start.
 
 ```ts
-const starts = await series.googleCalendarInstances({
+const starts = await series.calendarInstances({
   timeMin: "2026-03-02T00:00:00Z",
   timeMax: "2026-03-07T00:00:00Z",
   duration: Duration.Time.mins(20),
@@ -943,14 +959,15 @@ const starts = await series.googleCalendarInstances({
 });
 ```
 
-For a Microsoft Graph master, use `Recurrence.fromGraph(master)`.
+For a Microsoft Graph master, use `GraphRecurrence.make(master)` from
+`@tento/chrono/recurrence/graph`.
 Chrono maps Windows timezone names to the default IANA zones in Unicode
 CLDR 47. Supply `resolveTimeZone` to override a mapping or resolve an
 additional identifier. A callback that returns `undefined` uses the
 built-in lookup for that name.
 Graph expands timed starts at minute precision. When the range timezone
 is blank, the reader uses the original timezone if it maps the stored
-start to the range's civil start date. The Outlook profile applies the
+start to the range's civil start date. The Graph reader applies the
 captured Windows behavior for Egypt, Fiji, Israel, Line Islands,
 Mexico, Morocco, Newfoundland, São Paulo, and legacy Samoa.
 Windows Israel uses the 2004 daylight saving pattern for historical
@@ -960,15 +977,15 @@ The captured future Windows Israel rule starts daylight saving on
 March's fourth Friday and ends it on October's last Sunday from the
 first observed difference in 2041. Windows West Bank uses March's and
 October's last Saturdays from 2035. These rules are applied only by
-the Outlook profile.
-For starts before 2004, the Outlook profile applies the captured
+the Graph reader.
+For starts before 2004, the Graph reader applies the captured
 Russian Windows season to Altai, Tomsk, N. Central Asia, North Asia,
 North Asia East, Kaliningrad, Russian, Ekaterinburg, Omsk, Yakutsk,
 Vladivostok and Magadan. It advances the clock from 02:00 to 03:00
 on March's last Sunday and sets it back from 03:00 to 02:00 on
 October's last Sunday. The historical table starts in the master's
 year. The earliest captured starts are in 1899.
-The Outlook profile uses the captured fixed offsets for Windows
+The Graph reader uses the captured fixed offsets for Windows
 Afghanistan, India, Myanmar, Nepal, Sri Lanka and Line Islands. A fixed
 Windows range still uses its captured offset when the stored original
 start zone is an IANA identifier. RFC recurrences keep their IANA
@@ -979,14 +996,14 @@ UTC+09 before the IANA half-hour changes in 2015 and 2018. Series
 starting before 2014 use UTC+09:30 for occurrence dates from
 August 10 through December 31, 2013. For some 2014 starts Graph
 stores identical master fields for different original clocks and
-expands them differently. By default, `fromGraph` uses the stored
+expands them differently. By default, `GraphRecurrence.make` uses the stored
 clock. If you have an unmodified timed occurrence on the range's
 first civil day, pass its start as an RFC 3339 instant. For a Graph
 response with `start.timeZone: "UTC"`, append `Z` if the returned
 `start.dateTime` omits the offset.
 
 ```ts
-const series = await Recurrence.fromGraph(master, {
+const series = await GraphRecurrence.make(master, {
   resolveTimeZone,
   rangeStartOccurrence: "2014-08-10T14:30:00Z",
 });
@@ -1007,8 +1024,8 @@ occurrences active at that instant, including either endpoint.
 Existing `DateTime` inputs use their stored precision.
 
 ```ts
-const series = (await Recurrence.fromGraph(master)).exp();
-const occurrences = series.graphCalendarView({
+const series = (await GraphRecurrence.make(master)).exp();
+const occurrences = series.calendarView({
   start: DateTime.fromRfc3339("2012-01-09T00:00:00Z").exp(),
   end: DateTime.fromRfc3339("2012-01-10T00:00:00Z").exp(),
   duration: Duration.Time.mins(10),
@@ -1063,7 +1080,7 @@ dates. Use an absolute `DateTime` for timed slots and replacements.
 
 ```ts
 const instant = (value: string) => DateTime.fromRfc3339(value).exp();
-const starts = series.graphCalendarView({
+const starts = series.calendarView({
   start: instant("2026-03-08T00:00:00Z"),
   end: instant("2026-03-18T00:00:00Z"),
   duration: Duration.Time.mins(20),
@@ -1096,7 +1113,7 @@ omits them.
 Captured Windows Southeast Asia, Tokyo and West Pacific series use
 UTC+07, UTC+09 and UTC+10 respectively. Windows Ulaanbaatar keeps
 UTC+08 before its 2015–16 daylight saving period and follows the IANA
-transitions during that period. The RFC profile keeps the earlier
+transitions during that period. The RFC reader keeps the earlier
 IANA transitions in all four regions.
 
 The captured Windows zones for Eucla, Darwin and Brisbane use
@@ -1110,7 +1127,7 @@ its last Sunday. Lord Howe uses UTC+10:30 in winter and UTC+11 in
 summer throughout the captured early years, including during IANA's
 one-hour daylight-saving trial. In 2006, Graph ended daylight saving
 on March 26 in Tasmania, Sydney and Adelaide. Lord Howe follows its
-April IANA boundary. The profile extends recurring transitions for
+April IANA boundary. The reader extends recurring transitions for
 these four zones beyond the served timezone table. The latest
 captures check both boundaries in 2075.
 Graph's early Windows Eastern, Central, Mountain, Pacific and Atlantic
@@ -1125,7 +1142,7 @@ rules use the last Sundays in March and October, with changes at
 01:00 UTC. Chrono reuses aligned IANA transitions from 1996 for the
 first five and from 1997 for Bucharest, where IANA still has midnight
 changes in 1996. The captures extend from 1899 to 2076. The RFC
-profile retains IANA's original history.
+reader retains IANA's original history.
 
 The early Windows Kyiv and Chișinău rules use UTC+02 in winter and
 UTC+03 in summer, with changes on the same March and October Sundays.
@@ -1139,14 +1156,14 @@ daylight saving on March's third Sunday and restart it on October's
 first Sunday. Auckland changes at 03:00 in autumn and 02:00 in
 spring. Chatham’s corresponding local times are 03:45 and 02:45.
 These rules use the current standard offsets of UTC+12 and UTC+12:45
-in the historical captures back to 1899. The profile uses the aligned
+in the historical captures back to 1899. The reader uses the aligned
 IANA transitions from 1990 onward.
 The African Graph captures use fixed UTC+03, UTC+02 and UTC+01
 for Windows East Africa, South Africa and West Central Africa.
 Windows Libya stays at UTC+02 before the aligned 2012–13 clock
 changes. Before 1995, Windows Windhoek moves from UTC+02 to
 UTC+01 on the first Sunday in April and back on the first Sunday
-in September. The clocks change at 02:00 local time. The profile
+in September. The clocks change at 02:00 local time. The reader
 uses the aligned IANA transitions from 1995 through the end of the
 seasonal rule in 2017.
 
@@ -1223,7 +1240,7 @@ regular April–October daylight saving season before 1996 and in 2001.
 Early Windows Newfoundland and Saint Pierre use the first Sunday in
 April and last Sunday in October. Newfoundland changes at 00:01 local
 time, so its autumn fold returns to 23:01 on the previous date.
-Saint Pierre changes at 02:00. The profile uses aligned IANA
+Saint Pierre changes at 02:00. The reader uses aligned IANA
 transitions from 1987 and keeps Newfoundland's captured one-hour
 daylight saving shift in 1988. Both zones extend past the served table.
 In the sampled South American Graph history, Windows Bogotá uses
@@ -1256,14 +1273,14 @@ Some historical all-day masters return a blank range zone and say
 their original zone is UTC. Supply `allDayTimeZone` when the original
 all-day zone is available from the source event.
 
-The profile reader covers recurrence properties and the supplied Graph
+The readers cover recurrence properties and the supplied Graph
 query edits. Importers process full calendar components and reconcile
 detached instances with their original slots.
 
 ## Bind errors and query errors
 
-The `fromICalendar()` and `fromGraph()` results report errors detected
-during binding. A successful binding captures the recurrence lines and
+Each reader's `make` reports errors detected during binding as its
+result. A successful binding captures the recurrence lines and
 start fields supplied for that call. Timezone resolver callbacks run
 during binding and can provide calendar-specific definitions.
 
@@ -1280,15 +1297,22 @@ or rrule.js encountering an unresolved TZID during rezoning.
 editing provider wire data, retain other lines from the source. For
 example, `shiftRecurrenceLines()` updates explicit dates while carrying
 other properties through the edit. The legacy raw reader reports an
-unknown TZID via the timezone fallback channel and uses UTC. Use
-`Recurrence.fromICalendar()` for RFC binding that returns an error for
-an unknown TZID.
+unknown TZID via the timezone fallback channel and uses UTC, and
+`ICalendar.Raw.timezone()` reports that fallback. Use
+`Rfc5545Recurrence.make` for RFC binding that returns an error for an
+unknown TZID.
 
 `RRule.parse()` and `RRule.parseWithRecurrence()` expose rule-level parsing.
 `RRule.toReadableDisplay()` provides summaries such as “Monthly on the 2nd
 Tuesday, 6 times.”
 
-`Recurrence.parse()`, `generate()`, `generateToDate()`, and
-`generateGoogleEvents()` are the existing low-level expansion APIs.
-Use the profile reader for new imports and fixture replay. Its named
-profiles include the provider-specific validation and expansion rules.
+`GoogleEventGenerator` is the existing low-level expansion API. It takes
+an `ICalendar.Raw`, a start, a timezone and a `RecurrenceComposition`:
+
+```ts
+const raw = (await ICalendar.Raw.parse(lines)).exp();
+const events = new GoogleEventGenerator(raw, start, await raw.timezone(), RecurrenceComposition.GOOGLE);
+```
+
+Use the readers for new imports and fixture replay. They include the
+provider-specific validation and expansion rules.

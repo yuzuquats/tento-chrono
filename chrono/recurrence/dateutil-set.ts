@@ -15,7 +15,6 @@ import { RecurrenceExpansionLimitError } from "./generation-limit.ts";
 import { RRuleInstances } from "./instances.ts";
 import { maxOffsetMsNear } from "./recurrence.ts";
 import { easterOffsets, RRule } from "./rrule.ts";
-import type { RecurrenceSeries } from "./series.ts";
 
 interface Candidate {
   readonly aware: boolean;
@@ -822,10 +821,13 @@ export interface DateutilXAfterOptions {
 
 type DateutilValue = DateTime<Utc> | NaiveDateTime;
 
-/** Mutable recurrence set with dateutil's traversal and query behavior. */
-export interface DateutilRecurrenceSet extends Iterable<DateTime<Utc> | NaiveDateTime> {
-  rrule(rule: RecurrenceSeries): void;
-  exrule(rule: RecurrenceSeries): void;
+/**
+ * Mutable recurrence set with dateutil's traversal and query behavior. `Rule`
+ * is what `rrule` and `exrule` take, a `DateutilRecurrence`.
+ */
+export interface DateutilRuleSet<Rule> extends Iterable<DateTime<Utc> | NaiveDateTime> {
+  rrule(rule: Rule): void;
+  exrule(rule: Rule): void;
   rdate(date: DateutilQueryBound): void;
   exdate(date: DateutilQueryBound): void;
   contains(at: DateutilQueryBound): boolean;
@@ -838,7 +840,8 @@ export interface DateutilRecurrenceSet extends Iterable<DateTime<Utc> | NaiveDat
   count(): number;
 }
 
-interface DateutilSetRule {
+/** @internal A rule as a dateutil set reads it. */
+export interface DateutilSetRule {
   raw: ICalendar.Raw;
   tzif: ReadonlyMap<string, DateutilZone>;
   identity?: DateutilZone;
@@ -1067,10 +1070,10 @@ interface MutableSetState {
 }
 
 /** @internal Construct a set without flattening separately anchored rules into text. */
-export function createDateutilSet(
-  readRule: (series: RecurrenceSeries) => DateutilSetRule,
+export function createDateutilSet<Rule>(
+  readRule: (rule: Rule) => DateutilSetRule,
   { cache = false, generationLimit }: DateutilSetOptions,
-): DateutilRecurrenceSet {
+): DateutilRuleSet<Rule> {
   const rules: DateutilSetRule[] = [];
   const exclusions: DateutilSetRule[] = [];
   const dates: Candidate[] = [];

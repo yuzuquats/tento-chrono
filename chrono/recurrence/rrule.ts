@@ -71,7 +71,7 @@ export interface RRuleLike {
     ordinalWeekdayPeriod: "year" | "month";
     /** Wrapped Google day stride for a weekly rule with implicit BYDAY. */
     googleWeeklyCadence: { start: NaiveDate; days: number };
-    /** Yearly periods whose day ordinals wrap into a neighbouring year. */
+    /** Yearly periods whose 32-bit day ordinal wraps under a large interval. */
     yearlyDayWrap: YearlyDayWrap;
     googleYearlyOrdinalRewind: boolean;
     /** The calendar the rule's dates are written in, when it is not the proleptic Gregorian one. */

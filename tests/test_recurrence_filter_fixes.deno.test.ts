@@ -1,6 +1,6 @@
 /**
  * Date-generator bugs a differential fuzz found (the new instance expander
- * against `Recurrence.generate`), each pinned here:
+ * against `RecurrenceRule.generate`), each pinned here:
  * - BYMONTHDAY values were sorted as text (15 before 2), so COUNT could end
  *   on the wrong date, and a negative and a positive value naming the same
  *   day yielded it twice; its week case started a day before the week.
@@ -13,11 +13,11 @@
 import { assertEquals } from "@std/assert";
 import { NaiveDate, Weekday, naivedate } from "../chrono/mod.ts";
 import { ICalendar } from "../chrono/recurrence/ical.ts";
-import { Recurrence } from "../chrono/recurrence/one-rule-recurrence.ts";
+import { RecurrenceRule } from "../chrono/recurrence/recurrence-rule.ts";
 
 async function dates(dtstart: string, rule: string): Promise<string[]> {
   const raw = (await ICalendar.Raw.parse([`DTSTART;VALUE=DATE:${dtstart}`, `RRULE:${rule}`])).exp();
-  return [...new Recurrence(raw).generate()].map(String);
+  return [...new RecurrenceRule(raw).generate()].map(String);
 }
 
 Deno.test("BYMONTHDAY values come out in date order, so COUNT ends on the right date", async () => {
@@ -75,7 +75,7 @@ Deno.test("WEEKLY with BYMONTH keeps the days of a week that straddles the month
 
 Deno.test("an infinite rule still stops at the generator's 1000 instances", async () => {
   const raw = (await ICalendar.Raw.parse(["DTSTART;VALUE=DATE:20260101", "RRULE:FREQ=DAILY"])).exp();
-  assertEquals([...new Recurrence(raw).generate()].length, 1000);
+  assertEquals([...new RecurrenceRule(raw).generate()].length, 1000);
 });
 
 Deno.test("Monthly weekdays stay ordered across the leap day and Sunday boundary", () => {

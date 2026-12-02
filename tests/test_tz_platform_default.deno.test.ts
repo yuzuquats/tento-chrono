@@ -6,15 +6,15 @@
 import { assert, assertEquals, assertStrictEquals } from "@std/assert";
 import {
   DateTime,
-  type ICalendarRecurrenceProfile,
   NaiveDate,
   naivedatetime,
-  Recurrence,
-  type RecurrenceStart,
 } from "../chrono/mod.ts";
 import { TimezoneRegion } from "../chrono/timezone-region.ts";
 import type { Tzname } from "../chrono/timezone.ts";
 import { Fixtures } from "./fixture-runner.deno.ts";
+import type { RecurrenceStart } from "../chrono/recurrence/core.ts";
+import { RruleJsRecurrence } from "../chrono/recurrence/rrule-js.ts";
+import { readRfc5545 } from "./recurrence-readers.deno.ts";
 
 Deno.test("the default loader builds zones from the platform, with no fetch", async () => {
   assert(TimezoneRegion.getLoader() === TimezoneRegion.PLATFORM_LOADER);
@@ -84,20 +84,18 @@ Fixtures.load<
     through: string;
     checkpoints: string[];
     dtstart?: RecurrenceStart;
-    profile?: ICalendarRecurrenceProfile;
+    profile?: "rfc5545" | "rrule-js";
     rruleJsHostTimeZone?: string;
   },
   string[]
 >(new URL("./fixtures/", import.meta.url).pathname, "platform-recurrence").run(
   async ({ lines, through, checkpoints, dtstart, profile, rruleJsHostTimeZone }) => {
-    const series = (await Recurrence.fromICalendar(lines, {
-      dtstart,
-      profile,
-      rruleJsHostTimeZone,
-    })).exp();
+    const series = (profile === "rrule-js"
+      ? await RruleJsRecurrence.make({ source: lines, dtstart, hostTimeZone: rruleJsHostTimeZone })
+      : await readRfc5545(lines, { dtstart })).exp();
     const direct = series.occurrences({ through: NaiveDate.parse(through) })
       .map(String);
-    const cursor = series.generator();
+    const cursor = series.cursor();
     const incremental = [...checkpoints, through].flatMap((day) =>
       cursor.generateUpToDate(NaiveDate.parse(day)).map(String)
     );

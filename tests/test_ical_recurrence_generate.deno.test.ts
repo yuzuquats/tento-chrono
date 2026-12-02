@@ -1,8 +1,8 @@
 import { assertEquals } from "@std/assert";
 import { naivedate } from "../chrono/mod.ts";
 import { NaiveDate } from "../chrono/naive-date.ts";
-import { Recurrence } from "../chrono/recurrence/one-rule-recurrence.ts";
 import { installTimezoneLoader } from "./utils.deno.ts";
+import { RecurrenceRule } from "../chrono/recurrence/recurrence-rule.ts";
 
 installTimezoneLoader();
 
@@ -10,7 +10,7 @@ Deno.test({
   name: "recurrence/generate/basic_daily",
   async fn() {
     const lines = ["DTSTART:20240101T090000Z", "RRULE:FREQ=DAILY;COUNT=3"];
-    const recurrence = (await Recurrence.parse(lines)).exp();
+    const recurrence = (await RecurrenceRule.parse(lines)).exp();
 
     const dates: NaiveDate[] = Array.from(recurrence.generate()).slice(0, 5);
 
@@ -26,7 +26,7 @@ Deno.test({
   name: "recurrence/generate/basic_weekly",
   async fn() {
     const lines = ["DTSTART:20240101T090000Z", "RRULE:FREQ=WEEKLY;COUNT=3"];
-    const recurrence = (await Recurrence.parse(lines)).exp();
+    const recurrence = (await RecurrenceRule.parse(lines)).exp();
 
     const dates: NaiveDate[] = Array.from(recurrence.generate()).slice(0, 5);
 
@@ -46,7 +46,7 @@ Deno.test({
       "RRULE:FREQ=DAILY;COUNT=5",
       "EXDATE:20240102T090000Z,20240104T090000Z",
     ];
-    const recurrence = (await Recurrence.parse(lines)).exp();
+    const recurrence = (await RecurrenceRule.parse(lines)).exp();
 
     const dates: NaiveDate[] = Array.from(recurrence.generate()).slice(0, 10);
 
@@ -62,7 +62,7 @@ Deno.test({
   name: "recurrence/generate/override_start_date",
   async fn() {
     const lines = ["DTSTART:20240101T090000Z", "RRULE:FREQ=DAILY;COUNT=3"];
-    const recurrence = (await Recurrence.parse(lines)).exp();
+    const recurrence = (await RecurrenceRule.parse(lines)).exp();
 
     // Override start date in generate method
     const customStart = naivedate(2024, 1, 5);
@@ -85,7 +85,7 @@ Deno.test({
       "DTSTART:20240115T140000Z",
       "RRULE:FREQ=MONTHLY;COUNT=3;BYMONTHDAY=15",
     ];
-    const recurrence = (await Recurrence.parse(lines)).exp();
+    const recurrence = (await RecurrenceRule.parse(lines)).exp();
 
     const dates: NaiveDate[] = Array.from(recurrence.generate()).slice(0, 5);
 
@@ -105,7 +105,7 @@ Deno.test({
       "RRULE:FREQ=WEEKLY;BYDAY=TH",
       "EXDATE:20240411T150000Z,20240418T150000Z,20241024T150000Z",
     ];
-    const recurrence = (await Recurrence.parse(lines)).exp();
+    const recurrence = (await RecurrenceRule.parse(lines)).exp();
 
     const dates: NaiveDate[] = Array.from(recurrence.generate()).slice(0, 5);
 
@@ -125,7 +125,7 @@ Deno.test({
       "DTSTART:20240315T120000Z", // Regular date
       "RRULE:FREQ=YEARLY;COUNT=3",
     ];
-    const recurrence = (await Recurrence.parse(lines)).exp();
+    const recurrence = (await RecurrenceRule.parse(lines)).exp();
 
     const dates: NaiveDate[] = Array.from(recurrence.generate()).slice(0, 5);
 
@@ -145,7 +145,7 @@ Deno.test({
       "RRULE:FREQ=WEEKLY;BYDAY=FR;COUNT=8",
       "EXDATE;TZID=Europe/London:20240308T100000,20240322T100000,20240405T100000",
     ];
-    const recurrence = (await Recurrence.parse(lines)).exp();
+    const recurrence = (await RecurrenceRule.parse(lines)).exp();
 
     const dates: NaiveDate[] = Array.from(recurrence.generate()).slice(0, 10);
 

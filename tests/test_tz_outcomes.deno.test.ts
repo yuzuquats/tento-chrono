@@ -27,9 +27,9 @@ import "./page.deno.ts";
 import { assert, assertEquals } from "@std/assert";
 import { TimezoneRegion } from "../chrono/timezone-region.ts";
 import { ICalDateLine } from "../chrono/recurrence/ical-date-line.ts";
-import { Recurrence } from "../chrono/recurrence/one-rule-recurrence.ts";
 import type { Tzname } from "../chrono/timezone.ts";
 import { installTimezoneLoader } from "./utils.deno.ts";
+import { RecurrenceRule } from "../chrono/recurrence/recurrence-rule.ts";
 
 const REAL_FETCH = globalThis.fetch;
 
@@ -143,7 +143,7 @@ Deno.test("a fallback get takes is heard with its source: an iCal TZID, a recurr
   TimezoneRegion.takeFallbacks();
   const raw = ICalDateLine.Raw.parse("EXDATE;TZID=Mars/Olympus:20260613T090000").asOk();
   assert(raw != null);
-  const parsed = await quietly(() => Recurrence.parse(["RRULE:FREQ=DAILY;COUNT=3;TZID=Mars/Phobos"]));
+  const parsed = await quietly(() => RecurrenceRule.parse(["RRULE:FREQ=DAILY;COUNT=3;TZID=Mars/Phobos"]));
   const recurrence = parsed.asOk();
   assert(recurrence != null, String(parsed.asErr()));
   TimezoneRegion.takeFallbacks();

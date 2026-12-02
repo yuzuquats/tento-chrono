@@ -1,10 +1,30 @@
+/**
+ * Microsoft Graph recurring events, read from the event master.
+ *
+ * `GraphRecurrence.make` reads a master's pattern, range and time zones, and
+ * `calendarView` replays the starts that Graph's calendarView endpoint
+ * returns for a window. This module imports the core and Graph's zone tables;
+ * the core never imports it.
+ *
+ * @module
+ */
 import { DateTime } from "../datetime.ts";
 import { NaiveDate } from "../naive-date.ts";
 import { NaiveDateTime } from "../naive-datetime.ts";
-import { err, Result } from "../result.ts";
+import type { NaiveTime } from "../naive-time.ts";
+import { err, ok, type Result } from "../result.ts";
 import { Time } from "../time.ts";
 import { TimezoneRegion } from "../timezone-region.ts";
-import { type FixedOffset, Tzname } from "../timezone.ts";
+import { type FixedOffset, Tzname, type Utc } from "../timezone.ts";
+import type { Duration } from "../units/duration.ts";
+import { type BoundStart, Recurrence, type RecurrenceStart } from "./core.ts";
+import { RecurrenceExpansionLimitError } from "./generation-limit.ts";
+import { captureGraphInput } from "./graph-input.ts";
+import { formatICalParameter, unquoteICalParameter } from "./ical-attributes.ts";
+import { ICalendar, readCalendarLines } from "./ical.ts";
+import { ICalDateLine } from "./ical-date-line.ts";
+import { GoogleEventGenerator, plainDailyUtcRule, RecurrenceComposition } from "./recurrence.ts";
+import { RRule } from "./rrule.ts";
 import {
   graphArgentinaAnchor,
   graphAustralianSeasons,
@@ -31,6 +51,10 @@ import {
   graphSouthernSeasons,
   graphRussianSeasons,
   graphHistoricalWindowsSeasons,
+  graphSamoaGenerator,
+  graphSamoaSelectionMse,
+  graphViewBounds,
+  graphViewOverlaps,
   graphVolgograd,
   graphVolgogradAnchor,
   graphWestBank,
@@ -41,8 +65,6 @@ import {
   resolveGraphWallTime,
 } from "./graph-timezones.ts";
 import { GRAPH_WINDOWS_ZONES } from "./graph-windows-zones.ts";
-import * as graphTimezones from "./graph-timezones.ts";
-import { type BoundStart, readBoundGraphSeries, RecurrenceSeries } from "./series.ts";
 
 const WEEKDAYS = {
   monday: "MO",
@@ -379,10 +401,11 @@ function truncateGraphMinute(value: DateTime): DateTime {
   return remainder === 0 ? value : value.add({ ms: -remainder });
 }
 
-export async function readGraphRecurrence(
+/** Read a captured master; `GraphRecurrence.make` captures it first. */
+async function readGraphRecurrence(
   master: GraphRecurringMaster,
   options: GraphRecurrenceOptions = {},
-): Promise<Result<RecurrenceSeries>> {
+): Promise<Result<GraphRecurrence>> {
   try {
     const { pattern, range } = master.recurrence;
     const startDay = parseGraphField("range.startDate", range.startDate, NaiveDate.fromRfc3339);
@@ -603,11 +626,17 @@ export async function readGraphRecurrence(
     const utcYear = wireStart instanceof DateTime ? instant.toUtc().ndt.date.yr : local.date.yr;
     if (local.date.yr >= 0 && local.date.yr <= 9999 && utcYear >= 0 && utcYear <= 9999 &&
       local.time.ms === 0 && (zone == null || /^[A-Za-z0-9_+./-]+$/.test(zone.fullname))) {
-      return RecurrenceSeries[readBoundGraphSeries](
-        rule, boundStart, graphTimezones, samoa, recurrenceZone, resolveWallTime, viewWallDurationMs,
+      const date = boundStart.kind === "date";
+      const dtstart = new ICalDateLine(
+        "DTSTART", [local], zone ?? undefined, date ? "DATE" : undefined,
+        null, [{ timed: !date, utc: false }],
       );
+      const parsed = graphRule(rule).resolve();
+      if (parsed.isErr) return err(Error("failed to parse rrule", parsed.expe()));
+      const raw = new ICalendar.Raw({ rrule: parsed.exp(), dtstart });
+      return ok(GraphRecurrence.fromBound(boundStart, raw, samoa, recurrenceZone, resolveWallTime, viewWallDurationMs));
     }
-    return await RecurrenceSeries.readGraph(
+    return await readGraphRule(
       rule,
       boundStart.kind === "date" ? { date: local.date.toString() } : {
         dateTime: wireStart instanceof DateTime ? wireStart.toUtc().toString() : wireStart.toString(),
@@ -620,5 +649,369 @@ export async function readGraphRecurrence(
     );
   } catch (error) {
     return err(error instanceof Error ? error : new Error(String(error)));
+  }
+}
+
+/** Graph's synthesized rule, parsed with the selectors Graph never writes rejected. */
+function graphRule(rule: string): RRule.Raw {
+  if (/(?:^RRULE:|;)BY(?:WEEKDAY|EASTER)=/.test(rule)) throw new Error("Unsupported recurrence selector");
+  return RRule.Raw.parse(rule);
+}
+
+/**
+ * @internal Read a Graph rule and start through their wire text: the path for
+ * values that can change across that encoding (years outside 0–9999,
+ * fractional seconds, zone names that need quoting). Tests also read a rule
+ * with an explicit start this way.
+ */
+export async function readGraphRule(
+  rule: string,
+  start: RecurrenceStart,
+  samoa?: TimezoneRegion,
+  recurrenceZone?: TimezoneRegion,
+  resolveWallTime?: RecurrenceComposition["resolveWallTime"],
+  viewWallDurationMs?: number,
+): Promise<Result<GraphRecurrence>> {
+  try {
+    const regions = new Map<string, TimezoneRegion>();
+    if (recurrenceZone != null) regions.set(recurrenceZone.fullname, recurrenceZone);
+    const loadZone = async (name: string): Promise<TimezoneRegion> => {
+      const existing = regions.get(name);
+      if (existing != null) return existing;
+      const iana = Tzname.parseOpt(name);
+      const zone = iana == null ? null : await TimezoneRegion.getOpt(iana);
+      if (zone == null) throw new Error("Unknown recurrence timezone: " + name);
+      regions.set(name, zone);
+      regions.set(zone.fullname, zone);
+      return zone;
+    };
+    let bound: BoundStart;
+    let line: string;
+    if ("date" in start) {
+      const date = NaiveDate.parse(start.date);
+      const local = new NaiveDateTime(date);
+      bound = { local, instant: local.asUtc(), zone: null, kind: "date" };
+      line = "DTSTART;VALUE=DATE:" + date.ical();
+    } else {
+      const { dateTime, timeZone } = start;
+      const explicit = /(?:Z|[+-]\d{2}:\d{2})$/i.test(dateTime) ? DateTime.fromRfc3339(dateTime).exp() : null;
+      const zone = timeZone != null ? await loadZone(timeZone) : null;
+      const zoned = explicit == null || zone == null ? undefined : zone.toTz(explicit);
+      const local = explicit != null ? (zoned ?? explicit.toUtc()).ndt : NaiveDateTime.parse(dateTime);
+      if (local == null) throw new Error("Invalid DTSTART dateTime");
+      const instant = explicit != null
+        ? zoned ?? explicit.toUtc()
+        : zone == null
+        ? local.asUtc()
+        : zone.toRfc5545WallClock(local);
+      bound = { local, instant, zone, kind: zone != null || explicit != null ? "instant" : "floating" };
+      if (zone != null) {
+        // The TZID is written as a parameter, then read back as its zone's name.
+        const written = await loadZone(unquoteICalParameter(formatICalParameter(zone.fullname)));
+        line = "DTSTART;TZID=" + written.fullname + ":" + local.ical();
+      } else {
+        line = "DTSTART:" + local.ical() + (explicit != null ? "Z" : "");
+      }
+    }
+    const read = await readCalendarLines([line, graphRule(rule)], false, regions, undefined, undefined, undefined);
+    if (read.isErr) return err(read.asErr()!);
+    return ok(GraphRecurrence.fromBound(bound, read.exp(), samoa, recurrenceZone, resolveWallTime, viewWallDurationMs));
+  } catch (error) {
+    return err(error instanceof Error ? error : new Error(String(error)));
+  }
+}
+
+interface GraphEditSpan<T> {
+  start: T;
+  end: T;
+}
+
+type GraphCalendarViewReplacement<T> = GraphEditSpan<T> & {
+  /** The replacement's query instants, when Graph displays different endpoints. */
+  selection?: GraphEditSpan<DateTime>;
+};
+
+/** Replace a Graph occurrence by its original slot, or omit the replacement to cancel it. */
+export type GraphCalendarViewEdit =
+  | {
+    /** The civil rule date before any display projection. */
+    originalSlot: NaiveDate;
+    replacement?: GraphCalendarViewReplacement<NaiveDate>;
+  }
+  | {
+    /** The original timed start on the provider's query clock. */
+    originalSlot: DateTime;
+    replacement?: GraphCalendarViewReplacement<DateTime>;
+  };
+
+/**
+ * A recurrence read from a Microsoft Graph event master.
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { GraphRecurrence } from "@tento/chrono/recurrence/graph";
+ * import { naivedate } from "@tento/chrono";
+ *
+ * const recurrence = (await GraphRecurrence.make({
+ *   start: { dateTime: "2026-01-05T09:00:00.0000000", timeZone: "UTC" },
+ *   end: { dateTime: "2026-01-05T09:30:00.0000000", timeZone: "UTC" },
+ *   recurrence: {
+ *     pattern: { type: "weekly", interval: 1, daysOfWeek: ["monday"] },
+ *     range: { type: "numbered", startDate: "2026-01-05", numberOfOccurrences: 2 },
+ *   },
+ * })).exp();
+ * const dates = recurrence.occurrences({ through: naivedate(2026, 12, 31) });
+ * assertEquals(dates.map(String), ["2026-01-05T09:00:00Z", "2026-01-12T09:00:00Z"]);
+ * const view = recurrence.calendarView({ start: "2026-01-12T00:00:00Z", end: "2026-01-13T00:00:00Z" });
+ * assertEquals(view.map(String), ["2026-01-12T09:00:00Z"]);
+ * ```
+ */
+export class GraphRecurrence extends Recurrence {
+  private constructor(
+    private readonly start: BoundStart,
+    private readonly raw: ICalendar.Raw,
+    /** Apia's historical rules, which expand on their own generator. */
+    private readonly samoa: TimezoneRegion | undefined,
+    private readonly resolveWallTime: NonNullable<RecurrenceComposition["resolveWallTime"]>,
+    /** The zone an all-day series selects its calendarView slots in. */
+    private readonly allDayZone: TimezoneRegion | undefined,
+    /** The master's wall-clock duration, when its UTC endpoints give one. */
+    private readonly viewWallDurationMs: number | undefined,
+  ) {
+    super();
+  }
+
+  /**
+   * Read a Graph event master. Every field of the master and its options is
+   * captured before the first suspension, including prototype getters, so a
+   * caller may reuse its objects once `make` returns. `resolveTimeZone` is
+   * called with its options object as `this`.
+   */
+  static async make(
+    master: GraphRecurrence.Master,
+    options?: GraphRecurrence.Options,
+  ): Promise<Result<GraphRecurrence>> {
+    try {
+      const input = captureGraphInput(master, options);
+      return await readGraphRecurrence(input.master, input.options);
+    } catch (error) {
+      return err(error instanceof Error ? error : new Error(String(error)));
+    }
+  }
+
+  /** @internal Both read paths finish here. */
+  static fromBound(
+    start: BoundStart,
+    raw: ICalendar.Raw,
+    samoa: TimezoneRegion | undefined,
+    recurrenceZone: TimezoneRegion | undefined,
+    resolveWallTime: RecurrenceComposition["resolveWallTime"] | undefined,
+    viewWallDurationMs: number | undefined,
+  ): GraphRecurrence {
+    return new GraphRecurrence(
+      start, raw, samoa, resolveWallTime ?? resolveGraphWallTime,
+      start.kind === "date" ? recurrenceZone : undefined, viewWallDurationMs,
+    );
+  }
+
+  /** @internal The bound start and parsed lines. */
+  get parts(): GraphRecurrence.Parts {
+    return { start: this.start, raw: this.raw };
+  }
+
+  /**
+   * Replay the displayed UTC starts in a Graph calendarView window.
+   * @throws {RecurrenceExpansionLimitError} When the generation budget is exhausted.
+   * @throws {RangeError} When the duration, an edit or the selection does not fit the series.
+   */
+  calendarView(
+    { start, end, duration, allDaySelection, edits = [], generationLimit }: GraphRecurrence.CalendarViewQuery,
+  ): DateTime<Utc>[] {
+    const { endDay, ...bounds } = graphViewBounds(start, end);
+    const durationMs = duration?.toMs ?? this.viewWallDurationMs;
+    if (durationMs == null) throw new Error("Graph calendarView requires a series duration");
+    const allDay = this.start.kind === "date";
+    if (allDaySelection != null && !allDay) {
+      throw new RangeError("Graph calendarView allDaySelection requires an all-day series");
+    }
+    const days = durationMs / Time.MS_PER_DAY;
+    if (!Number.isFinite(durationMs) || durationMs < 0) {
+      throw new RangeError("Graph calendarView requires a nonnegative event duration");
+    }
+    if (allDay && (!Number.isInteger(days) || days < 1)) {
+      throw new RangeError("Graph calendarView requires a whole-day duration for all-day events");
+    }
+    const zone = this.allDayZone;
+    if (allDay && zone == null) throw new Error("Graph calendarView requires an all-day recurrence timezone");
+    const selectionMse = (date: NaiveDate, time?: NaiveTime) => {
+      const wall = date.withTime(time);
+      return this.samoa != null
+        ? graphSamoaSelectionMse(this.samoa, wall)
+        : resolveGraphWallTime(zone!, wall).mse;
+    };
+    const allDaySpan = (date: NaiveDate) => [
+      selectionMse(date, allDaySelection?.startTime),
+      selectionMse(date.addDays(days), allDaySelection?.endTime),
+    ] as const;
+    const excludedSlots = new Set<number>();
+    const view = {
+      ...bounds,
+      durationMs,
+      excludedSlots,
+      allDaySelection: allDaySelection == null ? undefined : allDaySpan,
+    };
+    const starts: DateTime<Utc>[] = [];
+    for (const { originalSlot, replacement } of edits) {
+      if ((originalSlot instanceof DateTime) === allDay) {
+        throw new Error("Graph edit slot must match the series date or time form");
+      }
+      const key = originalSlot instanceof DateTime ? originalSlot.mse : originalSlot.dse;
+      if (excludedSlots.has(key)) throw new Error("Duplicate Graph edit slot");
+      excludedSlots.add(key);
+      if (replacement == null) continue;
+
+      const { start: first, end: last, selection } = replacement;
+      if (last.mse < first.mse || (selection != null && selection.end.mse < selection.start.mse)) {
+        throw new RangeError("Graph edit end precedes start");
+      }
+      if (allDay && !(first instanceof DateTime) && !(last instanceof DateTime)) {
+        if (graphViewOverlaps(view, selection?.start.mse ?? selectionMse(first), selection?.end.mse ?? selectionMse(last))) {
+          starts.push(first.withTime().asUtc());
+        }
+      } else if (!allDay && first instanceof DateTime && last instanceof DateTime) {
+        if (graphViewOverlaps(view, selection?.start.mse ?? first.mse, selection?.end.mse ?? last.mse)) {
+          starts.push(first.toUtc());
+        }
+      } else {
+        throw new Error("Graph edit replacement must match the series date or time form");
+      }
+    }
+    const hasReplacements = starts.length > 0;
+    // The latest all-day candidate can be tomorrow in a positive-offset zone.
+    const through = endDay.addDays(allDay ? 1 : 0);
+    // UTC wall-clock and elapsed arithmetic agree when both additions are exact.
+    const utcDates = duration == null && generationLimit == null &&
+        Number.isSafeInteger(durationMs) &&
+        Number.isSafeInteger(this.start.local.time.toMs + durationMs) &&
+        Number.isSafeInteger(this.start.instant.mse) &&
+        Number.isSafeInteger(through.mse + Time.MS_PER_DAY + durationMs)
+      ? this.fastOccurrences({ through })
+      : undefined;
+    if (utcDates != null) {
+      // The canonical UTC clock gives the same end from wall or elapsed arithmetic.
+      for (const date of utcDates) {
+        if (!excludedSlots.has(date.mse) && graphViewOverlaps(view, date.mse)) starts.push(date);
+      }
+    } else if (this.samoa != null) {
+      const dates = graphSamoaGenerator(
+        this.raw.rrule!,
+        this.start.local,
+        this.samoa,
+        allDay,
+        generationLimit,
+        view,
+      ).generateUpToDate(through);
+      for (const date of dates) {
+        starts.push(date instanceof DateTime ? date : date.withTime().asUtc());
+      }
+    } else if (duration == null && this.start.zone != null) {
+      // A shifted start still uses the rule's original local clock to place its end.
+      const cursor = this.ruleGenerator(generationLimit, true);
+      for (const { instant, wall } of cursor.generateOccurrencesUpToDate(through)) {
+        if (wall == null || excludedSlots.has(instant.mse)) continue;
+        const last = this.resolveWallTime(this.start.zone, wall.add({ ms: durationMs }), this.start.instant);
+        if (graphViewOverlaps(view, instant.mse, Math.max(instant.mse, last.mse))) starts.push(instant);
+      }
+    } else {
+      for (const date of this.occurrences({ through, generationLimit })) {
+        if (date instanceof DateTime) {
+          if (!excludedSlots.has(date.mse) && graphViewOverlaps(view, date.mse)) starts.push(date);
+        } else if ("addDays" in date && !excludedSlots.has(date.dse)) {
+          const [selectedStart, selectedEnd] = allDaySpan(date);
+          if (graphViewOverlaps(view, selectedStart, selectedEnd)) {
+            starts.push(date.withTime().asUtc());
+          }
+        }
+      }
+    }
+    return hasReplacements ? starts.sort((a, b) => a.mse - b.mse) : starts;
+  }
+
+  /** A canonical UTC daily rule lists its instants directly. */
+  protected override fastOccurrences({ through }: Recurrence.Query): DateTime<Utc>[] | undefined {
+    const { rrule } = this.raw.lines;
+    const { zone, local, instant, kind } = this.start;
+    if (rrule == null || kind !== "instant" || local.mse !== instant.mse || this.samoa != null) return;
+    if (zone == null || zone.transitions.length !== 0 || zone !== TimezoneRegion.getLoaded(Tzname.UTC)) return;
+    if (this.resolveWallTime !== resolveGraphWallTime) return;
+    return plainDailyUtcRule(rrule, local, through);
+  }
+
+  protected override createCursor(generationLimit?: number): Recurrence.Cursor {
+    const { kind, local } = this.start;
+    if (this.samoa != null) {
+      return graphSamoaGenerator(this.raw.rrule!, local, this.samoa, kind === "date", generationLimit);
+    }
+    const toOccurrence = (value: DateTime<Utc>): Recurrence.Occurrence =>
+      kind === "date" ? value.ndt.date : kind === "floating" ? value.ndt : value;
+    const rule = this.ruleGenerator(generationLimit);
+    // DATE values that share a civil day are one occurrence.
+    const allDay = kind === "date";
+    let total = 0;
+    let failure: Error | undefined;
+    return {
+      generateUpToDate: (through: NaiveDate): Recurrence.Occurrence[] => {
+        if (failure != null) throw failure;
+        const instances = new Map<number | string, DateTime<Utc>>();
+        try {
+          for (const { instant: value, key } of rule.generateOccurrencesUpToDate(through)) {
+            instances.set(allDay ? value.ndt.date.dse : key, value);
+            if (generationLimit != null && total + instances.size > generationLimit) {
+              throw new RecurrenceExpansionLimitError(generationLimit);
+            }
+          }
+        } catch (error) {
+          failure = error instanceof Error ? error : new Error(String(error));
+          throw failure;
+        }
+        total += instances.size;
+        return [...instances.values()].sort((a, b) => a.mse - b.mse).map(toOccurrence);
+      },
+    };
+  }
+
+  private ruleGenerator(generationLimit?: number, preserveRuleWallTime = false): GoogleEventGenerator {
+    const composition: RecurrenceComposition = {
+      ...RecurrenceComposition.RULE_ONLY,
+      resolveWallTime: this.resolveWallTime,
+    };
+    const { instant, zone, local } = this.start;
+    return new GoogleEventGenerator(
+      this.raw, instant, zone, composition, generationLimit, local, preserveRuleWallTime,
+    );
+  }
+}
+
+export namespace GraphRecurrence {
+  /** A Graph event master: start, end, time zones and recurrence. */
+  export type Master = GraphRecurringMaster;
+  /** How a master's time zones resolve, and where its range starts. */
+  export type Options = GraphRecurrenceOptions;
+  /** A calendarView window, with the edits Graph applies to it. */
+  export interface CalendarViewQuery {
+    start: DateTime | string;
+    end: DateTime | string;
+    /** The event length; defaults to the master's own wall-clock duration. */
+    duration?: Duration.Time;
+    /** Local selection clocks on the start and end dates of regular all-day slots. */
+    allDaySelection?: { startTime: NaiveTime; endTime: NaiveTime };
+    edits?: readonly GraphCalendarViewEdit[];
+    generationLimit?: number;
+  }
+  /** @internal */
+  export interface Parts {
+    start: BoundStart;
+    raw: ICalendar.Raw;
   }
 }

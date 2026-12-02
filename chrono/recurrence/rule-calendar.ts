@@ -48,8 +48,8 @@ export interface NominalCalendar extends CalendarFilters {
 export type RuleCalendar = ContinuousCalendar | NominalCalendar;
 
 /**
- * Yearly periods whose day ordinals wrap into a neighbouring year. Candidates
- * before the common era are ranked in `calendar`, then converted to their era.
+ * Google's yearly periods for large intervals, whose 32-bit day ordinal (or
+ * raw year) wraps and lands in a different year. Candidates before the common era are ranked in `calendar`, then converted to their era.
  */
 export interface YearlyDayWrap {
   readonly calendar: CalendarFilters;

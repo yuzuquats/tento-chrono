@@ -61,9 +61,9 @@ multiple fragments for a day that changes offset.
 
 ## Google Calendar behavior
 
-Choose the Google profile when reading a recurrence with
-`Recurrence.fromICalendar()`. The profile applies Google's wall-clock rules
-during expansion. The Lord Howe captures show that Google uses the new offset
+Read a Google recurrence with `GoogleRecurrence.make`, from
+`@tento/chrono/recurrence/google`. The reader applies Google's wall-clock
+rules during expansion. The Lord Howe captures show that Google uses the new offset
 at the end of the 30-minute spring gap. The low-level resolver's original
 60-minute option remains available for existing callers.
 

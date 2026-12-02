@@ -2,17 +2,19 @@ import { assertEquals, assertInstanceOf, assertThrows } from "@std/assert";
 import {
   DateTime,
   DateTimeRegion,
-  type GraphRecurringMaster,
   ICalendar,
   NaiveDate,
   NaiveDateTime,
   readVTimeZone,
-  Recurrence,
   type RRuleLike,
   TimezoneRegion,
   Tzname,
 } from "../chrono/mod.ts";
 import { installTimezoneLoader } from "./utils.deno.ts";
+import { DateutilRecurrence } from "../chrono/recurrence/dateutil.ts";
+import { GraphRecurrence, type GraphRecurringMaster } from "../chrono/recurrence/graph.ts";
+import { RruleJsRecurrence } from "../chrono/recurrence/rrule-js.ts";
+import { readGoogle, readRfc5545 } from "./recurrence-readers.deno.ts";
 
 installTimezoneLoader();
 
@@ -24,7 +26,7 @@ Deno.test("dateutil captures original timezone spelling before concurrent cold i
     "RRULE:FREQ=DAILY;COUNT=1",
   ];
   const read = (input: string[]) =>
-    Recurrence.fromICalendar(input, { profile: "dateutil" });
+    DateutilRecurrence.make({ source: input });
   const control = read(lines.slice());
   const modified = read(lines);
   lines[0] = "DTSTART:20260101T090000";
@@ -38,9 +40,9 @@ Deno.test("dateutil captures original timezone spelling before concurrent cold i
 
 Deno.test("rrule.js captures original DTSTART before its host timezone loads", async () => {
   const lines = ["DTSTART:20260101T090000Z", "RRULE:FREQ=DAILY;COUNT=1"];
-  const pending = Recurrence.fromICalendar(lines, {
-    profile: "rrule-js",
-    rruleJsHostTimeZone: "UTC",
+  const pending = RruleJsRecurrence.make({
+    source: lines,
+    hostTimeZone: "UTC",
   });
   lines[0] = "DTSTART:20260104T090000Z";
   assertEquals((await pending).exp().occurrences({ through }).map(String), [
@@ -55,8 +57,8 @@ Deno.test("a throwing recurrence start accessor reports a bind error", async () 
       throw failure;
     },
   };
-  const result = await Recurrence.fromICalendar(["RRULE:FREQ=DAILY;COUNT=1"], {
-    profile: "dateutil",
+  const result = await DateutilRecurrence.make({
+    source: ["RRULE:FREQ=DAILY;COUNT=1"],
     dtstart,
   });
   assertEquals(result.asErr(), failure);
@@ -65,18 +67,17 @@ Deno.test("a throwing recurrence start accessor reports a bind error", async () 
 Deno.test("option and Google end accessors report bind errors", async () => {
   const failure = new Error("option unavailable");
   const lines = ["RRULE:FREQ=DAILY;COUNT=1"];
-  const fromStart = await Recurrence.fromICalendar(lines, {
+  const fromStart = await readRfc5545(lines, {
     get dtstart(): never {
       throw failure;
     },
   });
-  const fromDateMode = await Recurrence.fromICalendar(lines, {
+  const fromDateMode = await readRfc5545(lines, {
     get rfcDateMode(): never {
       throw failure;
     },
   });
-  const fromEnd = await Recurrence.fromICalendar(lines, {
-    profile: "google",
+  const fromEnd = await readGoogle(lines, {
     dtstart: { dateTime: "2026-01-01T09:00:00Z" },
     dtend: {
       get dateTime(): never {
@@ -93,8 +94,8 @@ Deno.test("dateutil captures wire inputs before a cold or warm import", async ()
   const read = () => {
     const lines = ["RRULE:FREQ=DAILY;COUNT=1"];
     const dtstart = { dateTime: "2026-01-01T09:00:00Z" };
-    const pending = Recurrence.fromICalendar(lines, {
-      profile: "dateutil",
+    const pending = DateutilRecurrence.make({
+      source: lines,
       dtstart,
     });
     lines[0] = "RRULE:FREQ=DAILY;COUNT=2";
@@ -126,7 +127,7 @@ Deno.test("Graph captures the master and its nested wire fields before binding",
         },
       },
     };
-    const pending = Recurrence.fromGraph(master);
+    const pending = GraphRecurrence.make(master);
     master.start.dateTime = "2026-01-01T10:00:00";
     master.recurrence.range.numberOfOccurrences = 2;
     days.length = 0;
@@ -151,13 +152,10 @@ Deno.test("recurrence import reads fields supplied by prototype getters", async 
     }
   }
 
-  const dateutil = await Recurrence.fromICalendar(
-    ["RRULE:FREQ=DAILY;COUNT=1"],
-    {
-      profile: "dateutil",
+  const dateutil = await DateutilRecurrence.make({
+      source: ["RRULE:FREQ=DAILY;COUNT=1"],
       dtstart: new Clock(),
-    },
-  );
+    });
 
   const master = new class implements GraphRecurringMaster {
     get start() {
@@ -181,7 +179,7 @@ Deno.test("recurrence import reads fields supplied by prototype getters", async 
       };
     }
   }();
-  const graph = await Recurrence.fromGraph(
+  const graph = await GraphRecurrence.make(
     master,
     new class {
       #zone = "UTC";
@@ -206,7 +204,7 @@ Deno.test("default RFC date handling uses DTSTART and written-form matching is e
     "RDATE:20260401T023000",
   ];
   const read = async (rfcDateMode?: "written") =>
-    (await Recurrence.fromICalendar(lines, { rfcDateMode })).exp().occurrences({
+    (await readRfc5545(lines, { rfcDateMode })).exp().occurrences({
       through,
     });
   const regular = await read();
@@ -230,7 +228,7 @@ Deno.test("default RFC date handling uses DTSTART and written-form matching is e
 
   lines[2] = "EXDATE;VALUE=DATE:20260309";
   assertEquals(
-    (await Recurrence.fromICalendar(lines)).expe().message,
+    (await readRfc5545(lines)).expe().message,
     "EXDATE type must match DTSTART",
   );
   assertEquals((await read("written")).map(String), written.map(String));
@@ -246,7 +244,7 @@ Deno.test("iCalendar date serialization preserves mixed exclusions consumed by G
     const wire = (await ICalendar.Raw.parse(lines, deterministic)).exp()
       .toString().split("\n");
     assertEquals(wire, lines);
-    const series = (await Recurrence.fromICalendar(wire, { profile: "google" }))
+    const series = (await readGoogle(wire))
       .exp();
     assertEquals(series.occurrences({ through }).map(String), [
       "2025-01-01T09:00:00Z",
@@ -277,10 +275,10 @@ Deno.test("a compiled VTIMEZONE rejects recurrence reads outside its horizon wit
     const zone = (await readVTimeZone(lines, { through: NaiveDate.parse(day) }))
       .exp();
     const bind = (start: string) =>
-      Recurrence.fromICalendar([
+      readRfc5545([
         "DTSTART;TZID=X-Seasonal:" + start,
         "RRULE:FREQ=MONTHLY;COUNT=7",
-      ], { rfcTimeZone: (tzid) => tzid === zone.fullname ? zone : undefined });
+      ], { timeZone: (tzid) => tzid === zone.fullname ? zone : undefined });
     return { zone, bind };
   };
 
@@ -298,7 +296,7 @@ Deno.test("a compiled VTIMEZONE rejects recurrence reads outside its horizon wit
     "VTIMEZONE table does not cover DTSTART",
   );
   const short = (await shortTable.bind("20260701T090000")).exp();
-  const cursor = short.generator();
+  const cursor = short.cursor();
   assertThrows(
     () => short.occurrences({ through: january }),
     RangeError,
@@ -338,11 +336,9 @@ Deno.test("clearing regional datetime cache does not change the selected fold", 
 });
 
 Deno.test("plain daily results do not expose the bound anchor's mutable date cache", async () => {
-  for (const profile of ["rrule-js", "dateutil"] as const) {
-    const series = (await Recurrence.fromICalendar([
-      "DTSTART:20260101T090000Z",
-      "RRULE:FREQ=DAILY;COUNT=2",
-    ], { profile })).exp();
+  const source = ["DTSTART:20260101T090000Z", "RRULE:FREQ=DAILY;COUNT=2"];
+  for (const read of [() => RruleJsRecurrence.make({ source }), () => DateutilRecurrence.make({ source })]) {
+    const series = (await read()).exp();
     const first = series.occurrences({ through })[0];
     assertInstanceOf(first, DateTime);
     first.date.cached.dse = NaiveDate.parse("2026-05-01").dse;

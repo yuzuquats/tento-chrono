@@ -3,16 +3,15 @@ import {
   DateTime,
   Duration,
   googleTimedStartExcluded,
-  type GoogleCalendarInstanceEdit,
   NaiveDate,
-  Recurrence,
-  RecurrenceOccurrence,
-  type RecurrenceStart,
   TimezoneRegion,
   Tzname,
 } from "../chrono/mod.ts";
 import { Fixtures } from "./fixture-runner.deno.ts";
 import { installTimezoneLoader } from "./utils.deno.ts";
+import { readGoogle } from "./recurrence-readers.deno.ts";
+import type { GoogleCalendarInstanceEdit } from "../chrono/recurrence/google.ts";
+import type { Recurrence, RecurrenceStart } from "../chrono/recurrence/core.ts";
 
 interface GoogleSeries {
   start: string;
@@ -45,13 +44,12 @@ Deno.test("Google timed master exclusion checks timezone spelling even when cach
     assert(await TimezoneRegion.getOpt(name), spelling);
     assert(TimezoneRegion.getLoaded(name), spelling);
     const rules = ["RRULE:FREQ=DAILY;COUNT=2", `EXDATE;TZID=${spelling}:20270104T090000`];
-    const series = (await Recurrence.fromICalendar(rules, {
-      profile: "google",
+    const series = (await readGoogle(rules, {
       dtstart: { dateTime: instant, timeZone },
-      googleStartMode: "stored",
-      googleTimeZoneFallback: () => TimezoneRegion.UTC,
+      startMode: "stored",
+      timeZoneFallback: () => TimezoneRegion.UTC,
     })).exp();
-    assertEquals(series.googleTimedGenerator().startDateExcluded, expected, spelling);
+    assertEquals(series.timedCursor().startDateExcluded, expected, spelling);
     assertEquals(
       googleTimedStartExcluded(rules, start, timeZone, TimezoneRegion.getLoaded),
       expected ? true : null,
@@ -65,8 +63,7 @@ async function replay({ start, timezone, end: eventEnd, rules, window }: GoogleS
   const dtstart = allDay
     ? { date: start, timeZone: timezone }
     : { dateTime: start, timeZone: timezone };
-  const parsed = await Recurrence.fromICalendar(rules, {
-    profile: "google",
+  const parsed = await readGoogle(rules, {
     dtstart,
     dtend: eventEnd == null ? undefined : { dateTime: eventEnd },
   });
@@ -84,7 +81,7 @@ async function replay({ start, timezone, end: eventEnd, rules, window }: GoogleS
     : to.ndt.date;
   const midpoint = fromDay.addDays(Math.floor((end.dse - fromDay.dse) / 2));
 
-  const inWindow = (event: RecurrenceOccurrence) => {
+  const inWindow = (event: Recurrence.Occurrence) => {
     if (allDay) {
       const day = NaiveDate.parse(String(event));
       return day.dse >= fromDay.dse && day.dse <= end.dse;
@@ -92,7 +89,7 @@ async function replay({ start, timezone, end: eventEnd, rules, window }: GoogleS
     assert(event instanceof DateTime, "expected a timed occurrence");
     return event.mse >= from.mse && event.mse < to.mse;
   };
-  const incremental = series.generator();
+  const incremental = series.cursor();
   const oneShot = series.occurrences({ through: end }).filter(inWindow).map(
     String,
   );
@@ -123,11 +120,10 @@ Deno.test("Google ordinal rewind clips the initial partial year in both scans", 
 });
 
 Deno.test("Google ordinal rewind releases a late fallback before its master day", async () => {
-  const series = (await Recurrence.fromICalendar(["RRULE:FREQ=YEARLY;INTERVAL=11759220;COUNT=2"], {
-    profile: "google",
+  const series = (await readGoogle(["RRULE:FREQ=YEARLY;INTERVAL=11759220;COUNT=2"], {
     dtstart: { dateTime: "2102-01-03T09:00:00Z", timeZone: "UTC" },
   })).exp();
-  const cursor = series.generator();
+  const cursor = series.cursor();
   assertEquals(
     cursor.generateUpToDate(NaiveDate.parse("2100-06-30")).map(String),
     ["2100-01-03T09:00:00Z"],
@@ -201,14 +197,13 @@ Fixtures.load<GoogleInstancesQuery, Record<string, string[]>>(dir, "google-insta
   async ({ master, submitted, durationMs, calendarTimeZone, edits, windows }) => {
     const duration = Duration.Time.ms(durationMs);
     const query = async (event: GoogleQuerySeries) => {
-      const series = (await Recurrence.fromICalendar(event.recurrence, {
-        profile: "google",
+      const series = (await readGoogle(event.recurrence, {
         dtstart: event.start,
         dtend: event.end,
       })).exp();
       const expanded: Record<string, string[]> = {};
       for (const [name, window] of Object.entries(windows)) {
-        expanded[name] = (await series.googleCalendarInstances({
+        expanded[name] = (await series.calendarInstances({
           timeMin: window.start,
           timeMax: window.end,
           duration,
@@ -230,12 +225,12 @@ Fixtures.load<
   string[] | { error: string }
 >(dir, "test_google_instance_bounds").run(
   async ({ timeMin, timeMax }) => {
-    const series = (await Recurrence.fromICalendar([
+    const series = (await readGoogle([
       "DTSTART:20260105T090000Z",
       "RRULE:FREQ=DAILY;COUNT=2",
-    ], { profile: "google" })).exp();
+    ])).exp();
     try {
-      return (await series.googleCalendarInstances({
+      return (await series.calendarInstances({
         timeMin,
         timeMax,
         duration: Duration.Time.ms(0),
@@ -249,27 +244,27 @@ Fixtures.load<
 );
 
 Deno.test("Google UTC daily queries preserve master identity and read the current civil date", async () => {
-  const series = (await Recurrence.fromICalendar([
+  const series = (await readGoogle([
     "DTSTART:20260101T093000Z",
     "RRULE:FREQ=DAILY;COUNT=3",
-  ], { profile: "google" })).exp();
+  ])).exp();
   const opts = {
     timeMin: "2026-01-01T00:00:00Z",
     timeMax: "2026-01-05T00:00:00Z",
     duration: Duration.Time.hrs(1),
   };
 
-  const [master] = await series.googleCalendarInstances(opts);
+  const [master] = await series.calendarInstances(opts);
   assert(master instanceof DateTime);
-  const [nextMaster] = await series.googleCalendarInstances(opts);
+  const [nextMaster] = await series.calendarInstances(opts);
   assertStrictEquals(nextMaster, master);
 
   const date = master.date;
   const dse = date.dse;
   date.cached.dse = (dse + 1) as typeof dse;
   try {
-    const expected = await series.googleCalendarInstances({ ...opts, generationLimit: 100 });
-    const actual = await series.googleCalendarInstances(opts);
+    const expected = await series.calendarInstances({ ...opts, generationLimit: 100 });
+    const actual = await series.calendarInstances(opts);
     assertEquals(actual.map((start) => start.mse), expected.map((start) => start.mse));
   } finally {
     date.cached.dse = dse;
@@ -277,11 +272,11 @@ Deno.test("Google UTC daily queries preserve master identity and read the curren
 });
 
 Deno.test("Google UTC daily query keeps appended moves from before the overlap window", async () => {
-  const series = (await Recurrence.fromICalendar([
+  const series = (await readGoogle([
     "DTSTART:20260101T093000Z",
     "RRULE:FREQ=DAILY;INTERVAL=2;COUNT=12",
-  ], { profile: "google" })).exp();
-  const starts = await series.googleCalendarInstances({
+  ])).exp();
+  const starts = await series.calendarInstances({
     timeMin: "2026-01-11T10:30:00Z",
     timeMax: "2026-01-19T09:30:00Z",
     duration: Duration.Time.hrs(1),
@@ -300,11 +295,11 @@ Deno.test("Google UTC daily query keeps appended moves from before the overlap w
 });
 
 Deno.test("Google instance edit offsets preserve validation and UTC projection", async () => {
-  const series = (await Recurrence.fromICalendar([
+  const series = (await readGoogle([
     "DTSTART:20330110T090000Z",
     "RRULE:FREQ=DAILY;COUNT=2",
-  ], { profile: "google" })).exp();
-  const query = async (dateTime: string) => (await series.googleCalendarInstances({
+  ])).exp();
+  const query = async (dateTime: string) => (await series.calendarInstances({
     timeMin: "2033-01-10T00:00:00Z",
     timeMax: "2033-01-12T00:00:00Z",
     duration: Duration.Time.hrs(1),

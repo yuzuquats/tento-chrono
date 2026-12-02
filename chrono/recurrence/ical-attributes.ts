@@ -73,76 +73,39 @@ export function calendarContentLines(source: readonly string[]): string[] {
   return text.replace(/\r?\n[ \t]/g, "").split(/\r?\n/).filter(Boolean);
 }
 
-const RECURRENCE_PROPERTY = "(?:DTSTART|RRULE|EXRULE|RDATE|EXDATE)[;:]";
-const PROPERTY_START = new RegExp("^" + RECURRENCE_PROPERTY, "i");
-const BARE_RULE = "(?:[A-Z]+=[^;\\s]+;)*FREQ=";
-const BARE_RULE_START = new RegExp("^" + BARE_RULE, "i");
+const PROPERTY_START = /^(?:DTSTART|RRULE|EXRULE|RDATE|EXDATE)[;:]/i;
+const BARE_RULE_START = /^(?:[A-Z]+=[^;\s]+;)*FREQ=/i;
 // Python str.split() also recognizes the information separators U+001C–001F.
 const DATEUTIL_WHITESPACE = /[\p{White_Space}\u001C-\u001F]+/u;
 // Python str.splitlines() excludes U+001F, which is only a token separator.
 const DATEUTIL_LINE_ENDING = /\r\n|[\n\r\v\f\u001C-\u001E\u0085\u2028\u2029]/u;
 const DATEUTIL_TRAILING_WHITESPACE = /[\p{White_Space}\u001C-\u001F]+$/u;
 
-function rruleJsProperty(line: string): string {
-  return !line.includes(":") && icalPropertyName(line) !== "DTSTART"
-    ? "RRULE:" + line
-    : line;
-}
-
-function rruleJsTextLines(text: string, unfold: boolean): string[] {
-  const input = text.trim();
-  if (!unfold) return input.split(/\s/).filter(Boolean);
-  const lines: string[] = [];
-  for (const raw of input.split("\n")) {
-    const line = raw.trimEnd();
-    if (line === "") continue;
-    if (line.startsWith(" ") && lines.length > 0) {
-      lines[lines.length - 1] += line.slice(1);
-    } else {
-      lines.push(line);
-    }
-  }
-  return lines;
-}
-
-/** Read whitespace-separated recurrence properties and folded iCalendar lines. */
-export function libraryRecurrenceContentLines(
-  source: readonly string[],
-  profile: "dateutil" | "rrule-js",
-  unfold?: boolean,
-): string[] {
-  const dateutil = profile === "dateutil";
-  const whitespace = dateutil ? DATEUTIL_WHITESPACE : /\s/;
+/**
+ * Read whitespace-separated recurrence properties and folded iCalendar lines
+ * as Python dateutil does. rrule.js's reader has its own.
+ */
+export function libraryRecurrenceContentLines(source: readonly string[], unfold?: boolean): string[] {
   const separated: string[] = [];
   for (const line of source) {
-    if (!line || whitespace.test(line)) break;
-    separated.push(dateutil ? line : rruleJsProperty(line));
+    if (!line || DATEUTIL_WHITESPACE.test(line)) break;
+    separated.push(line);
   }
   if (separated.length === source.length) return separated;
   const text = source.join("\r\n");
-  if (!dateutil && unfold != null) {
-    return rruleJsTextLines(text, unfold).map((line) =>
-      line.includes(":") ? line : rruleJsProperty(line.trim())
-    );
-  }
-  if (dateutil && unfold === false) {
+  if (unfold === false) {
     return text.split(DATEUTIL_WHITESPACE).filter(Boolean);
   }
-  const exactUnfold = dateutil && unfold === true;
-  const trimEnd = (text: string) =>
-    dateutil ? text.replace(DATEUTIL_TRAILING_WHITESPACE, "") : text.trimEnd();
-  const lineEnding = dateutil ? DATEUTIL_LINE_ENDING : /\r?\n/;
-  const continuation = dateutil ? /^ / : /^[ \t]/;
+  const exactUnfold = unfold === true;
+  const trimEnd = (text: string) => text.replace(DATEUTIL_TRAILING_WHITESPACE, "");
   const logical: string[] = [];
   const folded = new Set<number>();
-  for (const raw of text.split(lineEnding)) {
-    const line = dateutil
-      ? raw.replace(/^[\p{White_Space}\u001C-\u001F]+/u, "")
-      : raw.trim();
+  for (const raw of text.split(DATEUTIL_LINE_ENDING)) {
+    const line = raw.replace(/^[\p{White_Space}\u001C-\u001F]+/u, "");
     if (line === "") {
       // An indented blank is discarded in unfold mode. The preceding
       // property still keeps its original trailing characters.
-      if (dateutil && continuation.test(raw) && logical.length > 0) {
+      if (raw.startsWith(" ") && logical.length > 0) {
         folded.add(logical.length - 1);
       }
       continue;
@@ -152,26 +115,23 @@ export function libraryRecurrenceContentLines(
       /^(?:DTSTART|RDATE|EXDATE)[;:]/i.test(previous) &&
       BARE_RULE_START.test(line);
     if (
-      continuation.test(raw) && previous != null &&
+      raw.startsWith(" ") && previous != null &&
       (exactUnfold || (!PROPERTY_START.test(line) && !bareRuleAfterDate))
     ) {
       const index = logical.length - 1;
       logical[index] = previous + trimEnd(raw.slice(1));
-      if (dateutil) folded.add(index);
+      folded.add(index);
     } else {
       logical.push(exactUnfold ? raw : line);
     }
   }
   if (exactUnfold) return logical;
-  if (dateutil) {
-    // Keep whitespace inside a reconstructed physical line. Unfolding
-    // removes only the first ASCII space from each continuation. Trailing
-    // whitespace on the original line stays before the continuation.
-    return logical.flatMap((line, index) =>
-      folded.has(index) ? [line] : trimEnd(line).split(DATEUTIL_WHITESPACE)
-    );
-  }
-  return logical.flatMap((line) => line.split(/\s+/).map(rruleJsProperty));
+  // Keep whitespace inside a reconstructed physical line. Unfolding
+  // removes only the first ASCII space from each continuation. Trailing
+  // whitespace on the original line stays before the continuation.
+  return logical.flatMap((line, index) =>
+    folded.has(index) ? [line] : trimEnd(line).split(DATEUTIL_WHITESPACE)
+  );
 }
 
 export class ICalAttributes {

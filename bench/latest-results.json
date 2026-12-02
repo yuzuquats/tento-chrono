@@ -1,0 +1,2543 @@
+{
+  "measurementNotes": "Historical measurement of the recorded tree, which is outside the published history. The corresponding publication record 01f6c6c predates 375 commits touching chrono/ or src/ through 1227844.",
+  "revision": "68134d6b5ebb0c1c2f8789dacde884d6aa44506e",
+  "baselineFilterRevision": "baca772ccd8ea1ea012dc55ae3db2eb1743a0e2f",
+  "deno": [
+    "deno 2.9.8 (stable, release, x86_64-unknown-linux-gnu)",
+    "v8 15.0.245.2-rusty",
+    "typescript 6.0.3"
+  ],
+  "platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.39",
+  "logicalCpu": 8,
+  "rounds": 3,
+  "article": [
+    {
+      "group": "daily",
+      "variant": "after",
+      "engine": "chrono",
+      "meanNanosecondsByRun": [
+        5220456.0,
+        5901757.0,
+        6193309.0
+      ],
+      "medianNanoseconds": 5901757.0
+    },
+    {
+      "group": "daily",
+      "variant": "after",
+      "engine": "rrule",
+      "meanNanosecondsByRun": [
+        73201200.0,
+        71983192.0,
+        73910450.0
+      ],
+      "medianNanoseconds": 73201200.0
+    },
+    {
+      "group": "daily",
+      "variant": "before",
+      "engine": "chrono",
+      "meanNanosecondsByRun": [
+        5202319.0,
+        5584918.0,
+        6045379.0
+      ],
+      "medianNanoseconds": 5584918.0
+    },
+    {
+      "group": "daily",
+      "variant": "before",
+      "engine": "rrule",
+      "meanNanosecondsByRun": [
+        71397001.0,
+        73062671.0,
+        74301331.0
+      ],
+      "medianNanoseconds": 73062671.0
+    },
+    {
+      "group": "lunch",
+      "variant": "after",
+      "engine": "chrono",
+      "meanNanosecondsByRun": [
+        2182056.0,
+        2164602.0,
+        2405285.0
+      ],
+      "medianNanoseconds": 2182056.0
+    },
+    {
+      "group": "lunch",
+      "variant": "after",
+      "engine": "rrule",
+      "meanNanosecondsByRun": [
+        7607616.0,
+        7382515.0,
+        7988199.0
+      ],
+      "medianNanoseconds": 7607616.0
+    },
+    {
+      "group": "lunch",
+      "variant": "before",
+      "engine": "chrono",
+      "meanNanosecondsByRun": [
+        3916936.0,
+        4149619.0,
+        4280227.0
+      ],
+      "medianNanoseconds": 4149619.0
+    },
+    {
+      "group": "lunch",
+      "variant": "before",
+      "engine": "rrule",
+      "meanNanosecondsByRun": [
+        7324623.0,
+        7560364.0,
+        7665160.0
+      ],
+      "medianNanoseconds": 7560364.0
+    },
+    {
+      "group": "quarter",
+      "variant": "after",
+      "engine": "chrono",
+      "meanNanosecondsByRun": [
+        421966.0,
+        421398.0,
+        440966.0
+      ],
+      "medianNanoseconds": 421966.0
+    },
+    {
+      "group": "quarter",
+      "variant": "after",
+      "engine": "rrule",
+      "meanNanosecondsByRun": [
+        1898970.0,
+        1876806.0,
+        2021352.0
+      ],
+      "medianNanoseconds": 1898970.0
+    },
+    {
+      "group": "quarter",
+      "variant": "before",
+      "engine": "chrono",
+      "meanNanosecondsByRun": [
+        1167893.0,
+        1192941.0,
+        1212227.0
+      ],
+      "medianNanoseconds": 1192941.0
+    },
+    {
+      "group": "quarter",
+      "variant": "before",
+      "engine": "rrule",
+      "meanNanosecondsByRun": [
+        1915253.0,
+        1912094.0,
+        951235.0
+      ],
+      "medianNanoseconds": 1912094.0
+    },
+    {
+      "group": "summer",
+      "variant": "after",
+      "engine": "chrono",
+      "meanNanosecondsByRun": [
+        225485.0,
+        229603.0,
+        243888.0
+      ],
+      "medianNanoseconds": 229603.0
+    },
+    {
+      "group": "summer",
+      "variant": "after",
+      "engine": "rrule",
+      "meanNanosecondsByRun": [
+        843618.0,
+        830340.0,
+        904847.0
+      ],
+      "medianNanoseconds": 843618.0
+    },
+    {
+      "group": "summer",
+      "variant": "before",
+      "engine": "chrono",
+      "meanNanosecondsByRun": [
+        265197.0,
+        271334.0,
+        282959.0
+      ],
+      "medianNanoseconds": 271334.0
+    },
+    {
+      "group": "summer",
+      "variant": "before",
+      "engine": "rrule",
+      "meanNanosecondsByRun": [
+        837493.0,
+        876832.0,
+        848763.0
+      ],
+      "medianNanoseconds": 848763.0
+    }
+  ],
+  "monthly": [
+    {
+      "group": "all-days interval 1 positions -1",
+      "variant": "after",
+      "engine": "chrono",
+      "meanNanosecondsByRun": [
+        1483111.0,
+        1564372.0,
+        1539145.0
+      ],
+      "medianNanoseconds": 1539145.0
+    },
+    {
+      "group": "all-days interval 1 positions -1",
+      "variant": "after",
+      "engine": "rrule",
+      "meanNanosecondsByRun": [
+        2967794.0,
+        2985487.0,
+        3066801.0
+      ],
+      "medianNanoseconds": 2985487.0
+    },
+    {
+      "group": "all-days interval 1 positions -1",
+      "variant": "before",
+      "engine": "chrono",
+      "meanNanosecondsByRun": [
+        4655064.0,
+        4667092.0,
+        4697705.0
+      ],
+      "medianNanoseconds": 4667092.0
+    },
+    {
+      "group": "all-days interval 1 positions -1",
+      "variant": "before",
+      "engine": "rrule",
+      "meanNanosecondsByRun": [
+        2962184.0,
+        2940951.0,
+        2982238.0
+      ],
+      "medianNanoseconds": 2962184.0
+    },
+    {
+      "group": "all-days interval 1 positions all",
+      "variant": "after",
+      "engine": "chrono",
+      "meanNanosecondsByRun": [
+        2442471.0,
+        2500346.0,
+        2566963.0
+      ],
+      "medianNanoseconds": 2500346.0
+    },
+    {
+      "group": "all-days interval 1 positions all",
+      "variant": "after",
+      "engine": "rrule",
+      "meanNanosecondsByRun": [
+        16810333.0,
+        16432495.0,
+        17451735.0
+      ],
+      "medianNanoseconds": 16810333.0
+    },
+    {
+      "group": "all-days interval 1 positions all",
+      "variant": "before",
+      "engine": "chrono",
+      "meanNanosecondsByRun": [
+        3031116.0,
+        3044805.0,
+        3075455.0
+      ],
+      "medianNanoseconds": 3044805.0
+    },
+    {
+      "group": "all-days interval 1 positions all",
+      "variant": "before",
+      "engine": "rrule",
+      "meanNanosecondsByRun": [
+        16216947.0,
+        16338765.0,
+        16947868.0
+      ],
+      "medianNanoseconds": 16338765.0
+    },
+    {
+      "group": "friday interval 1 positions -1",
+      "variant": "after",
+      "engine": "chrono",
+      "meanNanosecondsByRun": [
+        618424.0,
+        615977.0,
+        650631.0
+      ],
+      "medianNanoseconds": 618424.0
+    },
+    {
+      "group": "friday interval 1 positions -1",
+      "variant": "after",
+      "engine": "rrule",
+      "meanNanosecondsByRun": [
+        3015758.0,
+        2910943.0,
+        2932427.0
+      ],
+      "medianNanoseconds": 2932427.0
+    },
+    {
+      "group": "friday interval 1 positions -1",
+      "variant": "before",
+      "engine": "chrono",
+      "meanNanosecondsByRun": [
+        2332726.0,
+        2315051.0,
+        2287232.0
+      ],
+      "medianNanoseconds": 2315051.0
+    },
+    {
+      "group": "friday interval 1 positions -1",
+      "variant": "before",
+      "engine": "rrule",
+      "meanNanosecondsByRun": [
+        2850039.0,
+        3046655.0,
+        2914289.0
+      ],
+      "medianNanoseconds": 2914289.0
+    },
+    {
+      "group": "friday interval 1 positions 1",
+      "variant": "after",
+      "engine": "chrono",
+      "meanNanosecondsByRun": [
+        571733.0,
+        572799.0,
+        594816.0
+      ],
+      "medianNanoseconds": 572799.0
+    },
+    {
+      "group": "friday interval 1 positions 1",
+      "variant": "after",
+      "engine": "rrule",
+      "meanNanosecondsByRun": [
+        2833706.0,
+        2849649.0,
+        2974540.0
+      ],
+      "medianNanoseconds": 2849649.0
+    },
+    {
+      "group": "friday interval 1 positions 1",
+      "variant": "before",
+      "engine": "chrono",
+      "meanNanosecondsByRun": [
+        2068312.0,
+        2095099.0,
+        2119513.0
+      ],
+      "medianNanoseconds": 2095099.0
+    },
+    {
+      "group": "friday interval 1 positions 1",
+      "variant": "before",
+      "engine": "rrule",
+      "meanNanosecondsByRun": [
+        2821414.0,
+        2906323.0,
+        2867360.0
+      ],
+      "medianNanoseconds": 2867360.0
+    },
+    {
+      "group": "tue-thu interval 3 positions -1",
+      "variant": "after",
+      "engine": "chrono",
+      "meanNanosecondsByRun": [
+        253813.0,
+        254000.0,
+        265080.0
+      ],
+      "medianNanoseconds": 254000.0
+    },
+    {
+      "group": "tue-thu interval 3 positions -1",
+      "variant": "after",
+      "engine": "rrule",
+      "meanNanosecondsByRun": [
+        973343.0,
+        981684.0,
+        989203.0
+      ],
+      "medianNanoseconds": 981684.0
+    },
+    {
+      "group": "tue-thu interval 3 positions -1",
+      "variant": "before",
+      "engine": "chrono",
+      "meanNanosecondsByRun": [
+        862062.0,
+        998808.0,
+        865787.0
+      ],
+      "medianNanoseconds": 865787.0
+    },
+    {
+      "group": "tue-thu interval 3 positions -1",
+      "variant": "before",
+      "engine": "rrule",
+      "meanNanosecondsByRun": [
+        972191.0,
+        968987.0,
+        996571.0
+      ],
+      "medianNanoseconds": 972191.0
+    },
+    {
+      "group": "weekdays interval 1 positions -2",
+      "variant": "after",
+      "engine": "chrono",
+      "meanNanosecondsByRun": [
+        1196077.0,
+        1232161.0,
+        1285574.0
+      ],
+      "medianNanoseconds": 1232161.0
+    },
+    {
+      "group": "weekdays interval 1 positions -2",
+      "variant": "after",
+      "engine": "rrule",
+      "meanNanosecondsByRun": [
+        2998146.0,
+        2996202.0,
+        3094618.0
+      ],
+      "medianNanoseconds": 2998146.0
+    },
+    {
+      "group": "weekdays interval 1 positions -2",
+      "variant": "before",
+      "engine": "chrono",
+      "meanNanosecondsByRun": [
+        4147456.0,
+        4155652.0,
+        4255183.0
+      ],
+      "medianNanoseconds": 4155652.0
+    },
+    {
+      "group": "weekdays interval 1 positions -2",
+      "variant": "before",
+      "engine": "rrule",
+      "meanNanosecondsByRun": [
+        2961808.0,
+        3004006.0,
+        3024287.0
+      ],
+      "medianNanoseconds": 3004006.0
+    },
+    {
+      "group": "weekend interval 2 positions 1,-1",
+      "variant": "after",
+      "engine": "chrono",
+      "meanNanosecondsByRun": [
+        909834.0,
+        947335.0,
+        1060430.0
+      ],
+      "medianNanoseconds": 947335.0
+    },
+    {
+      "group": "weekend interval 2 positions 1,-1",
+      "variant": "after",
+      "engine": "rrule",
+      "meanNanosecondsByRun": [
+        1824805.0,
+        1829859.0,
+        2003416.0
+      ],
+      "medianNanoseconds": 1829859.0
+    },
+    {
+      "group": "weekend interval 2 positions 1,-1",
+      "variant": "before",
+      "engine": "chrono",
+      "meanNanosecondsByRun": [
+        1322528.0,
+        1329718.0,
+        1334687.0
+      ],
+      "medianNanoseconds": 1329718.0
+    },
+    {
+      "group": "weekend interval 2 positions 1,-1",
+      "variant": "before",
+      "engine": "rrule",
+      "meanNanosecondsByRun": [
+        1814443.0,
+        1813088.0,
+        1842268.0
+      ],
+      "medianNanoseconds": 1814443.0
+    }
+  ],
+  "filters": [
+    {
+      "filter": "byDayOfMonth",
+      "variant": "after",
+      "meanNanosecondsByRun": [
+        496778.0,
+        441634.0,
+        436303.0
+      ],
+      "medianNanoseconds": 441634.0
+    },
+    {
+      "filter": "byDayOfMonth",
+      "variant": "before",
+      "meanNanosecondsByRun": [
+        811419.0,
+        757362.0,
+        775253.0
+      ],
+      "medianNanoseconds": 775253.0
+    },
+    {
+      "filter": "byDayOfYear",
+      "variant": "after",
+      "meanNanosecondsByRun": [
+        197549.0,
+        184871.0,
+        186130.0
+      ],
+      "medianNanoseconds": 186130.0
+    },
+    {
+      "filter": "byDayOfYear",
+      "variant": "before",
+      "meanNanosecondsByRun": [
+        498867.0,
+        465961.0,
+        462434.0
+      ],
+      "medianNanoseconds": 465961.0
+    },
+    {
+      "filter": "byMonthOfYear",
+      "variant": "after",
+      "meanNanosecondsByRun": [
+        68616.0,
+        61454.0,
+        64500.0
+      ],
+      "medianNanoseconds": 64500.0
+    },
+    {
+      "filter": "byMonthOfYear",
+      "variant": "before",
+      "meanNanosecondsByRun": [
+        118129.0,
+        109895.0,
+        110734.0
+      ],
+      "medianNanoseconds": 110734.0
+    },
+    {
+      "filter": "byNthWeekday",
+      "variant": "after",
+      "meanNanosecondsByRun": [
+        231608.0,
+        214800.0,
+        223332.0
+      ],
+      "medianNanoseconds": 223332.0
+    },
+    {
+      "filter": "byNthWeekday",
+      "variant": "before",
+      "meanNanosecondsByRun": [
+        236094.0,
+        227702.0,
+        216956.0
+      ],
+      "medianNanoseconds": 227702.0
+    },
+    {
+      "filter": "byNthWeekday/strict",
+      "variant": "after",
+      "meanNanosecondsByRun": [
+        242783.0,
+        225467.0,
+        227644.0
+      ],
+      "medianNanoseconds": 227644.0
+    },
+    {
+      "filter": "byNthWeekday/strict",
+      "variant": "before",
+      "meanNanosecondsByRun": [
+        265534.0,
+        266580.0,
+        249607.0
+      ],
+      "medianNanoseconds": 265534.0
+    },
+    {
+      "filter": "bySetPos",
+      "variant": "after",
+      "meanNanosecondsByRun": [
+        5729439.0,
+        5468601.0,
+        5070107.0
+      ],
+      "medianNanoseconds": 5468601.0
+    },
+    {
+      "filter": "bySetPos",
+      "variant": "before",
+      "meanNanosecondsByRun": [
+        15779316.0,
+        14882517.0,
+        14359326.0
+      ],
+      "medianNanoseconds": 14882517.0
+    },
+    {
+      "filter": "byWeekNo",
+      "variant": "after",
+      "meanNanosecondsByRun": [
+        7967233.0,
+        7388638.0,
+        7519562.0
+      ],
+      "medianNanoseconds": 7519562.0
+    },
+    {
+      "filter": "byWeekNo",
+      "variant": "before",
+      "meanNanosecondsByRun": [
+        13937330.0,
+        13307771.0,
+        12943540.0
+      ],
+      "medianNanoseconds": 13307771.0
+    },
+    {
+      "filter": "byWeekNo/calendar-year",
+      "variant": "after",
+      "meanNanosecondsByRun": [
+        3796598.0,
+        3309590.0,
+        3394007.0
+      ],
+      "medianNanoseconds": 3394007.0
+    },
+    {
+      "filter": "byWeekNo/calendar-year",
+      "variant": "before",
+      "meanNanosecondsByRun": [
+        7474390.0,
+        6876171.0,
+        6726288.0
+      ],
+      "medianNanoseconds": 6876171.0
+    },
+    {
+      "filter": "byWeekNoGoogle",
+      "variant": "after",
+      "meanNanosecondsByRun": [
+        8376813.0,
+        7802291.0,
+        7650839.0
+      ],
+      "medianNanoseconds": 7802291.0
+    },
+    {
+      "filter": "byWeekNoGoogle",
+      "variant": "before",
+      "meanNanosecondsByRun": [
+        14417122.0,
+        13888273.0,
+        13444732.0
+      ],
+      "medianNanoseconds": 13888273.0
+    },
+    {
+      "filter": "byWeekNoGoogle/calendar-year",
+      "variant": "after",
+      "meanNanosecondsByRun": [
+        2849419.0,
+        2631787.0,
+        2728321.0
+      ],
+      "medianNanoseconds": 2728321.0
+    },
+    {
+      "filter": "byWeekNoGoogle/calendar-year",
+      "variant": "before",
+      "meanNanosecondsByRun": [
+        4225140.0,
+        4264501.0,
+        3974399.0
+      ],
+      "medianNanoseconds": 4225140.0
+    },
+    {
+      "filter": "byWeekday",
+      "variant": "after",
+      "meanNanosecondsByRun": [
+        587545.0,
+        507980.0,
+        513882.0
+      ],
+      "medianNanoseconds": 513882.0
+    },
+    {
+      "filter": "byWeekday",
+      "variant": "before",
+      "meanNanosecondsByRun": [
+        3939129.0,
+        3624536.0,
+        3515923.0
+      ],
+      "medianNanoseconds": 3624536.0
+    },
+    {
+      "filter": "compose",
+      "variant": "after",
+      "meanNanosecondsByRun": [
+        828327.0,
+        831169.0,
+        774856.0
+      ],
+      "medianNanoseconds": 828327.0
+    },
+    {
+      "filter": "compose",
+      "variant": "before",
+      "meanNanosecondsByRun": [
+        1405218.0,
+        1472911.0,
+        1490406.0
+      ],
+      "medianNanoseconds": 1472911.0
+    },
+    {
+      "filter": "compose/without-month-limit",
+      "variant": "after",
+      "meanNanosecondsByRun": [
+        69478.0,
+        68561.0,
+        63048.0
+      ],
+      "medianNanoseconds": 68561.0
+    },
+    {
+      "filter": "compose/without-month-limit",
+      "variant": "before",
+      "meanNanosecondsByRun": [
+        75313.0,
+        80361.0,
+        77547.0
+      ],
+      "medianNanoseconds": 77547.0
+    },
+    {
+      "filter": "identity",
+      "variant": "after",
+      "meanNanosecondsByRun": [
+        10083.0,
+        10173.0,
+        9187.0
+      ],
+      "medianNanoseconds": 10083.0
+    },
+    {
+      "filter": "identity",
+      "variant": "before",
+      "meanNanosecondsByRun": [
+        8649.0,
+        9586.0,
+        10220.0
+      ],
+      "medianNanoseconds": 9586.0
+    }
+  ],
+  "memory": [
+    {
+      "workload": "all-days",
+      "format": "normalized",
+      "variant": "after",
+      "dates": 36478,
+      "allocatedBytesPerExpansion": 14156668.666666666,
+      "observedPeakBytesAboveBaseline": 21172280,
+      "retainedResultBytes": 301280,
+      "releasedBytesAboveBaseline": -21312
+    },
+    {
+      "workload": "all-days",
+      "format": "normalized",
+      "variant": "before",
+      "dates": 36478,
+      "allocatedBytesPerExpansion": 15731251.0,
+      "observedPeakBytesAboveBaseline": 20070048,
+      "retainedResultBytes": 301280,
+      "releasedBytesAboveBaseline": -9728
+    },
+    {
+      "workload": "all-days",
+      "format": "normalized",
+      "variant": "rrule",
+      "dates": 36478,
+      "allocatedBytesPerExpansion": 31902983.333333332,
+      "observedPeakBytesAboveBaseline": 74082176,
+      "retainedResultBytes": 290696,
+      "releasedBytesAboveBaseline": -20736
+    },
+    {
+      "workload": "all-days",
+      "format": "raw",
+      "variant": "after",
+      "dates": 36478,
+      "allocatedBytesPerExpansion": 14438444.0,
+      "observedPeakBytesAboveBaseline": 56853384,
+      "retainedResultBytes": 5845928,
+      "releasedBytesAboveBaseline": -21088
+    },
+    {
+      "workload": "all-days",
+      "format": "raw",
+      "variant": "before",
+      "dates": 36478,
+      "allocatedBytesPerExpansion": 15782323.0,
+      "observedPeakBytesAboveBaseline": 85624200,
+      "retainedResultBytes": 5846216,
+      "releasedBytesAboveBaseline": -5272
+    },
+    {
+      "workload": "all-days",
+      "format": "raw",
+      "variant": "rrule",
+      "dates": 36478,
+      "allocatedBytesPerExpansion": 31585984.0,
+      "observedPeakBytesAboveBaseline": 73802280,
+      "retainedResultBytes": 3907592,
+      "releasedBytesAboveBaseline": -14872
+    },
+    {
+      "workload": "all-days",
+      "format": "stream",
+      "variant": "after",
+      "dates": 36478,
+      "allocatedBytesPerExpansion": 13452726.0,
+      "observedPeakBytesAboveBaseline": 16881856,
+      "retainedResultBytes": -1176,
+      "releasedBytesAboveBaseline": -20344
+    },
+    {
+      "workload": "all-days",
+      "format": "stream",
+      "variant": "before",
+      "dates": 36478,
+      "allocatedBytesPerExpansion": 14771716.666666666,
+      "observedPeakBytesAboveBaseline": 16882928,
+      "retainedResultBytes": -1176,
+      "releasedBytesAboveBaseline": -9840
+    },
+    {
+      "workload": "daily",
+      "format": "normalized",
+      "variant": "after",
+      "dates": 36524,
+      "allocatedBytesPerExpansion": 31112188.0,
+      "observedPeakBytesAboveBaseline": 38336016,
+      "retainedResultBytes": 301248,
+      "releasedBytesAboveBaseline": -16024
+    },
+    {
+      "workload": "daily",
+      "format": "normalized",
+      "variant": "before",
+      "dates": 36524,
+      "allocatedBytesPerExpansion": 29728395.666666668,
+      "observedPeakBytesAboveBaseline": 38437808,
+      "retainedResultBytes": 301248,
+      "releasedBytesAboveBaseline": -13440
+    },
+    {
+      "workload": "daily",
+      "format": "normalized",
+      "variant": "rrule",
+      "dates": 36524,
+      "allocatedBytesPerExpansion": 575454195.6666666,
+      "observedPeakBytesAboveBaseline": 102233272,
+      "retainedResultBytes": 291064,
+      "releasedBytesAboveBaseline": -19704
+    },
+    {
+      "workload": "last-day",
+      "format": "normalized",
+      "variant": "after",
+      "dates": 1199,
+      "allocatedBytesPerExpansion": 11778298.666666666,
+      "observedPeakBytesAboveBaseline": 16847920,
+      "retainedResultBytes": 10408,
+      "releasedBytesAboveBaseline": -37048
+    },
+    {
+      "workload": "last-day",
+      "format": "normalized",
+      "variant": "before",
+      "dates": 1199,
+      "allocatedBytesPerExpansion": 25766209.666666668,
+      "observedPeakBytesAboveBaseline": 16984152,
+      "retainedResultBytes": 10408,
+      "releasedBytesAboveBaseline": -15104
+    },
+    {
+      "workload": "last-day",
+      "format": "normalized",
+      "variant": "rrule",
+      "dates": 1199,
+      "allocatedBytesPerExpansion": 19975322.666666668,
+      "observedPeakBytesAboveBaseline": 17425856,
+      "retainedResultBytes": 8464,
+      "releasedBytesAboveBaseline": -18128
+    },
+    {
+      "workload": "last-friday",
+      "format": "normalized",
+      "variant": "after",
+      "dates": 1198,
+      "allocatedBytesPerExpansion": 3752633.6666666665,
+      "observedPeakBytesAboveBaseline": 16839416,
+      "retainedResultBytes": 10408,
+      "releasedBytesAboveBaseline": -33584
+    },
+    {
+      "workload": "last-friday",
+      "format": "normalized",
+      "variant": "before",
+      "dates": 1198,
+      "allocatedBytesPerExpansion": 12466983.666666666,
+      "observedPeakBytesAboveBaseline": 16825856,
+      "retainedResultBytes": 10696,
+      "releasedBytesAboveBaseline": -45408
+    },
+    {
+      "workload": "last-friday",
+      "format": "normalized",
+      "variant": "rrule",
+      "dates": 1198,
+      "allocatedBytesPerExpansion": 19571819.0,
+      "observedPeakBytesAboveBaseline": 17307712,
+      "retainedResultBytes": 8456,
+      "releasedBytesAboveBaseline": -20336
+    },
+    {
+      "workload": "lunch",
+      "format": "normalized",
+      "variant": "after",
+      "dates": 1200,
+      "allocatedBytesPerExpansion": 7980598.0,
+      "observedPeakBytesAboveBaseline": 17011040,
+      "retainedResultBytes": 10376,
+      "releasedBytesAboveBaseline": -64568
+    },
+    {
+      "workload": "lunch",
+      "format": "normalized",
+      "variant": "before",
+      "dates": 1200,
+      "allocatedBytesPerExpansion": 17436658.333333332,
+      "observedPeakBytesAboveBaseline": 17014320,
+      "retainedResultBytes": 10376,
+      "releasedBytesAboveBaseline": -38456
+    },
+    {
+      "workload": "lunch",
+      "format": "normalized",
+      "variant": "rrule",
+      "dates": 1200,
+      "allocatedBytesPerExpansion": 22592480.333333332,
+      "observedPeakBytesAboveBaseline": 52228760,
+      "retainedResultBytes": 9184,
+      "releasedBytesAboveBaseline": -18680
+    },
+    {
+      "workload": "penultimate-weekday",
+      "format": "normalized",
+      "variant": "after",
+      "dates": 1198,
+      "allocatedBytesPerExpansion": 9102457.0,
+      "observedPeakBytesAboveBaseline": 16847168,
+      "retainedResultBytes": 10408,
+      "releasedBytesAboveBaseline": -36880
+    },
+    {
+      "workload": "penultimate-weekday",
+      "format": "normalized",
+      "variant": "before",
+      "dates": 1198,
+      "allocatedBytesPerExpansion": 22711464.666666668,
+      "observedPeakBytesAboveBaseline": 16928960,
+      "retainedResultBytes": 10408,
+      "releasedBytesAboveBaseline": -13232
+    },
+    {
+      "workload": "penultimate-weekday",
+      "format": "normalized",
+      "variant": "rrule",
+      "dates": 1198,
+      "allocatedBytesPerExpansion": 20041225.0,
+      "observedPeakBytesAboveBaseline": 17440672,
+      "retainedResultBytes": 8456,
+      "releasedBytesAboveBaseline": -18576
+    }
+  ],
+  "allocationProfiles": [
+    {
+      "workload": "last-friday",
+      "variant": "before",
+      "allocationSites": [
+        {
+          "function": "_byWeekday",
+          "file": "baseline-filter.ts",
+          "line": 109,
+          "fraction": 0.5479258381537861
+        },
+        {
+          "function": "(anonymous)",
+          "file": "baseline-filter.ts",
+          "line": 20,
+          "fraction": 0.1572681236397766
+        },
+        {
+          "function": "range",
+          "file": "range.ts",
+          "line": 9,
+          "fraction": 0.12336711874365365
+        },
+        {
+          "function": "next",
+          "file": "",
+          "line": 0,
+          "fraction": 0.05570112447859806
+        },
+        {
+          "function": "ndrange",
+          "file": "year-month-day.ts",
+          "line": 503,
+          "fraction": 0.02979203332176025
+        },
+        {
+          "function": "addDays",
+          "file": "year-month-day.ts",
+          "line": 250,
+          "fraction": 0.022199309212265435
+        },
+        {
+          "function": "ndsucc",
+          "file": "year-month-day.ts",
+          "line": 493,
+          "fraction": 0.019465154571522474
+        },
+        {
+          "function": "Map",
+          "file": "",
+          "line": 0,
+          "fraction": 0.017972581057460087
+        },
+        {
+          "function": "Set",
+          "file": "",
+          "line": 0,
+          "fraction": 0.014824983907599919
+        },
+        {
+          "function": "set",
+          "file": "",
+          "line": 0,
+          "fraction": 0.008819643574458622
+        }
+      ]
+    },
+    {
+      "workload": "last-friday",
+      "variant": "after",
+      "allocationSites": [
+        {
+          "function": "_byWeekday",
+          "file": "year-month-day-filter.ts",
+          "line": 155,
+          "fraction": 0.5593172207562689
+        },
+        {
+          "function": "(anonymous)",
+          "file": "year-month-day-filter.ts",
+          "line": 19,
+          "fraction": 0.15566781225061382
+        },
+        {
+          "function": "ndrange",
+          "file": "year-month-day.ts",
+          "line": 503,
+          "fraction": 0.10112476035994165
+        },
+        {
+          "function": "addOpt",
+          "file": "year-month-day.ts",
+          "line": 256,
+          "fraction": 0.054116897719941416
+        },
+        {
+          "function": "addDays",
+          "file": "year-month-day.ts",
+          "line": 250,
+          "fraction": 0.052537451880887806
+        },
+        {
+          "function": "selectEdge",
+          "file": "year-month-day-filter.ts",
+          "line": 55,
+          "fraction": 0.03661925590041981
+        },
+        {
+          "function": "toResult",
+          "file": "year-month-day.ts",
+          "line": 45,
+          "fraction": 0.017467352386310475
+        },
+        {
+          "function": "ndsucc",
+          "file": "year-month-day.ts",
+          "line": 493,
+          "fraction": 0.013142938606280938
+        },
+        {
+          "function": "from",
+          "file": "",
+          "line": 0,
+          "fraction": 0.009808712196494146
+        },
+        {
+          "function": "queueNextTick",
+          "file": "01_core.js",
+          "line": 319,
+          "fraction": 9.879897142053429e-05
+        }
+      ]
+    },
+    {
+      "workload": "last-friday",
+      "variant": "rrule",
+      "allocationSites": [
+        {
+          "function": "Iterinfo.mdayset",
+          "file": "rrule.js",
+          "line": 2854,
+          "fraction": 0.7074982681754857
+        },
+        {
+          "function": "slice",
+          "file": "",
+          "line": 0,
+          "fraction": 0.19283895141959012
+        },
+        {
+          "function": "buildPoslist",
+          "file": "rrule.js",
+          "line": 2929,
+          "fraction": 0.04829821376703763
+        },
+        {
+          "function": "rebuildYear",
+          "file": "rrule.js",
+          "line": 2539,
+          "fraction": 0.014212162656249874
+        },
+        {
+          "function": "baseYearMasks",
+          "file": "rrule.js",
+          "line": 2641,
+          "fraction": 0.00985083215912045
+        },
+        {
+          "function": "isFiltered",
+          "file": "rrule.js",
+          "line": 3055,
+          "fraction": 0.008914630681447924
+        },
+        {
+          "function": "assign",
+          "file": "",
+          "line": 0,
+          "fraction": 0.006336805568865488
+        },
+        {
+          "function": "valueOf",
+          "file": "",
+          "line": 0,
+          "fraction": 0.004400583084925274
+        },
+        {
+          "function": "iter",
+          "file": "rrule.js",
+          "line": 2979,
+          "fraction": 0.002816339100925269
+        },
+        {
+          "function": "rezoneIfNeeded",
+          "file": "rrule.js",
+          "line": 3073,
+          "fraction": 0.0019588813128327835
+        }
+      ]
+    },
+    {
+      "workload": "penultimate-weekday",
+      "variant": "before",
+      "allocationSites": [
+        {
+          "function": "_byWeekday",
+          "file": "baseline-filter.ts",
+          "line": 109,
+          "fraction": 0.40078004767335235
+        },
+        {
+          "function": "(anonymous)",
+          "file": "baseline-filter.ts",
+          "line": 20,
+          "fraction": 0.1792395589127755
+        },
+        {
+          "function": "next",
+          "file": "",
+          "line": 0,
+          "fraction": 0.1265812779022721
+        },
+        {
+          "function": "set",
+          "file": "",
+          "line": 0,
+          "fraction": 0.0897562606387901
+        },
+        {
+          "function": "sort",
+          "file": "",
+          "line": 0,
+          "fraction": 0.0810403591802113
+        },
+        {
+          "function": "range",
+          "file": "range.ts",
+          "line": 9,
+          "fraction": 0.06615499459057143
+        },
+        {
+          "function": "ndrange",
+          "file": "year-month-day.ts",
+          "line": 503,
+          "fraction": 0.016157078120627253
+        },
+        {
+          "function": "ndsucc",
+          "file": "year-month-day.ts",
+          "line": 493,
+          "fraction": 0.010206773124449125
+        },
+        {
+          "function": "Map",
+          "file": "",
+          "line": 0,
+          "fraction": 0.009568798140301446
+        },
+        {
+          "function": "addDays",
+          "file": "year-month-day.ts",
+          "line": 250,
+          "fraction": 0.008421402640699795
+        }
+      ]
+    },
+    {
+      "workload": "penultimate-weekday",
+      "variant": "after",
+      "allocationSites": [
+        {
+          "function": "_byWeekday",
+          "file": "year-month-day-filter.ts",
+          "line": 155,
+          "fraction": 0.8205978634066169
+        },
+        {
+          "function": "(anonymous)",
+          "file": "year-month-day-filter.ts",
+          "line": 19,
+          "fraction": 0.06509041309723489
+        },
+        {
+          "function": "ndrange",
+          "file": "year-month-day.ts",
+          "line": 503,
+          "fraction": 0.03893624366320324
+        },
+        {
+          "function": "addDays",
+          "file": "year-month-day.ts",
+          "line": 250,
+          "fraction": 0.03157171321468373
+        },
+        {
+          "function": "addOpt",
+          "file": "year-month-day.ts",
+          "line": 256,
+          "fraction": 0.02024416601938469
+        },
+        {
+          "function": "selectEdge",
+          "file": "year-month-day-filter.ts",
+          "line": 55,
+          "fraction": 0.015343547255336792
+        },
+        {
+          "function": "ndsucc",
+          "file": "year-month-day.ts",
+          "line": 493,
+          "fraction": 0.004968874179640449
+        },
+        {
+          "function": "from",
+          "file": "",
+          "line": 0,
+          "fraction": 0.0032085673867444154
+        },
+        {
+          "function": "chrono",
+          "file": "monthly_permutations.ts",
+          "line": 68,
+          "fraction": 3.861177715488613e-05
+        }
+      ]
+    },
+    {
+      "workload": "penultimate-weekday",
+      "variant": "rrule",
+      "allocationSites": [
+        {
+          "function": "Iterinfo.mdayset",
+          "file": "rrule.js",
+          "line": 2854,
+          "fraction": 0.6706211421736243
+        },
+        {
+          "function": "slice",
+          "file": "",
+          "line": 0,
+          "fraction": 0.18500033219457632
+        },
+        {
+          "function": "buildPoslist",
+          "file": "rrule.js",
+          "line": 2929,
+          "fraction": 0.0667475445873231
+        },
+        {
+          "function": "removeFilteredDays",
+          "file": "rrule.js",
+          "line": 3079,
+          "fraction": 0.03981869244102486
+        },
+        {
+          "function": "rebuildYear",
+          "file": "rrule.js",
+          "line": 2539,
+          "fraction": 0.012407547743492842
+        },
+        {
+          "function": "baseYearMasks",
+          "file": "rrule.js",
+          "line": 2641,
+          "fraction": 0.008990425342706575
+        },
+        {
+          "function": "assign",
+          "file": "",
+          "line": 0,
+          "fraction": 0.006044061851674415
+        },
+        {
+          "function": "iter",
+          "file": "rrule.js",
+          "line": 2979,
+          "fraction": 0.004667333797334835
+        },
+        {
+          "function": "valueOf",
+          "file": "",
+          "line": 0,
+          "fraction": 0.003243651935133001
+        },
+        {
+          "function": "push",
+          "file": "",
+          "line": 0,
+          "fraction": 0.00135501011105194
+        }
+      ]
+    },
+    {
+      "workload": "all-days",
+      "variant": "before",
+      "allocationSites": [
+        {
+          "function": "_byWeekday",
+          "file": "baseline-filter.ts",
+          "line": 109,
+          "fraction": 0.6867149331430584
+        },
+        {
+          "function": "ndrange",
+          "file": "year-month-day.ts",
+          "line": 503,
+          "fraction": 0.12004634037843255
+        },
+        {
+          "function": "range",
+          "file": "range.ts",
+          "line": 9,
+          "fraction": 0.099120364485909
+        },
+        {
+          "function": "from",
+          "file": "",
+          "line": 0,
+          "fraction": 0.061410956197229236
+        },
+        {
+          "function": "addOpt",
+          "file": "year-month-day.ts",
+          "line": 256,
+          "fraction": 0.01243987033635236
+        },
+        {
+          "function": "addDays",
+          "file": "year-month-day.ts",
+          "line": 250,
+          "fraction": 0.012299304401109703
+        },
+        {
+          "function": "toResult",
+          "file": "year-month-day.ts",
+          "line": 45,
+          "fraction": 0.004252136509455293
+        },
+        {
+          "function": "ndsucc",
+          "file": "year-month-day.ts",
+          "line": 493,
+          "fraction": 0.003692881825202402
+        },
+        {
+          "function": "queueNextTick",
+          "file": "01_core.js",
+          "line": 319,
+          "fraction": 2.3212723251080805e-05
+        }
+      ]
+    },
+    {
+      "workload": "all-days",
+      "variant": "after",
+      "allocationSites": [
+        {
+          "function": "_byWeekday",
+          "file": "year-month-day-filter.ts",
+          "line": 155,
+          "fraction": 0.7572526342439821
+        },
+        {
+          "function": "ndrange",
+          "file": "year-month-day.ts",
+          "line": 503,
+          "fraction": 0.13847738703330453
+        },
+        {
+          "function": "from",
+          "file": "",
+          "line": 0,
+          "fraction": 0.06843812598691867
+        },
+        {
+          "function": "addDays",
+          "file": "year-month-day.ts",
+          "line": 250,
+          "fraction": 0.01435493831384568
+        },
+        {
+          "function": "addOpt",
+          "file": "year-month-day.ts",
+          "line": 256,
+          "fraction": 0.013882631655830055
+        },
+        {
+          "function": "toResult",
+          "file": "year-month-day.ts",
+          "line": 45,
+          "fraction": 0.004120120829861156
+        },
+        {
+          "function": "ndsucc",
+          "file": "year-month-day.ts",
+          "line": 493,
+          "fraction": 0.003362337920242409
+        },
+        {
+          "function": "post",
+          "file": "inspector.js",
+          "line": 1,
+          "fraction": 5.972072789918552e-05
+        },
+        {
+          "function": "range",
+          "file": "year-month-day.ts",
+          "line": 332,
+          "fraction": 2.6077035524006603e-05
+        },
+        {
+          "function": "return",
+          "file": "",
+          "line": 0,
+          "fraction": 2.602625259211954e-05
+        }
+      ]
+    },
+    {
+      "workload": "all-days",
+      "variant": "rrule",
+      "allocationSites": [
+        {
+          "function": "Iterinfo.mdayset",
+          "file": "rrule.js",
+          "line": 2854,
+          "fraction": 0.42224610009816066
+        },
+        {
+          "function": "iter",
+          "file": "rrule.js",
+          "line": 2979,
+          "fraction": 0.2928365692914274
+        },
+        {
+          "function": "slice",
+          "file": "",
+          "line": 0,
+          "fraction": 0.11582753908063223
+        },
+        {
+          "function": "valueOf",
+          "file": "",
+          "line": 0,
+          "fraction": 0.07084109158999452
+        },
+        {
+          "function": "push",
+          "file": "",
+          "line": 0,
+          "fraction": 0.0370523155522541
+        },
+        {
+          "function": "removeFilteredDays",
+          "file": "rrule.js",
+          "line": 3079,
+          "fraction": 0.03531472154693111
+        },
+        {
+          "function": "map",
+          "file": "",
+          "line": 0,
+          "fraction": 0.008876340837983877
+        },
+        {
+          "function": "rebuildYear",
+          "file": "rrule.js",
+          "line": 2539,
+          "fraction": 0.007601309710416984
+        },
+        {
+          "function": "baseYearMasks",
+          "file": "rrule.js",
+          "line": 2641,
+          "fraction": 0.005851904510516774
+        },
+        {
+          "function": "assign",
+          "file": "",
+          "line": 0,
+          "fraction": 0.003468892086326267
+        }
+      ]
+    },
+    {
+      "workload": "daily",
+      "variant": "after",
+      "allocationSites": [
+        {
+          "function": "addDaysOpt",
+          "file": "year-month-day.ts",
+          "line": 209,
+          "fraction": 0.19604586890492065
+        },
+        {
+          "function": "addDays",
+          "file": "year-month-day.ts",
+          "line": 250,
+          "fraction": 0.1848859610327858
+        },
+        {
+          "function": "ndrange",
+          "file": "year-month-day.ts",
+          "line": 503,
+          "fraction": 0.18075905614244936
+        },
+        {
+          "function": "(anonymous)",
+          "file": "year-month-day-filter.ts",
+          "line": 9,
+          "fraction": 0.1513988376243199
+        },
+        {
+          "function": "_identity",
+          "file": "year-month-day-filter.ts",
+          "line": 12,
+          "fraction": 0.1346531989845851
+        },
+        {
+          "function": "toResult",
+          "file": "year-month-day.ts",
+          "line": 45,
+          "fraction": 0.06806328737986801
+        },
+        {
+          "function": "ndsucc",
+          "file": "year-month-day.ts",
+          "line": 493,
+          "fraction": 0.05020985901080851
+        },
+        {
+          "function": "from",
+          "file": "",
+          "line": 0,
+          "fraction": 0.03398393092026265
+        }
+      ]
+    },
+    {
+      "workload": "daily",
+      "variant": "rrule",
+      "allocationSites": [
+        {
+          "function": "Iterinfo.ddayset",
+          "file": "rrule.js",
+          "line": 2875,
+          "fraction": 0.7427049494082338
+        },
+        {
+          "function": "slice",
+          "file": "",
+          "line": 0,
+          "fraction": 0.19683169011316376
+        },
+        {
+          "function": "rebuildYear",
+          "file": "rrule.js",
+          "line": 2539,
+          "fraction": 0.02342880914335457
+        },
+        {
+          "function": "iter",
+          "file": "rrule.js",
+          "line": 2979,
+          "fraction": 0.019739560743328236
+        },
+        {
+          "function": "assign",
+          "file": "",
+          "line": 0,
+          "fraction": 0.006750775968035146
+        },
+        {
+          "function": "valueOf",
+          "file": "",
+          "line": 0,
+          "fraction": 0.004411444038822013
+        },
+        {
+          "function": "push",
+          "file": "",
+          "line": 0,
+          "fraction": 0.0022956852323097153
+        },
+        {
+          "function": "removeFilteredDays",
+          "file": "rrule.js",
+          "line": 3079,
+          "fraction": 0.0020346516638114127
+        },
+        {
+          "function": "DateTime.add",
+          "file": "rrule.js",
+          "line": 1917,
+          "fraction": 0.0007987302593396463
+        },
+        {
+          "function": "map",
+          "file": "",
+          "line": 0,
+          "fraction": 0.0006994322540629789
+        }
+      ]
+    }
+  ],
+  "cpuProfiles": [
+    {
+      "workload": "summer",
+      "variant": "before",
+      "cpuSites": [
+        {
+          "function": "_compose",
+          "file": "baseline-filter.ts",
+          "line": 61,
+          "fraction": 0.25852146967684814
+        },
+        {
+          "function": "_byNthWeekday",
+          "file": "baseline-filter.ts",
+          "line": 497,
+          "fraction": 0.11775121735281098
+        },
+        {
+          "function": "ndsucc",
+          "file": "year-month-day.ts",
+          "line": 493,
+          "fraction": 0.10978308986277113
+        },
+        {
+          "function": "(anonymous)",
+          "file": "baseline-filter.ts",
+          "line": 54,
+          "fraction": 0.08897742363877822
+        },
+        {
+          "function": "ndrange",
+          "file": "year-month-day.ts",
+          "line": 503,
+          "fraction": 0.08322266489597167
+        },
+        {
+          "function": "chrono",
+          "file": "recurrence_bench.ts",
+          "line": 93,
+          "fraction": 0.0650730411686587
+        },
+        {
+          "function": "get dayOfWeek",
+          "file": "year-month-day.ts",
+          "line": 93,
+          "fraction": 0.06285967242142541
+        },
+        {
+          "function": "_byMonthOfYear",
+          "file": "baseline-filter.ts",
+          "line": 160,
+          "fraction": 0.051350154935812305
+        },
+        {
+          "function": "fromYmd1Exp",
+          "file": "year-month-day.ts",
+          "line": 390,
+          "fraction": 0.03275785745905268
+        },
+        {
+          "function": "addDaysOpt",
+          "file": "year-month-day.ts",
+          "line": 209,
+          "fraction": 0.017264276228419653
+        }
+      ]
+    },
+    {
+      "workload": "quarter",
+      "variant": "before",
+      "cpuSites": [
+        {
+          "function": "(anonymous)",
+          "file": "baseline-filter.ts",
+          "line": 20,
+          "fraction": 0.2795414462081129
+        },
+        {
+          "function": "get dayOfWeek",
+          "file": "year-month-day.ts",
+          "line": 93,
+          "fraction": 0.23015873015873015
+        },
+        {
+          "function": "_byWeekday",
+          "file": "baseline-filter.ts",
+          "line": 109,
+          "fraction": 0.1657848324514991
+        },
+        {
+          "function": "_compose",
+          "file": "baseline-filter.ts",
+          "line": 61,
+          "fraction": 0.1402116402116402
+        },
+        {
+          "function": "range",
+          "file": "range.ts",
+          "line": 9,
+          "fraction": 0.04409171075837742
+        },
+        {
+          "function": "(anonymous)",
+          "file": "baseline-filter.ts",
+          "line": 54,
+          "fraction": 0.027336860670194002
+        },
+        {
+          "function": "ndrange",
+          "file": "year-month-day.ts",
+          "line": 503,
+          "fraction": 0.026455026455026454
+        },
+        {
+          "function": "addOpt",
+          "file": "year-month-day.ts",
+          "line": 256,
+          "fraction": 0.015432098765432098
+        },
+        {
+          "function": "(garbage collector)",
+          "file": "",
+          "line": 0,
+          "fraction": 0.014991181657848324
+        },
+        {
+          "function": "chrono",
+          "file": "recurrence_bench.ts",
+          "line": 100,
+          "fraction": 0.014991181657848324
+        }
+      ]
+    },
+    {
+      "workload": "lunch",
+      "variant": "before",
+      "cpuSites": [
+        {
+          "function": "get dayOfWeek",
+          "file": "year-month-day.ts",
+          "line": 93,
+          "fraction": 0.19973544973544974
+        },
+        {
+          "function": "_compose",
+          "file": "baseline-filter.ts",
+          "line": 61,
+          "fraction": 0.1984126984126984
+        },
+        {
+          "function": "_byWeekday",
+          "file": "baseline-filter.ts",
+          "line": 109,
+          "fraction": 0.13800705467372135
+        },
+        {
+          "function": "(anonymous)",
+          "file": "baseline-filter.ts",
+          "line": 20,
+          "fraction": 0.1283068783068783
+        },
+        {
+          "function": "(anonymous)",
+          "file": "recurrence_bench.ts",
+          "line": 69,
+          "fraction": 0.10141093474426807
+        },
+        {
+          "function": "ndrange",
+          "file": "year-month-day.ts",
+          "line": 503,
+          "fraction": 0.05864197530864197
+        },
+        {
+          "function": "(anonymous)",
+          "file": "baseline-filter.ts",
+          "line": 54,
+          "fraction": 0.053791887125220456
+        },
+        {
+          "function": "range",
+          "file": "range.ts",
+          "line": 9,
+          "fraction": 0.0291005291005291
+        },
+        {
+          "function": "toString",
+          "file": "year-month-day.ts",
+          "line": 350,
+          "fraction": 0.027336860670194002
+        },
+        {
+          "function": "chrono",
+          "file": "recurrence_bench.ts",
+          "line": 107,
+          "fraction": 0.021604938271604937
+        }
+      ]
+    },
+    {
+      "workload": "daily",
+      "variant": "before",
+      "cpuSites": [
+        {
+          "function": "chrono",
+          "file": "recurrence_bench.ts",
+          "line": 128,
+          "fraction": 0.26037069726390116
+        },
+        {
+          "function": "ndrange",
+          "file": "year-month-day.ts",
+          "line": 503,
+          "fraction": 0.25419240953221534
+        },
+        {
+          "function": "addDays",
+          "file": "year-month-day.ts",
+          "line": 250,
+          "fraction": 0.1588702559576346
+        },
+        {
+          "function": "(anonymous)",
+          "file": "recurrence_bench.ts",
+          "line": 131,
+          "fraction": 0.08870255957634599
+        },
+        {
+          "function": "addOpt",
+          "file": "year-month-day.ts",
+          "line": 256,
+          "fraction": 0.08340688437775816
+        },
+        {
+          "function": "toResult",
+          "file": "year-month-day.ts",
+          "line": 45,
+          "fraction": 0.05119152691968226
+        },
+        {
+          "function": "ndsucc",
+          "file": "year-month-day.ts",
+          "line": 493,
+          "fraction": 0.03795233892321271
+        },
+        {
+          "function": "_identity",
+          "file": "baseline-filter.ts",
+          "line": 13,
+          "fraction": 0.028684907325684024
+        },
+        {
+          "function": "(garbage collector)",
+          "file": "",
+          "line": 0,
+          "fraction": 0.016328331862312445
+        },
+        {
+          "function": "(anonymous)",
+          "file": "baseline-filter.ts",
+          "line": 10,
+          "fraction": 0.01323918799646955
+        }
+      ]
+    },
+    {
+      "workload": "quarter",
+      "variant": "after",
+      "cpuSites": [
+        {
+          "function": "_byWeekday",
+          "file": "year-month-day-filter.ts",
+          "line": 155,
+          "fraction": 0.25066430469441986
+        },
+        {
+          "function": "selectEdge",
+          "file": "year-month-day-filter.ts",
+          "line": 55,
+          "fraction": 0.22984942426926483
+        },
+        {
+          "function": "_compose",
+          "file": "year-month-day-filter.ts",
+          "line": 107,
+          "fraction": 0.1678476527900797
+        },
+        {
+          "function": "(anonymous)",
+          "file": "year-month-day-filter.ts",
+          "line": 19,
+          "fraction": 0.10983170947741364
+        },
+        {
+          "function": "(anonymous)",
+          "file": "year-month-day-filter.ts",
+          "line": 100,
+          "fraction": 0.06023029229406555
+        },
+        {
+          "function": "ndrange",
+          "file": "year-month-day.ts",
+          "line": 503,
+          "fraction": 0.05890168290522586
+        },
+        {
+          "function": "chrono",
+          "file": "recurrence_bench.ts",
+          "line": 100,
+          "fraction": 0.038529672276350756
+        },
+        {
+          "function": "_byMonthOfYear",
+          "file": "year-month-day-filter.ts",
+          "line": 226,
+          "fraction": 0.03100088573959256
+        },
+        {
+          "function": "(garbage collector)",
+          "file": "",
+          "line": 0,
+          "fraction": 0.0141718334809566
+        },
+        {
+          "function": "addDays",
+          "file": "year-month-day.ts",
+          "line": 250,
+          "fraction": 0.011514614703277236
+        }
+      ]
+    },
+    {
+      "workload": "lunch",
+      "variant": "after",
+      "cpuSites": [
+        {
+          "function": "_compose",
+          "file": "year-month-day-filter.ts",
+          "line": 107,
+          "fraction": 0.3171592412880459
+        },
+        {
+          "function": "(anonymous)",
+          "file": "recurrence_bench.ts",
+          "line": 69,
+          "fraction": 0.18041464490516101
+        },
+        {
+          "function": "selectEdge",
+          "file": "year-month-day-filter.ts",
+          "line": 55,
+          "fraction": 0.13145125716806352
+        },
+        {
+          "function": "_byWeekday",
+          "file": "year-month-day-filter.ts",
+          "line": 155,
+          "fraction": 0.12483458314953683
+        },
+        {
+          "function": "toString",
+          "file": "year-month-day.ts",
+          "line": 350,
+          "fraction": 0.06837229819144243
+        },
+        {
+          "function": "ndrange",
+          "file": "year-month-day.ts",
+          "line": 503,
+          "fraction": 0.049845610939567714
+        },
+        {
+          "function": "(anonymous)",
+          "file": "year-month-day-filter.ts",
+          "line": 19,
+          "fraction": 0.04675782973092192
+        },
+        {
+          "function": "chrono",
+          "file": "recurrence_bench.ts",
+          "line": 107,
+          "fraction": 0.027790030877812087
+        },
+        {
+          "function": "addDays",
+          "file": "year-month-day.ts",
+          "line": 250,
+          "fraction": 0.02337891486546096
+        },
+        {
+          "function": "addOpt",
+          "file": "year-month-day.ts",
+          "line": 256,
+          "fraction": 0.00882223202470225
+        }
+      ]
+    },
+    {
+      "workload": "penultimate-weekday",
+      "variant": "after",
+      "cpuSites": [
+        {
+          "function": "selectEdge",
+          "file": "year-month-day-filter.ts",
+          "line": 55,
+          "fraction": 0.3704686118479222
+        },
+        {
+          "function": "_byWeekday",
+          "file": "year-month-day-filter.ts",
+          "line": 155,
+          "fraction": 0.26702033598585323
+        },
+        {
+          "function": "(anonymous)",
+          "file": "year-month-day-filter.ts",
+          "line": 19,
+          "fraction": 0.1887709991158267
+        },
+        {
+          "function": "ndrange",
+          "file": "year-month-day.ts",
+          "line": 503,
+          "fraction": 0.0671971706454465
+        },
+        {
+          "function": "chrono",
+          "file": "monthly_permutations.ts",
+          "line": 68,
+          "fraction": 0.03669319186560566
+        },
+        {
+          "function": "(garbage collector)",
+          "file": "",
+          "line": 0,
+          "fraction": 0.01989389920424403
+        },
+        {
+          "function": "addDaysOpt",
+          "file": "year-month-day.ts",
+          "line": 209,
+          "fraction": 0.019451812555260833
+        },
+        {
+          "function": "addOpt",
+          "file": "year-month-day.ts",
+          "line": 256,
+          "fraction": 0.011494252873563218
+        },
+        {
+          "function": "addDays",
+          "file": "year-month-day.ts",
+          "line": 250,
+          "fraction": 0.007515473032714412
+        },
+        {
+          "function": "ndsucc",
+          "file": "year-month-day.ts",
+          "line": 493,
+          "fraction": 0.005747126436781609
+        }
+      ]
+    }
+  ],
+  "publishedRevision": "a1c279c435a110ad19e455b3eaa44f8df9e1c6cd",
+  "filterFingerprints": [
+    {
+      "name": "identity",
+      "unit": "day",
+      "emitted": 91,
+      "sha256": "dfca1513cd09f436f3d1e954abc4c2e1816254e40958eb5132c94e7086481613"
+    },
+    {
+      "name": "identity",
+      "unit": "week",
+      "emitted": 91,
+      "sha256": "dfca1513cd09f436f3d1e954abc4c2e1816254e40958eb5132c94e7086481613"
+    },
+    {
+      "name": "identity",
+      "unit": "month",
+      "emitted": 91,
+      "sha256": "dfca1513cd09f436f3d1e954abc4c2e1816254e40958eb5132c94e7086481613"
+    },
+    {
+      "name": "identity",
+      "unit": "year",
+      "emitted": 91,
+      "sha256": "dfca1513cd09f436f3d1e954abc4c2e1816254e40958eb5132c94e7086481613"
+    },
+    {
+      "name": "compose",
+      "unit": "day",
+      "emitted": 18,
+      "sha256": "1288f5afda8933183acfcfc7b07cf068c8c4ba8b39a17a6dd8e3468cddb63dab"
+    },
+    {
+      "name": "compose",
+      "unit": "week",
+      "emitted": 108,
+      "sha256": "0b710a37a1185cc9885ba8502fe0e77930f504dd7464461f839cea77f24fec8b"
+    },
+    {
+      "name": "compose",
+      "unit": "month",
+      "emitted": 566,
+      "sha256": "b134058069e99c1bff63d6d1c4487eb29d2573e788bd1210f5b3f08f19b66a43"
+    },
+    {
+      "name": "compose",
+      "unit": "year",
+      "emitted": 2345,
+      "sha256": "c47c9688b15679820a4a7572791116ca19725704ce4f287d3a93b901baef8404"
+    },
+    {
+      "name": "compose/without-month-limit",
+      "unit": "day",
+      "emitted": 91,
+      "sha256": "dfca1513cd09f436f3d1e954abc4c2e1816254e40958eb5132c94e7086481613"
+    },
+    {
+      "name": "compose/without-month-limit",
+      "unit": "week",
+      "emitted": 91,
+      "sha256": "dfca1513cd09f436f3d1e954abc4c2e1816254e40958eb5132c94e7086481613"
+    },
+    {
+      "name": "compose/without-month-limit",
+      "unit": "month",
+      "emitted": 91,
+      "sha256": "dfca1513cd09f436f3d1e954abc4c2e1816254e40958eb5132c94e7086481613"
+    },
+    {
+      "name": "compose/without-month-limit",
+      "unit": "year",
+      "emitted": 91,
+      "sha256": "dfca1513cd09f436f3d1e954abc4c2e1816254e40958eb5132c94e7086481613"
+    },
+    {
+      "name": "bySetPos",
+      "unit": "day",
+      "emitted": 26,
+      "sha256": "3ac0c929556ed36322a5be769be82cc33530a03a4855f0a07b3a2ad4cf06e6d5"
+    },
+    {
+      "name": "bySetPos",
+      "unit": "week",
+      "emitted": 364,
+      "sha256": "e29912936d8a0630f59dd530d2866c52fbf2762785b1b84bc6715f9cd72ee6d1"
+    },
+    {
+      "name": "bySetPos",
+      "unit": "month",
+      "emitted": 523,
+      "sha256": "54e56c17a45d11132c016a6f790e1d08e21819533e22bfdb27dac46809cb0c92"
+    },
+    {
+      "name": "bySetPos",
+      "unit": "year",
+      "emitted": 546,
+      "sha256": "29cfd11236d9eb7c12fcf4f8cd35b08fd8d63c7c0fcadebfa4874e1e045da6c6"
+    },
+    {
+      "name": "byWeekday",
+      "unit": "day",
+      "emitted": 26,
+      "sha256": "5d301e8a379bf7ae5146e648c8bc16587cef1ad55254299935b31efc4e6916c6"
+    },
+    {
+      "name": "byWeekday",
+      "unit": "week",
+      "emitted": 182,
+      "sha256": "56cb3cda267bc5c7de1769f8ad829bafa1d30f0193896c0261de561c648a3d36"
+    },
+    {
+      "name": "byWeekday",
+      "unit": "month",
+      "emitted": 796,
+      "sha256": "16ad5973e555d61dce2526d50dbb4c3286850d3dbd495a0633b1bf51ed568761"
+    },
+    {
+      "name": "byWeekday",
+      "unit": "year",
+      "emitted": 9499,
+      "sha256": "83cd8c139053ef020f61a3b7252068ce9f500fcbe99e2b2b27cfe51182925013"
+    },
+    {
+      "name": "byMonthOfYear",
+      "unit": "day",
+      "emitted": 130,
+      "sha256": "9a94c453f6faaf30540703e113a88af659c99b440134cbf581c173867a7089d1"
+    },
+    {
+      "name": "byMonthOfYear",
+      "unit": "week",
+      "emitted": 130,
+      "sha256": "82e7cb4941b0a87cd345de14198149bc44543dde6a36916358df51e82f40238d"
+    },
+    {
+      "name": "byMonthOfYear",
+      "unit": "month",
+      "emitted": 130,
+      "sha256": "5ae12ab2f977c4d6655d806cdba2413164885c56eca99c94ecf304acf3b66c03"
+    },
+    {
+      "name": "byMonthOfYear",
+      "unit": "year",
+      "emitted": 546,
+      "sha256": "7351c5389bbbc7ea4c954145a25211887461f52f18a17e2f563c1a1bd5ad1fcf"
+    },
+    {
+      "name": "byDayOfMonth",
+      "unit": "day",
+      "emitted": 78,
+      "sha256": "85781ae3afb6d8a236d1e7b3220a4ecb5f16016159e2bd55aab4ed048018d17a"
+    },
+    {
+      "name": "byDayOfMonth",
+      "unit": "week",
+      "emitted": 161,
+      "sha256": "cbe657cfa98c0be89c081d29b70d2a5d4bfcc3efe14262605c0d657c709c74d8"
+    },
+    {
+      "name": "byDayOfMonth",
+      "unit": "month",
+      "emitted": 658,
+      "sha256": "8de13e41aad8f7e47fdbc82f7f6c6bb8898737ce9b1948b9ba7833328f5f687c"
+    },
+    {
+      "name": "byDayOfMonth",
+      "unit": "year",
+      "emitted": 7791,
+      "sha256": "a6950945f323e9f49a3c9473efbcb1a68de0d97feff6d2ae999c6d10ce158c31"
+    },
+    {
+      "name": "byDayOfYear",
+      "unit": "day",
+      "emitted": 47,
+      "sha256": "36a10ff4e2250cfcfd902d0ab863fae87f9f5f83514a8baab33316dc1e2e079a"
+    },
+    {
+      "name": "byDayOfYear",
+      "unit": "week",
+      "emitted": 149,
+      "sha256": "ec3ca4925ddafe9df5d5c54426f78c475167eb014a316c2ffb11b7b26ac4f2d2"
+    },
+    {
+      "name": "byDayOfYear",
+      "unit": "month",
+      "emitted": 145,
+      "sha256": "b81c205ffdd9b57734db2c27658e450ef940068361ff135a6464307def81b8ed"
+    },
+    {
+      "name": "byDayOfYear",
+      "unit": "year",
+      "emitted": 672,
+      "sha256": "555e0b3fb8a720cfc5a16c53803a89f86b3b3c57b7c5db762222dcd067eaf2ce"
+    },
+    {
+      "name": "byWeekNo",
+      "unit": "day",
+      "emitted": 90,
+      "sha256": "7d79112a70f6e6e3363f51af7b2fd80b947c7f7db70502fa5219e978c2886b2d"
+    },
+    {
+      "name": "byWeekNo",
+      "unit": "week",
+      "emitted": 439,
+      "sha256": "07e777b24812e70a5517f5dd47f467779f2e338ad061643d1c48a1b133746a03"
+    },
+    {
+      "name": "byWeekNo",
+      "unit": "month",
+      "emitted": 889,
+      "sha256": "6f15b43d4d6981d0d1b63d7565951d676ccee854d0d77d49c0b1a28fe73120d0"
+    },
+    {
+      "name": "byWeekNo",
+      "unit": "year",
+      "emitted": 3430,
+      "sha256": "4dd5369c0e1699e6dce1f18b94947711756fddc24a36b6987fa186f8419c8a8d"
+    },
+    {
+      "name": "byWeekNo/calendar-year",
+      "unit": "day",
+      "emitted": 104,
+      "sha256": "70359d5d25b3a52c3ce1cfc2918866a743895e1d995ddf7e19fe7c8690cba24c"
+    },
+    {
+      "name": "byWeekNo/calendar-year",
+      "unit": "week",
+      "emitted": 590,
+      "sha256": "eeecd26e964633289a9b5599f95e8a8da10887d97398a0b6c1e733e073067d06"
+    },
+    {
+      "name": "byWeekNo/calendar-year",
+      "unit": "month",
+      "emitted": 999,
+      "sha256": "b31449cbc3b3679d397122acc83c6e30cf35aee4f16d2c7ccf395c5483b2095f"
+    },
+    {
+      "name": "byWeekNo/calendar-year",
+      "unit": "year",
+      "emitted": 3815,
+      "sha256": "c91827bd103062238636508d211fca5bcdf26d03b4a992387d057b063ed8cfc6"
+    },
+    {
+      "name": "byWeekNoGoogle",
+      "unit": "day",
+      "emitted": 90,
+      "sha256": "7d79112a70f6e6e3363f51af7b2fd80b947c7f7db70502fa5219e978c2886b2d"
+    },
+    {
+      "name": "byWeekNoGoogle",
+      "unit": "week",
+      "emitted": 439,
+      "sha256": "07e777b24812e70a5517f5dd47f467779f2e338ad061643d1c48a1b133746a03"
+    },
+    {
+      "name": "byWeekNoGoogle",
+      "unit": "month",
+      "emitted": 3430,
+      "sha256": "4dd5369c0e1699e6dce1f18b94947711756fddc24a36b6987fa186f8419c8a8d"
+    },
+    {
+      "name": "byWeekNoGoogle",
+      "unit": "year",
+      "emitted": 3430,
+      "sha256": "4dd5369c0e1699e6dce1f18b94947711756fddc24a36b6987fa186f8419c8a8d"
+    },
+    {
+      "name": "byWeekNoGoogle/calendar-year",
+      "unit": "day",
+      "emitted": 67,
+      "sha256": "db8b7eca52139785883644141a7363a3c8a88e525b2c362f92bfd4418fea346c"
+    },
+    {
+      "name": "byWeekNoGoogle/calendar-year",
+      "unit": "week",
+      "emitted": 231,
+      "sha256": "55e4a9ccc692f4c1e7df209b3528059607751b83e781964df60986e4c8900999"
+    },
+    {
+      "name": "byWeekNoGoogle/calendar-year",
+      "unit": "month",
+      "emitted": 3087,
+      "sha256": "79d521647d1423557a8e54b3c0d575332cdc624c60bdb3822cc9ef7e57ec6fd5"
+    },
+    {
+      "name": "byWeekNoGoogle/calendar-year",
+      "unit": "year",
+      "emitted": 3241,
+      "sha256": "9d055dbe8bea5d6ce0ca49339a6b732fedde20e469888efbeb32d96b4768ffee"
+    },
+    {
+      "name": "byNthWeekday",
+      "unit": "day",
+      "emitted": 59,
+      "sha256": "c5505c2f1b8b57f9b32579584f1474109b3b079b9b4add93c243180b07d4fea9"
+    },
+    {
+      "name": "byNthWeekday",
+      "unit": "week",
+      "emitted": 364,
+      "sha256": "a2cac3eaf678340937c41636cb1bfb06d82695c27f5ede17f56e96f2ff62e31b"
+    },
+    {
+      "name": "byNthWeekday",
+      "unit": "month",
+      "emitted": 246,
+      "sha256": "a34afe3cb9ebc6490967452df71927507ad53c0fd9c4a0078c19495ecab0c1b7"
+    },
+    {
+      "name": "byNthWeekday",
+      "unit": "year",
+      "emitted": 364,
+      "sha256": "11840ae239a1f2c4daf2f3834add1b0976c821c4df479d0bbbf21eca75d1b5ec"
+    },
+    {
+      "name": "byNthWeekday/strict",
+      "unit": "day",
+      "emitted": 21,
+      "sha256": "bc8ab477c4e7f6366d5f063f28546130584da3321a69feacdf8967edce5967b9"
+    },
+    {
+      "name": "byNthWeekday/strict",
+      "unit": "week",
+      "emitted": 364,
+      "sha256": "a2cac3eaf678340937c41636cb1bfb06d82695c27f5ede17f56e96f2ff62e31b"
+    },
+    {
+      "name": "byNthWeekday/strict",
+      "unit": "month",
+      "emitted": 246,
+      "sha256": "a34afe3cb9ebc6490967452df71927507ad53c0fd9c4a0078c19495ecab0c1b7"
+    },
+    {
+      "name": "byNthWeekday/strict",
+      "unit": "year",
+      "emitted": 364,
+      "sha256": "11840ae239a1f2c4daf2f3834add1b0976c821c4df479d0bbbf21eca75d1b5ec"
+    }
+  ],
+  "measuredOn": "2026-11-19",
+  "host": "Linux x86-64 benchmark host",
+  "cpu": "Intel Core i7-12700K",
+  "articleWindowMeanMicroseconds": {
+    "summer": {
+      "rrule": 18.0,
+      "chrono": 7.8
+    },
+    "quarter": {
+      "rrule": 22.8,
+      "chrono": 12.5
+    },
+    "lunch": {
+      "rrule": 17.8,
+      "chrono": 9.3
+    },
+    "daily": {
+      "rrule": 674.8,
+      "chrono": 59.3
+    }
+  }
+}

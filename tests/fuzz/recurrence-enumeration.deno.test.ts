@@ -4,13 +4,14 @@ import {
   MsSinceEpoch,
   NaiveDate,
   NaiveDateTime,
-  Recurrence,
   RecurrenceComposition,
   RRule,
   RRuleInstances,
   TimezoneRegion,
 } from "../../chrono/mod.ts";
 import { random32 } from "./random.deno.ts";
+import { RecurrenceRule } from "../../chrono/recurrence/recurrence-rule.ts";
+import { readRfc5545 } from "../recurrence-readers.deno.ts";
 
 const dayMs = 86_400_000;
 const weekdays = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
@@ -91,7 +92,7 @@ Deno.test("bounded recurrence expansion agrees with one-day-at-a-time enumeratio
       `DTSTART;VALUE=DATE:${startDate.replaceAll("-", "")}`,
       rrule,
     ];
-    const rec = (await Recurrence.parse(lines)).exp();
+    const rec = (await RecurrenceRule.parse(lines)).exp();
     const through = NaiveDate.parse(endDate);
     const want = expected.slice(0, count ?? expected.length);
     assertEquals(
@@ -187,7 +188,7 @@ Deno.test("subdaily recurrence consumes COUNT before exclusions and merges expli
       ]),
     ]
       .sort((a, b) => a - b).map(utcText);
-    const rec = (await Recurrence.parse(lines)).exp();
+    const rec = (await RecurrenceRule.parse(lines)).exp();
     const at = DateTime.fromRfc3339(utcText(start)).exp();
     const gen = await rec.generateEvents(
       at,
@@ -303,7 +304,7 @@ Deno.test("default RFC positions rank an entire timed month or year", async () =
     const expected = [0, 1, 2, 3, 4].flatMap(select).filter((time) =>
       time >= start
     ).slice(0, count);
-    const series = (await Recurrence.fromICalendar(lines)).exp();
+    const series = (await readRfc5545(lines)).exp();
     const through = NaiveDate.parse(isoDay(end));
     assertEquals(
       series.occurrences({ through }).map(String),
@@ -311,7 +312,7 @@ Deno.test("default RFC positions rank an entire timed month or year", async () =
       context,
     );
 
-    const cursor = series.generator();
+    const cursor = series.cursor();
     const split = periodEnd(period(1)) - 1;
     assertEquals(
       cursor.generateUpToDate(NaiveDate.parse(isoDay(split))).map(String),

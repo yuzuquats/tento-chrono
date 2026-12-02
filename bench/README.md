@@ -2,11 +2,49 @@
 
 The suite compares the article's date filters with rrule 2.8.1, expands
 monthly rule permutations, and measures allocation, observed peak heap,
-and retained results in V8. [Results](RESULTS.md) describes the recorded
-runs. [Recorded readings](recorded-results.json) contains their timings
-and memory measurements in machine-readable form.
+and retained results in V8. [Results](RESULTS.md) starts with the
+published filter comparison. [Historical filter readings](latest-results.json)
+preserve that run's timings, memory measurements, and profile summaries.
+[Earlier readings](recorded-results.json) and [filter-pass readings](filter-pass-results.json)
+retain the revision-specific comparisons.
 
-## Reproduce the runs
+[Library profile tracker](PROFILE.md) extends the measurements to public
+date and timezone APIs, RFC recurrence queries, process startup, and import
+footprint. It records the historical matrix and shows how to measure a
+revision available locally.
+
+The [absolute performance baseline](BASELINE.md) records an earlier
+optimization checkpoint and includes TypeScript timings and memory, startup, browser-target
+bundle sizes, profile factory reads, and native Rust release timings.
+Use [the baseline JSON](baseline.json) for tooling and future comparisons.
+
+The [operation baseline](OPERATIONS.md) records 111 TypeScript and 29
+Rust workloads at a single source revision. It includes workload IDs,
+checked-result fingerprints in [the data](operations-results.json),
+matched peer results, and a runner that emits tables and raw samples.
+
+[JavaScript library comparisons](PEERS.md) measure matched operations
+against Date, Intl, Temporal, date-fns, Luxon, Day.js, rrule.js, and
+ical.js. [Timing and heap data](peer-results.json) preserve the
+results alongside the individual workloads.
+
+[Matched date and time boundaries](PROFILE.md#matched-date-and-time-boundaries-and-cached-dateutil-indices)
+cover prepared civil dates, typed durations, timestamp keys, cached
+zones, and the offsets on both sides of a fall-back fold.
+
+## Live benchmark catalog
+
+The [published comparison table](https://tento.lona.so/#tento-chrono-benchmarks)
+shows benchmark results and the measured source revision for each partition.
+The [recurrence replay](PROFILE.md#calendar-only-catalog-replay) records
+the CPU placements, scores, and commands for the calendar allocation build.
+
+## Run a fresh comparison
+
+The checked-in result files preserve earlier measurements. See each
+report for the measured tree and whether it is available in a public
+clone. The command below measures your checkout against the article's
+filter, with results specific to that checkout and runtime.
 
 Use Deno 2.9.8, Python 3.10 or later, and a Git checkout containing
 `baca772ccd8ea1ea012dc55ae3db2eb1743a0e2f`. That commit is the article's
@@ -62,3 +100,7 @@ This compares ordered outputs for a mix of day, week, month, and year
 inputs before timing. Each benchmark calls the prebuilt filter directly.
 The suite records fingerprints by filter and input unit and writes the
 timing summary to `summary.json`.
+
+`bench/profile.py` supports revisions with the split recurrence-reader API
+(`chrono/recurrence/core.ts` and `tests/recurrence-readers.deno.ts`). It
+checks every requested revision before creating the output directory.

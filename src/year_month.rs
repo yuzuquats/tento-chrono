@@ -69,6 +69,7 @@ impl YearMonth {
   }
 
   /// Returns the next month, or None for invalid months or year overflow.
+  #[inline]
   pub fn checked_succ(&self) -> Option<YearMonth> {
     if !(1..=12).contains(&self.mth1) {
       return None;

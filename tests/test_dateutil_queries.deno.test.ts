@@ -1,12 +1,11 @@
 import { assertEquals } from "@std/assert";
 import {
   DateTime,
-  type DateutilQueryBound,
   NaiveDateTime,
-  Recurrence,
 } from "../chrono/mod.ts";
 import { Fixtures } from "./fixture-runner.deno.ts";
 import { installTimezoneLoader } from "./utils.deno.ts";
+import { type DateutilQueryBound, DateutilRecurrence } from "../chrono/recurrence/dateutil.ts";
 
 const [fixtureDir, loader] = Deno.args;
 if (loader !== "bundled") installTimezoneLoader();
@@ -64,14 +63,14 @@ Fixtures.load<Input, Record<string, Outcome> | Outcome[]>(
   "dateutil-queries",
 ).run(
   async ({ lines, forceSet, compatible, ...input }) => {
-    const series = (await Recurrence.fromICalendar(lines, {
-      profile: "dateutil",
-      dateutilCompatible: compatible,
+    const series = (await DateutilRecurrence.make({
+      source: lines,
+      compatible: compatible,
     })).exp();
     if ("contains" in input) {
       return input.contains.map((at) =>
         outcome(() =>
-          series.dateutilContains({
+          series.contains({
             at: queryBound(at),
             forceSet,
             generationLimit: 50_000,
@@ -85,19 +84,19 @@ Fixtures.load<Input, Record<string, Outcome> | Outcome[]>(
     const options = { inclusive, forceSet, generationLimit: 50_000 };
     return {
       before: outcome(() =>
-        series.dateutilBefore({ ...options, at: hi })?.toString() ?? null
+        series.before({ ...options, at: hi })?.toString() ?? null
       ),
       after: outcome(() =>
-        series.dateutilAfter({ ...options, at: lo })?.toString() ?? null
+        series.after({ ...options, at: lo })?.toString() ?? null
       ),
       between: outcome(() =>
-        series.dateutilBetween({ ...options, after: lo, before: hi }).map(
+        series.between({ ...options, after: lo, before: hi }).map(
           String,
         )
       ),
       xafter: outcome(() =>
         Array.from(
-          series.dateutilXAfter({
+          series.xafter({
             ...options,
             at: lo,
             count: count ?? undefined,

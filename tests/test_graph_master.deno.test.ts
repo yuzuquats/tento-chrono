@@ -1,7 +1,8 @@
 import { assertEquals } from "@std/assert";
-import { type GraphRecurringMaster, NaiveDate, Recurrence } from "../chrono/mod.ts";
+import { NaiveDate } from "../chrono/mod.ts";
 import { Fixtures } from "./fixture-runner.deno.ts";
 import { installTimezoneLoader } from "./utils.deno.ts";
+import { GraphRecurrence, type GraphRecurringMaster } from "../chrono/recurrence/graph.ts";
 
 installTimezoneLoader();
 
@@ -14,7 +15,7 @@ interface Input {
 const dir = new URL("./fixtures/", import.meta.url).pathname;
 Fixtures.load<Input, string[] | { error: string }>(dir, "test_graph_master").run(
   async ({ graph, resolveTimeZone, through }) => {
-    const parsed = await Recurrence.fromGraph(graph, {
+    const parsed = await GraphRecurrence.make(graph, {
       resolveTimeZone: resolveTimeZone == null ? undefined : (name) => resolveTimeZone[name],
     });
     if (parsed.isErr) return { error: parsed.asErr()!.message };

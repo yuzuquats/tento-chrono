@@ -1,5 +1,67 @@
 # Changelog
 
+## Recurrence readers replace the series
+
+Each iCalendar dialect is read by its own class, from its own package entry.
+The series that dispatched on a `profile` string is removed, with the
+one-rule `Recurrence` and `fromICalendar`. `@tento/chrono` exports no reader:
+importing `NaiveDate` from it bundles 144,923 eager bytes, down from
+179,020, and no reader is bundled even lazily.
+
+| Before | After | Entry |
+| --- | --- | --- |
+| `Recurrence.fromICalendar(lines)` | `Rfc5545Recurrence.make({ lines: ContentLines.make(lines).exp() })` | `@tento/chrono/recurrence` |
+| `Recurrence.fromICalendar(lines, { profile: "google" })` | `GoogleRecurrence.make({ lines: ContentLines.make(lines).exp() })` | `@tento/chrono/recurrence/google` |
+| `Recurrence.fromICalendar(lines, { profile: "rrule-js" })` | `RruleJsRecurrence.make({ source: lines })` | `@tento/chrono/recurrence/rrule-js` |
+| `Recurrence.fromICalendar(lines, { profile: "dateutil" })` | `DateutilRecurrence.make({ source: lines })` | `@tento/chrono/recurrence/dateutil` |
+| `Recurrence.fromGraph(master, options)` | `GraphRecurrence.make(master, options)` | `@tento/chrono/recurrence/graph` |
+| `RecurrenceSeries.readGraph(rule, start)` | `readGraphRule(rule, start)` | `@tento/chrono/recurrence/graph` |
+| `Recurrence.dateutilSet(options)` | `dateutilSet(options)` | `@tento/chrono/recurrence/dateutil` |
+| `series.generator(limit)` | `recurrence.cursor(limit)` | every reader |
+| `series.googleTimedGenerator(limit)` | `recurrence.timedCursor(limit)` | Google |
+| `series.googleCalendarInstances(…)` | `recurrence.calendarInstances(…)` | Google |
+| `series.graphCalendarView(…)` | `recurrence.calendarView(…)` | Graph |
+| `series.rruleJsAll`, `…Between`, `…Before`, `…After` | `all`, `between`, `before`, `after` | rrule.js |
+| `series.dateutilContains`, `…Before`, `…After`, `…Between`, `…XAfter`, `…At`, `…Slice`, `…Count` | `contains`, `before`, `after`, `between`, `xafter`, `at`, `slice`, `count` | dateutil |
+| `series.dateutilToString()`, `series.dateutilReplace(…)` | `ruleString()`, `replace(…)` | dateutil |
+
+Options lose their dialect prefix: `googleStartMode` and
+`googleTimeZoneFallback` are `startMode` and `timeZoneFallback`,
+`rfcTimeZone` is `timeZone`, `rruleJsHostTimeZone`, `rruleJsUnfold`,
+`rruleJsCompatible` and `rruleJsForceSet` are `hostTimeZone`, `unfold`,
+`compatible` and `forceSet`, and the `dateutil…` options are `host`,
+`weekStart`, `parserYear`, `unfold`, `compatible`, `cache`, `tzids` and
+`tzif`. Error messages name the new methods:
+`replace requires a standalone dateutil rule` was
+`dateutilReplace requires a standalone dateutil rule`.
+
+The one-rule reader's callers move to the primitives it wrapped:
+
+```ts
+// Before
+const recurrence = (await Recurrence.parse(lines)).exp();
+const events = await recurrence.generateGoogleEvents(start, timezone, limit);
+// After
+const raw = (await ICalendar.Raw.parse(lines)).exp();
+const events = new GoogleEventGenerator(raw, start, timezone ?? await raw.timezone(), RecurrenceComposition.GOOGLE, limit);
+```
+
+`GoogleEventGenerator` and `exclusionsOf` take the `ICalendar.Raw` itself
+instead of `{ inner: raw }`, and `recurrence.timezone()` is
+`ICalendar.Raw.timezone()`.
+
+Types move to the entry that owns them. `RecurrenceStart` is exported by
+`@tento/chrono/recurrence`, and `RecurrenceOccurrence` is
+`Recurrence.Occurrence`. `DateutilHost`, `DateutilZone`, `DateutilTzif`,
+`DateutilPosixZone`, `DateutilRecurrenceSet` and the dateutil query types
+are exported by `@tento/chrono/recurrence/dateutil`, where
+`DateutilReplaceOptions` is `DateutilRecurrence.ReplaceOptions`.
+`GoogleCalendarInstanceEdit` is exported by the Google entry,
+`GraphCalendarViewEdit`, `GraphRecurrenceOptions` and `GraphRecurringMaster`
+by the Graph entry, and `RruleJsExactNeighbor` by the rrule.js entry.
+`RecurrenceSeries`, `RecurrenceProfile`, `ICalendarRecurrenceOptions` and
+`ICalendarRecurrenceProfile` are removed.
+
 ## Changed behavior since `789c9c1`
 
 - `DateTime.rfc3339()`, `toString()`, and `toJSON()` now use a
@@ -20,7 +82,7 @@
   has `.ndt` `1960-06-01T11:15:30` and an offset of −2670 seconds.
   Previously it had `.ndt` `1960-06-01T11:16:00` and an offset of
   −2640 seconds.
-- `Recurrence.fromICalendar` supports `rfcDateMode: "written"` for sets
+- `Rfc5545Recurrence.make` supports `rfcDateMode: "written"` for sets
   that keep the civil, floating, or instant kind of each explicit date.
   The default retains the published DTSTART-based behavior.
 - A timezone compiled from `VTIMEZONE` covers the inclusive UTC
@@ -46,11 +108,12 @@
 - The `RRule` options `googleJulianCalendar` and `googleYearlyDayWrap` are
   removed. Google's reader now sets `calendar` and `yearlyDayWrap` to
   objects that carry that behaviour, so a rule that needs Google's Julian
-  calendar comes from `Recurrence.fromICalendar(…, { profile: "google" })`.
+  calendar comes from `GoogleRecurrence.make`.
   A hand-built rule that still sets `googleJulianCalendar` walks the
   proleptic Gregorian calendar, and one that sets `googleYearlyDayWrap` loses
-  Google's handling of yearly day ordinals that wrap into a neighbouring
-  year. For example, a daily `BYDAY=MO;COUNT=3` rule from
+  Google's 32-bit day-ordinal wrapping for large yearly intervals (Google
+  expands `FREQ=YEARLY;INTERVAL=1490214324` from 1400 to 1676, 1694, 1952
+  and 1970). For example, a daily `BYDAY=MO;COUNT=3` rule from
   January 1, 1500 with `googleJulianCalendar: "continuous"` now returns
   January 1, 8 and 15. Previously it returned January 6, 13 and 20.
 - An `RRule` with `rruleJsClock: true` takes rrule.js's reference calendar

@@ -2,7 +2,6 @@ import { assertEquals, assertThrows } from "@std/assert";
 import {
   DateTime,
   NaiveDate,
-  Recurrence,
   RecurrenceComposition,
   RRule,
   TimezoneRegion,
@@ -11,6 +10,7 @@ import {
 import { IsoDate } from "../chrono/recurrence/iso-date.ts";
 
 import type { Tzname } from "../chrono/timezone.ts";
+import { RecurrenceRule } from "../chrono/recurrence/recurrence-rule.ts";
 
 const at = (iso: string) => Utc.parse(iso)!;
 const day = (iso: string) => at(iso + "T00:00:00Z").date;
@@ -69,7 +69,7 @@ Deno.test("malformed iCalendar times cannot suppress events or change UNTIL", as
       true,
       stamp,
     );
-    const parsed = await Recurrence.parse([
+    const parsed = await RecurrenceRule.parse([
       "DTSTART:20260101T010000Z",
       "RRULE:FREQ=DAILY;COUNT=2",
       "EXDATE:" + stamp,
@@ -99,7 +99,7 @@ Deno.test("compact iCalendar timestamps diagnose the civil date before the clock
 Deno.test("a plain yearly rule stops at UNTIL without charging the following year", async () => {
   const start = at("2026-01-01T09:00:00Z");
   for (const until of ["20261231", "20261231T090000Z"]) {
-    const r = (await Recurrence.parse([
+    const r = (await RecurrenceRule.parse([
       "DTSTART:20260101T090000Z",
       "RRULE:FREQ=YEARLY;UNTIL=" + until,
     ])).exp();

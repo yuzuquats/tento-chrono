@@ -13,7 +13,7 @@
  */
 import { assertEquals } from "@std/assert";
 import { ICalendar } from "../chrono/recurrence/ical.ts";
-import { Recurrence } from "../chrono/recurrence/one-rule-recurrence.ts";
+import { RecurrenceRule } from "../chrono/recurrence/recurrence-rule.ts";
 import { TimezoneRegion } from "../chrono/timezone-region.ts";
 import { Utc } from "../chrono/timezone.ts";
 import { installTimezoneLoader } from "./utils.deno.ts";
@@ -31,7 +31,7 @@ Deno.test("google generator: every corpus instant matches the recorded digest", 
   for (const zone of ZONES) for (const start of STARTS) for (const rules of RULES) {
     const parsed = await ICalendar.Raw.parse([...rules]);
     if (parsed.isErr) throw new Error(`corpus rule does not parse: ${rules.join(" ")}`);
-    const recurr = new Recurrence(parsed.asOk()!);
+    const recurr = new RecurrenceRule(parsed.asOk()!);
     const tz = (await recurr.timezone()) ?? await TimezoneRegion.get(zone as never);
     if (tz == null) throw new Error(`corpus zone has no fixture: ${zone}`);
     const s = Utc.parse(start);

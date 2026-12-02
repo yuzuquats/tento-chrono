@@ -1,20 +1,18 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import {
   DateTime,
-  DateutilPosixZone,
-  DateutilTzif,
-  type DateutilZone,
   ICalendar,
   NaiveDate,
   NaiveDateTime,
-  Recurrence,
   RecurrenceComposition,
-  type RecurrenceStart,
   RRule,
   RRuleInstances,
   Weekday,
 } from "../chrono/mod.ts";
 import { Fixtures } from "./fixture-runner.deno.ts";
+import { DateutilPosixZone, DateutilRecurrence, DateutilTzif, type DateutilZone } from "../chrono/recurrence/dateutil.ts";
+import { RecurrenceRule } from "../chrono/recurrence/recurrence-rule.ts";
+import type { RecurrenceStart } from "../chrono/recurrence/core.ts";
 
 type Input =
   | {
@@ -142,11 +140,11 @@ fixtures.run(
       };
       const calls = spec?.calls;
       let read = 0;
-      const series = await withFixtureClock(input.profileNow, () => Recurrence.fromICalendar(input.profileLines, {
-        profile: "dateutil",
+      const series = await withFixtureClock(input.profileNow, () => DateutilRecurrence.make({
+        source: input.profileLines,
         dtstart: input.profileStart,
-        dateutilWeekStart: Weekday.parseOpt(input.profileWeekStart) ?? undefined,
-        dateutilTzids: calls != null ? async (name) => {
+        weekStart: Weekday.parseOpt(input.profileWeekStart) ?? undefined,
+        tzids: calls != null ? async (name) => {
           await Promise.resolve();
           const call = calls[read++];
           assertEquals(name, call?.name);
@@ -158,9 +156,9 @@ fixtures.run(
       if (calls != null) assertEquals(read, calls.length);
       if (series.isErr) return { error: series.asErr()!.message };
       if (input.profileSerialize) {
-        const text = series.exp().dateutilToString();
+        const text = series.exp().ruleString();
         if (!input.profileRoundTrip) return { text };
-        const reparsed = (await Recurrence.fromICalendar(text.split("\n"), { profile: "dateutil" })).exp();
+        const reparsed = (await DateutilRecurrence.make({ source: text.split("\n") })).exp();
         const expansion = { through: NaiveDate.parse(input.through), generationLimit: 500_000 };
         return {
           text,
@@ -183,10 +181,10 @@ fixtures.run(
         .split("\n");
     }
     if ("parseLines" in input) {
-      return (await Recurrence.parse(input.parseLines)).isOk;
+      return (await RecurrenceRule.parse(input.parseLines)).isOk;
     }
     if ("lines" in input) {
-      const series = (await Recurrence.parse(input.lines)).exp();
+      const series = (await RecurrenceRule.parse(input.lines)).exp();
       const start = DateTime.fromRfc3339(input.start).exp();
       const gen = await series.generateEvents(
         start,
@@ -240,38 +238,37 @@ Deno.test("dateutil query bounds distinguish supplied timezone objects from exte
   const bytes = await Deno.readFile(new URL("./timezones/dateutil-tzif/America/New_York", import.meta.url));
   const lines = ["RRULE:FREQ=DAILY;COUNT=2", "EXDATE;TZID=America/New_York:20261101T013000"];
   const fixed = DateutilTzif.fixed(3_600_000);
-  const external = (await Recurrence.fromICalendar(lines, {
-    profile: "dateutil",
+  const external = (await DateutilRecurrence.make({
+    source: lines,
     dtstart: { dateTime: "2026-11-01T01:30:00", timeZone: "America/New_York" },
-    dateutilTzif: () => bytes,
-    dateutilTzids: { "America/New_York": fixed },
+    tzif: () => bytes,
+    tzids: { "America/New_York": fixed },
   })).exp();
   const value = DateTime.fromRfc3339("2026-11-01T01:30:00-04:00").exp();
-  assertEquals(external.dateutilContains({ at: { value, timeZone: "America/New_York" } }), true);
+  assertEquals(external.contains({ at: { value, timeZone: "America/New_York" } }), true);
   const fixedValue = DateTime.fromRfc3339("2026-11-01T06:30:00+01:00").exp();
-  assertEquals(external.dateutilContains({ at: { value: fixedValue, timeZone: fixed } }), false);
+  assertEquals(external.contains({ at: { value: fixedValue, timeZone: fixed } }), false);
 
   const first = DateutilTzif.read(bytes);
   const second = DateutilTzif.read(bytes);
   const zones = [first, second];
-  const repeated = (await Recurrence.fromICalendar([
+  const repeated = (await DateutilRecurrence.make({ source: [
     "DTSTART;TZID=America/New_York:20261101T013000",
     ...lines,
-  ], { profile: "dateutil", dateutilTzids: () => zones.shift() })).exp();
-  assertEquals(repeated.dateutilContains({ at: { value, timeZone: first } }), true);
-  assertEquals(repeated.dateutilContains({ at: { value, timeZone: second } }), false);
+  ], tzids: () => zones.shift() })).exp();
+  assertEquals(repeated.contains({ at: { value, timeZone: first } }), true);
+  assertEquals(repeated.contains({ at: { value, timeZone: second } }), false);
 });
 
-Deno.test("dateutilToString is available only for standalone dateutil rules", async () => {
+Deno.test("ruleString is available only for standalone dateutil rules", async () => {
   const lines = ["DTSTART:20261101T090000Z", "RRULE:FREQ=DAILY;COUNT=2"];
-  for (const [source, options] of [
-    [lines, { profile: "rfc5545" }],
-    [lines, { profile: "dateutil", dateutilCompatible: true }],
-    [[...lines, "RDATE:20261109T090000Z"], { profile: "dateutil" }],
-    [[...lines, "RRULE:FREQ=WEEKLY;COUNT=2"], { profile: "dateutil" }],
-    [[...lines, "EXRULE:FREQ=MONTHLY;COUNT=1"], { profile: "dateutil" }],
+  for (const [source, compatible] of [
+    [lines, true],
+    [[...lines, "RDATE:20261109T090000Z"], false],
+    [[...lines, "RRULE:FREQ=WEEKLY;COUNT=2"], false],
+    [[...lines, "EXRULE:FREQ=MONTHLY;COUNT=1"], false],
   ] as const) {
-    const series = (await Recurrence.fromICalendar(source, options)).exp();
-    assertThrows(() => series.dateutilToString(), Error, "requires a standalone dateutil rule");
+    const series = (await DateutilRecurrence.make({ source, compatible })).exp();
+    assertThrows(() => series.ruleString(), Error, "requires a standalone dateutil rule");
   }
 });

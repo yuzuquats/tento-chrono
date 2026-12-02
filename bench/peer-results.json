@@ -1,0 +1,403 @@
+{
+  "measurementNotes": "Historical measurement of the recorded tree, which is outside the published history. More than 100 library-code commits followed the corresponding checkpoint through 1227844. The recorded peer_bench.ts SHA-256 differs from the committed harness.",
+  "schemaVersion": 1,
+  "revision": "2bcedd7cef6d7aad6dbd4fb39a11672b2db70784",
+  "tree": "c7c2814ba55eae0a46a79c9410f9b001ffcd69b8",
+  "host": "Linux x86-64 benchmark host",
+  "platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.39",
+  "logicalCpu": 8,
+  "deno": [
+    "deno 2.9.8 (stable, release, x86_64-unknown-linux-gnu)",
+    "v8 15.0.245.2-rusty",
+    "typescript 6.0.3"
+  ],
+  "rounds": 5,
+  "harnessSha256": {
+    "peer_bench.ts": "c2fbe322762094e299bb5f0e839318ca8dd63a368ee1020ac6738d04d7929a30",
+    "peer.lock": "31b684e480e99942aad6a9781de2ec9ce7a4895f4a55347a25b003d9e17c952a"
+  },
+  "timing": [
+    {
+      "workload": "Parse RFC3339 \u00b7 64 repeated",
+      "engine": "Chrono",
+      "n": 25,
+      "avg": 3170.488487999999,
+      "p75": 3419.7781,
+      "p99": 5074.9263
+    },
+    {
+      "workload": "Parse RFC3339 \u00b7 64 repeated",
+      "engine": "Date / Intl",
+      "n": 16,
+      "avg": 8803.46611875,
+      "p75": 8865.3002,
+      "p99": 8962.3132
+    },
+    {
+      "workload": "Parse RFC3339 \u00b7 64 repeated",
+      "engine": "Temporal",
+      "n": 12894,
+      "avg": 38800.0,
+      "p75": 31717.0,
+      "p99": 50749.0
+    },
+    {
+      "workload": "Parse RFC3339 \u00b7 64 repeated",
+      "engine": "date-fns",
+      "n": 6068,
+      "avg": 82528.0,
+      "p75": 79120.0,
+      "p99": 112469.0
+    },
+    {
+      "workload": "Parse RFC3339 \u00b7 64 repeated",
+      "engine": "Luxon",
+      "n": 3824,
+      "avg": 131069.0,
+      "p75": 121017.0,
+      "p99": 216012.0
+    },
+    {
+      "workload": "Parse RFC3339 \u00b7 64 repeated",
+      "engine": "Day.js",
+      "n": 8326,
+      "avg": 60129.0,
+      "p75": 58254.0,
+      "p99": 83701.0
+    },
+    {
+      "workload": "Parse RFC3339 \u00b7 256 rotating",
+      "engine": "Chrono",
+      "n": 2495,
+      "avg": 200902.0,
+      "p75": 94807.0,
+      "p99": 204773.0
+    },
+    {
+      "workload": "Parse RFC3339 \u00b7 256 rotating",
+      "engine": "Date / Intl",
+      "n": 12543,
+      "avg": 39895.0,
+      "p75": 40653.0,
+      "p99": 49840.0
+    },
+    {
+      "workload": "Parse RFC3339 \u00b7 256 rotating",
+      "engine": "Temporal",
+      "n": 3281,
+      "avg": 152732.0,
+      "p75": 130141.0,
+      "p99": 159322.0
+    },
+    {
+      "workload": "Parse RFC3339 \u00b7 256 rotating",
+      "engine": "date-fns",
+      "n": 1458,
+      "avg": 345250.0,
+      "p75": 343335.0,
+      "p99": 434433.0
+    },
+    {
+      "workload": "Parse RFC3339 \u00b7 256 rotating",
+      "engine": "Luxon",
+      "n": 1013,
+      "avg": 498478.0,
+      "p75": 507561.0,
+      "p99": 608782.0
+    },
+    {
+      "workload": "Parse RFC3339 \u00b7 256 rotating",
+      "engine": "Day.js",
+      "n": 2052,
+      "avg": 244889.0,
+      "p75": 249413.0,
+      "p99": 317599.0
+    },
+    {
+      "workload": "Format UTC \u00b7 256 prepared",
+      "engine": "Chrono",
+      "n": 16852,
+      "avg": 29688.0,
+      "p75": 29784.0,
+      "p99": 55000.0
+    },
+    {
+      "workload": "Format UTC \u00b7 256 prepared",
+      "engine": "Date / Intl",
+      "n": 5167,
+      "avg": 97068.0,
+      "p75": 92734.0,
+      "p99": 114554.0
+    },
+    {
+      "workload": "Format UTC \u00b7 256 prepared",
+      "engine": "Temporal",
+      "n": 2068,
+      "avg": 242929.0,
+      "p75": 251354.0,
+      "p99": 270137.0
+    },
+    {
+      "workload": "Format UTC \u00b7 256 prepared",
+      "engine": "Luxon",
+      "n": 9041,
+      "avg": 55376.0,
+      "p75": 53857.0,
+      "p99": 75290.0
+    },
+    {
+      "workload": "Format UTC \u00b7 256 prepared",
+      "engine": "Day.js",
+      "n": 4176,
+      "avg": 120024.0,
+      "p75": 121289.0,
+      "p99": 133358.0
+    },
+    {
+      "workload": "Add one month \u00b7 256 month ends",
+      "engine": "Chrono",
+      "n": 12869,
+      "avg": 38884.0,
+      "p75": 35669.0,
+      "p99": 62306.0
+    },
+    {
+      "workload": "Add one month \u00b7 256 month ends",
+      "engine": "Date / Intl",
+      "n": 7336,
+      "avg": 68304.0,
+      "p75": 67363.0,
+      "p99": 85123.0
+    },
+    {
+      "workload": "Add one month \u00b7 256 month ends",
+      "engine": "Temporal",
+      "n": 1856,
+      "avg": 272873.0,
+      "p75": 221999.0,
+      "p99": 263217.0
+    },
+    {
+      "workload": "Add one month \u00b7 256 month ends",
+      "engine": "date-fns",
+      "n": 4894,
+      "avg": 102366.0,
+      "p75": 103475.0,
+      "p99": 124671.0
+    },
+    {
+      "workload": "Add one month \u00b7 256 month ends",
+      "engine": "Luxon",
+      "n": 913,
+      "avg": 553158.0,
+      "p75": 486583.0,
+      "p99": 2947056.0
+    },
+    {
+      "workload": "Add one month \u00b7 256 month ends",
+      "engine": "Day.js",
+      "n": 552,
+      "avg": 922060.0,
+      "p75": 911783.0,
+      "p99": 1911674.0
+    },
+    {
+      "workload": "LA UTC offset \u00b7 256 instants",
+      "engine": "Chrono",
+      "n": 35794,
+      "avg": 13973.0,
+      "p75": 13240.0,
+      "p99": 17550.0
+    },
+    {
+      "workload": "LA UTC offset \u00b7 256 instants",
+      "engine": "Date / Intl",
+      "n": 1011,
+      "avg": 499842.0,
+      "p75": 506431.0,
+      "p99": 553320.0
+    },
+    {
+      "workload": "LA UTC offset \u00b7 256 instants",
+      "engine": "Temporal",
+      "n": 1612,
+      "avg": 312110.0,
+      "p75": 296807.0,
+      "p99": 329799.0
+    },
+    {
+      "workload": "LA UTC offset \u00b7 256 instants",
+      "engine": "date-fns",
+      "n": 1401,
+      "avg": 359903.0,
+      "p75": 329785.0,
+      "p99": 369710.0
+    },
+    {
+      "workload": "LA UTC offset \u00b7 256 instants",
+      "engine": "Luxon",
+      "n": 476,
+      "avg": 1072930.0,
+      "p75": 1060607.0,
+      "p99": 1637659.0
+    },
+    {
+      "workload": "LA UTC offset \u00b7 256 instants",
+      "engine": "Day.js",
+      "n": 54,
+      "avg": 11260640.0,
+      "p75": 11253419.0,
+      "p99": 40204368.0
+    },
+    {
+      "workload": "Recurrence \u00b7 daily UTC \u00d7 365",
+      "engine": "Chrono",
+      "n": 1666,
+      "avg": 301654.0,
+      "p75": 248936.0,
+      "p99": 1631381.0
+    },
+    {
+      "workload": "Recurrence \u00b7 daily UTC \u00d7 365",
+      "engine": "rrule.js",
+      "n": 608,
+      "avg": 835870.0,
+      "p75": 833717.0,
+      "p99": 1794905.0
+    },
+    {
+      "workload": "Recurrence \u00b7 daily UTC \u00d7 365",
+      "engine": "ical.js",
+      "n": 299,
+      "avg": 1730033.0,
+      "p75": 2105387.0,
+      "p99": 4342770.0
+    },
+    {
+      "workload": "Recurrence \u00b7 daily LA 13:00 \u00d7 365",
+      "engine": "Chrono",
+      "n": 823,
+      "avg": 615810.0,
+      "p75": 352183.0,
+      "p99": 9381795.0
+    },
+    {
+      "workload": "Recurrence \u00b7 daily LA 13:00 \u00d7 365",
+      "engine": "rrule.js",
+      "n": 23,
+      "avg": 38484409.0,
+      "p75": 34745212.0,
+      "p99": 74376554.0
+    },
+    {
+      "workload": "Recurrence \u00b7 last weekday \u00d7 120",
+      "engine": "Chrono",
+      "n": 3700,
+      "avg": 135501.0,
+      "p75": 123270.0,
+      "p99": 548744.0
+    },
+    {
+      "workload": "Recurrence \u00b7 last weekday \u00d7 120",
+      "engine": "rrule.js",
+      "n": 708,
+      "avg": 716807.0,
+      "p75": 931138.0,
+      "p99": 1256821.0
+    },
+    {
+      "workload": "Recurrence \u00b7 last weekday \u00d7 120",
+      "engine": "ical.js",
+      "n": 18,
+      "avg": 65380179.0,
+      "p75": 66032263.0,
+      "p99": 70580204.0
+    },
+    {
+      "workload": "Recurrence \u00b7 secondly UTC \u00d7 5,000",
+      "engine": "Chrono",
+      "n": 136,
+      "avg": 3935279.0,
+      "p75": 3756523.0,
+      "p99": 11142976.0
+    },
+    {
+      "workload": "Recurrence \u00b7 secondly UTC \u00d7 5,000",
+      "engine": "rrule.js",
+      "n": 48,
+      "avg": 14120766.0,
+      "p75": 13862985.0,
+      "p99": 17951408.0
+    },
+    {
+      "workload": "Recurrence \u00b7 secondly UTC \u00d7 5,000",
+      "engine": "ical.js",
+      "n": 35,
+      "avg": 20456820.0,
+      "p75": 20813290.0,
+      "p99": 21814575.0
+    }
+  ],
+  "heap": [
+    {
+      "workload": "last weekday \u00d7 120",
+      "engine": "Chrono",
+      "dates": 120,
+      "allocatedBytesPerExpansion": 365210.3333333333,
+      "observedPeakBytesAboveBaseline": 8428344,
+      "retainedResultBytes": 1648,
+      "releasedBytesAboveBaseline": 8320
+    },
+    {
+      "workload": "last weekday \u00d7 120",
+      "engine": "rrule.js",
+      "dates": 120,
+      "allocatedBytesPerExpansion": 2016864.3333333333,
+      "observedPeakBytesAboveBaseline": 8489896,
+      "retainedResultBytes": 784,
+      "releasedBytesAboveBaseline": 23456
+    },
+    {
+      "workload": "last weekday \u00d7 120",
+      "engine": "ical.js",
+      "dates": 120,
+      "allocatedBytesPerExpansion": 69884628.66666667,
+      "observedPeakBytesAboveBaseline": 8694816,
+      "retainedResultBytes": 376,
+      "releasedBytesAboveBaseline": 9088
+    },
+    {
+      "workload": "secondly UTC \u00d7 5,000",
+      "engine": "Chrono",
+      "dates": 5000,
+      "allocatedBytesPerExpansion": 6903329.0,
+      "observedPeakBytesAboveBaseline": 34969512,
+      "retainedResultBytes": 40672,
+      "releasedBytesAboveBaseline": 136384
+    },
+    {
+      "workload": "secondly UTC \u00d7 5,000",
+      "engine": "rrule.js",
+      "dates": 5000,
+      "allocatedBytesPerExpansion": 79465915.66666667,
+      "observedPeakBytesAboveBaseline": 47014912,
+      "retainedResultBytes": 39272,
+      "releasedBytesAboveBaseline": 8960
+    },
+    {
+      "workload": "secondly UTC \u00d7 5,000",
+      "engine": "ical.js",
+      "dates": 5000,
+      "allocatedBytesPerExpansion": 10579842.333333334,
+      "observedPeakBytesAboveBaseline": 21347864,
+      "retainedResultBytes": 52592,
+      "releasedBytesAboveBaseline": 58496
+    }
+  ],
+  "losAngelesDaily0900Differences": [
+    {
+      "expected": "2026-03-08T16:00:00.000Z",
+      "rrule": "2026-03-08T17:00:00.000Z"
+    }
+  ]
+}

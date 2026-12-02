@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
-import { NaiveDate, Recurrence, RecurrenceExpansionLimitError } from "../chrono/mod.ts";
+import { NaiveDate, RecurrenceExpansionLimitError } from "../chrono/mod.ts";
 import { Fixtures } from "./fixture-runner.deno.ts";
+import { RruleJsRecurrence } from "../chrono/recurrence/rrule-js.ts";
 
 // A pair encodes a selector value and its number of repetitions.
 type Selector = string | [value: number, repetitions: number] |
@@ -37,15 +38,15 @@ Fixtures.load<Input, Expected>(
         : Array.from({ length: selector.length }, (_, i) => selector.start + i).join(",");
       parts.push(`${field}=${values}`);
     }
-    const series = (await Recurrence.fromICalendar([
+    const series = (await RruleJsRecurrence.make({
+      source: [
       "DTSTART:20240101T000000Z",
       "RRULE:" + parts.join(";"),
-    ], {
-      profile: "rrule-js",
-      rruleJsForceSet: false,
-      rruleJsHostTimeZone: "UTC",
+    ],
+      forceSet: false,
+      hostTimeZone: "UTC",
     })).exp();
-    return () => (through == null ? series.rruleJsAll({ generationLimit })
+    return () => (through == null ? series.all({ generationLimit })
       : series.occurrences({ through: NaiveDate.parse(through), generationLimit })).map(String);
   },
   (expand, expected) => {

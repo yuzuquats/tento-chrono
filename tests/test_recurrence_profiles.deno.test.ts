@@ -1,26 +1,27 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import {
-  type DateutilHost,
   DateTime,
   Duration,
-  GraphRecurringMaster,
-  ICalendarRecurrenceProfile,
   NaiveDate,
   NaiveTime,
-  Recurrence,
-  RecurrenceStart,
+  type Result,
   TimezoneRegion,
   Tzname,
   Weekday,
 } from "../chrono/mod.ts";
 import { Fixtures } from "./fixture-runner.deno.ts";
 import { installTimezoneLoader } from "./utils.deno.ts";
+import { GraphRecurrence, type GraphRecurringMaster } from "../chrono/recurrence/graph.ts";
+import { RruleJsRecurrence } from "../chrono/recurrence/rrule-js.ts";
+import { DateutilRecurrence, type DateutilHost } from "../chrono/recurrence/dateutil.ts";
+import type { Recurrence, RecurrenceStart, Rfc5545Recurrence } from "../chrono/recurrence/core.ts";
+import { readGoogle, readRfc5545 } from "./recurrence-readers.deno.ts";
 
 installTimezoneLoader();
 
 Deno.test("rrule.js binds simple UTC rules with reference date rollover and scalar coercion", async () => {
   const read = async (source: string[], through: string) => {
-    const series = (await Recurrence.fromICalendar(source, { profile: "rrule-js" })).exp();
+    const series = (await RruleJsRecurrence.make({ source: source })).exp();
     return series.occurrences({ through: NaiveDate.parse(through) }).map(String);
   };
   const start = "DTSTART:00991231T235960Z";
@@ -37,10 +38,7 @@ Deno.test("rrule.js binds simple UTC rules with reference date rollover and scal
 Deno.test("rrule.js plain UTC cadences match the cursor at exact day boundaries", async () => {
   for (const start of ["19691231T235959Z", "20240303T235959Z", "99991225T120000Z", "99991231T235959Z"]) {
     for (const frequency of ["WEEKLY", "HOURLY", "MINUTELY", "SECONDLY"]) {
-      const series = (await Recurrence.fromICalendar(
-        ["DTSTART:" + start, `RRULE:FREQ=${frequency};COUNT=4;INTERVAL=2`],
-        { profile: "rrule-js" },
-      )).exp();
+      const series = (await RruleJsRecurrence.make({ source: ["DTSTART:" + start, `RRULE:FREQ=${frequency};COUNT=4;INTERVAL=2`] })).exp();
       const date = NaiveDate.parse(`${start.slice(0, 4)}-${start.slice(4, 6)}-${start.slice(6, 8)}`);
       for (const delta of [-1, 0, 1, 42]) {
         const through = date.addDays(delta);
@@ -50,16 +48,36 @@ Deno.test("rrule.js plain UTC cadences match the cursor at exact day boundaries"
     }
   }
 
-  const lastWeek = (await Recurrence.fromICalendar(
-    ["DTSTART:99991225T120000Z", "RRULE:FREQ=WEEKLY;COUNT=3"],
-    { profile: "rrule-js" },
-  )).exp();
+  const lastWeek = (await RruleJsRecurrence.make({ source: ["DTSTART:99991225T120000Z", "RRULE:FREQ=WEEKLY;COUNT=3"] })).exp();
   const january = NaiveDate.parse("9999-12-31").addDays(29);
   assertEquals(lastWeek.occurrences({ through: january }).map(String), [
     "9999-12-25T12:00:00Z",
     "10000-01-01T12:00:00Z",
   ]);
 });
+
+type Profile = "rfc5545" | "google" | "rrule-js" | "dateutil";
+
+// Each fixture names the reader that reads its lines.
+function readProfile(
+  source: string[],
+  profile: Profile,
+  { dtstart, rfcDateMode, timeZone, rruleJs, dateutil }: Omit<Rfc5545Recurrence.Props, "lines"> & {
+    rruleJs: Omit<RruleJsRecurrence.Props, "source" | "dtstart">;
+    dateutil: Omit<DateutilRecurrence.Props, "source" | "dtstart">;
+  },
+): Promise<Result<Recurrence>> {
+  switch (profile) {
+    case "rfc5545":
+      return readRfc5545(source, { dtstart, rfcDateMode, timeZone });
+    case "google":
+      return readGoogle(source, { dtstart });
+    case "rrule-js":
+      return RruleJsRecurrence.make({ source, dtstart, ...rruleJs });
+    case "dateutil":
+      return DateutilRecurrence.make({ source, dtstart, ...dateutil });
+  }
+}
 
 type Input =
   & {
@@ -70,7 +88,7 @@ type Input =
   & (
     | {
       lines: string[];
-      profile?: ICalendarRecurrenceProfile;
+      profile?: Profile;
       rfcDateMode?: "dtstart" | "written";
       dtstart?: RecurrenceStart;
       rfcTimeZones?: Record<string, {
@@ -147,36 +165,36 @@ Fixtures.load<Input, Expected>(dir, "recurrence-profile").run<Expected, "written
     const rfcTimeZones = "rfcTimeZones" in input ? input.rfcTimeZones : undefined;
     const read = () =>
       "graph" in input
-        ? Recurrence.fromGraph(input.graph, {
+        ? GraphRecurrence.make(input.graph, {
           resolveTimeZone: input.resolveTimeZone == null ? undefined : (name) => input.resolveTimeZone?.[name],
           allDayTimeZone: input.allDayTimeZone,
           rangeStartOccurrence: input.rangeStartOccurrence,
         })
-        : Recurrence.fromICalendar(
-          input.lines,
-          {
-            profile: input.profile,
-            dtstart: input.dtstart,
-            rfcDateMode: input.rfcDateMode ?? rfcDateMode,
-            rfcTimeZone: rfcTimeZones == null ? undefined : (tzid) => {
-              const spec = Object.hasOwn(rfcTimeZones, tzid) ? rfcTimeZones[tzid] : undefined;
-              if (spec == null) return undefined;
-              const name = (spec.name ?? tzid) as Tzname;
-              return new TimezoneRegion(
-                name,
-                spec.transitions.map((entry) => TimezoneRegion.Transition.parse(entry, name)),
-              );
-            },
-            rruleJsHostTimeZone: input.rruleJsHostTimeZone,
-            rruleJsUnfold: input.rruleJsUnfold,
-            rruleJsCompatible: input.rruleJsCompatible,
-            rruleJsForceSet: input.rruleJsForceSet,
-            dateutilHost,
-            dateutilParserYear: input.dateutilParserYear,
-            dateutilWeekStart: Weekday.parseOpt(input.dateutilWeekStart) ?? undefined,
-            dateutilUnfold: input.dateutilUnfold,
-            dateutilCompatible: input.dateutilCompatible,
-            dateutilTzif: input.dateutilTzif == null ? undefined : (name) => {
+        : readProfile(input.lines, input.profile ?? "rfc5545", {
+          dtstart: input.dtstart,
+          rfcDateMode: input.rfcDateMode ?? rfcDateMode,
+          timeZone: rfcTimeZones == null ? undefined : (tzid) => {
+            const spec = Object.hasOwn(rfcTimeZones, tzid) ? rfcTimeZones[tzid] : undefined;
+            if (spec == null) return undefined;
+            const name = (spec.name ?? tzid) as Tzname;
+            return new TimezoneRegion(
+              name,
+              spec.transitions.map((entry) => TimezoneRegion.Transition.parse(entry, name)),
+            );
+          },
+          rruleJs: {
+            hostTimeZone: input.rruleJsHostTimeZone,
+            unfold: input.rruleJsUnfold,
+            compatible: input.rruleJsCompatible,
+            forceSet: input.rruleJsForceSet,
+          },
+          dateutil: {
+            host: dateutilHost,
+            parserYear: input.dateutilParserYear,
+            weekStart: Weekday.parseOpt(input.dateutilWeekStart) ?? undefined,
+            unfold: input.dateutilUnfold,
+            compatible: input.dateutilCompatible,
+            tzif: input.dateutilTzif == null ? undefined : (name) => {
               const file = input.dateutilTzif === true
                 ? name
                 : input.dateutilTzif?.[name];
@@ -188,7 +206,7 @@ Fixtures.load<Input, Expected>(dir, "recurrence-profile").run<Expected, "written
               );
             },
           },
-        );
+        });
     const now = "lines" in input
       ? input.dateutilNow ?? input.rruleJsNow
       : undefined;
@@ -213,7 +231,7 @@ Fixtures.load<Input, Expected>(dir, "recurrence-profile").run<Expected, "written
     const days = actual.map((value) => fixtureDay(value.split("T", 1)[0]));
     if (days.length > 0) checkpoints.push(days[0]);
     if (checkpoints.length > 0) {
-      const cursor = series.generator(generationLimit);
+      const cursor = series.cursor(generationLimit);
       let next = 0;
       for (
         const day of [...checkpoints.sort((a, b) => a.dse - b.dse), through]
@@ -267,7 +285,7 @@ type GraphCalendarViewResult = string[] | { error: string };
 
 Fixtures.load<GraphCalendarViewInput, Record<string, GraphCalendarViewResult>>(dir, "graph-calendar-view").run(
   async ({ graph, allDayTimeZone, durationMs, windows, edits, exactBounds, allDaySelection }) => {
-    const series = (await Recurrence.fromGraph(graph, { allDayTimeZone })).exp();
+    const series = (await GraphRecurrence.make(graph, { allDayTimeZone })).exp();
     const duration = durationMs == null ? undefined : Duration.Time.ms(durationMs);
     const dateTime = (value: string) => DateTime.fromRfc3339(value).exp();
     const parsedEdits = edits?.map(({ originalSlot, replacement }) => {
@@ -287,7 +305,7 @@ Fixtures.load<GraphCalendarViewInput, Record<string, GraphCalendarViewResult>>(d
     };
     const query = (start: DateTime | string, end: DateTime | string): GraphCalendarViewResult => {
       try {
-        return series.graphCalendarView({ start, end, duration, allDaySelection: clocks, edits: parsedEdits }).map(String);
+        return series.calendarView({ start, end, duration, allDaySelection: clocks, edits: parsedEdits }).map(String);
       } catch (error) {
         if (!(error instanceof RangeError)) throw error;
         return { error: error.message };
@@ -316,14 +334,14 @@ interface RruleJsBetweenInput {
 
 Fixtures.load<RruleJsBetweenInput, string[] | { error: string }>(dir, "rrule-js-between").run(
   async ({ lines, dtstart, rruleJsHostTimeZone, rruleJsForceSet, after, before, inclusive }) => {
-    const series = (await Recurrence.fromICalendar(lines, {
-      profile: "rrule-js",
+    const series = (await RruleJsRecurrence.make({
+      source: lines,
       dtstart,
-      rruleJsHostTimeZone,
-      rruleJsForceSet,
+      hostTimeZone: rruleJsHostTimeZone,
+      forceSet: rruleJsForceSet,
     })).exp();
     try {
-      return series.rruleJsBetween({
+      return series.between({
         after: DateTime.fromRfc3339(after).exp(),
         before: DateTime.fromRfc3339(before).exp(),
         inclusive,
@@ -339,13 +357,13 @@ Fixtures.load<RruleJsBetweenInput, string[] | { error: string }>(dir, "rrule-js-
 type RruleJsNeighbor = string | null | { error: string };
 Fixtures.load<RruleJsBetweenInput, { before: RruleJsNeighbor; after: RruleJsNeighbor }>(dir, "rrule-js-neighbors").run(
   async ({ lines, dtstart, rruleJsHostTimeZone, rruleJsForceSet, after, before, inclusive }) => {
-    const series = (await Recurrence.fromICalendar(lines, {
-      profile: "rrule-js",
+    const series = (await RruleJsRecurrence.make({
+      source: lines,
       dtstart,
-      rruleJsHostTimeZone,
-      rruleJsForceSet,
+      hostTimeZone: rruleJsHostTimeZone,
+      forceSet: rruleJsForceSet,
     })).exp();
-    const query = (method: "rruleJsBefore" | "rruleJsAfter", at: string): RruleJsNeighbor => {
+    const query = (method: "before" | "after", at: string): RruleJsNeighbor => {
       try {
         return series[method]({ at: DateTime.fromRfc3339(at).exp(), inclusive })?.toString() ?? null;
       } catch (error) {
@@ -353,7 +371,7 @@ Fixtures.load<RruleJsBetweenInput, { before: RruleJsNeighbor; after: RruleJsNeig
         return { error: String(error) };
       }
     };
-    return { before: query("rruleJsBefore", before), after: query("rruleJsAfter", after) };
+    return { before: query("before", before), after: query("after", after) };
   },
   (actual, expected, name) => assertEquals(actual, expected, name),
 );

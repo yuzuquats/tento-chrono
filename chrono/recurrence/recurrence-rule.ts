@@ -1,20 +1,21 @@
-// The old one-rule `Recurrence`: a raw iCalendar rule with day generators and
-// static entry points that dispatch to every dialect reader. It is not shared
-// code; phase 5 of chrono-recurrence-layering removes its public surface
-// (CRL-3), and the internal rule holder survives as `RecurrenceRule`.
-import { DateTime } from "../datetime.ts";
-import { NaiveDate } from "../naive-date.ts";
+/**
+ * @internal One raw iCalendar rule with day and event generators: what
+ * remains of the old one-rule `Recurrence`, whose public surface
+ * chrono-recurrence-layering's phase 5 removed. Readers extend the core's
+ * `Recurrence`; this holder is for chrono's own tests and benchmarks.
+ *
+ * @module
+ */
+import type { DateTime } from "../datetime.ts";
+import type { NaiveDate } from "../naive-date.ts";
 import { NaiveDateTime } from "../naive-datetime.ts";
 import { err, ok, Result } from "../result.ts";
-import { FixedOffset, Tzname } from "../timezone.ts";
-import { TimezoneRegion } from "../timezone-region.ts";
-import { YearMonthDay } from "../units/year-month-day.ts";
+import type { FixedOffset } from "../timezone.ts";
+import type { TimezoneRegion } from "../timezone-region.ts";
+import type { YearMonthDay } from "../units/year-month-day.ts";
 import { createExcludedDatesSet } from "./rule-days.ts";
 import { ICalendar } from "./ical.ts";
 import { RRuleInstances } from "./instances.ts";
-import type { GraphRecurrenceOptions, GraphRecurringMaster } from "./graph.ts";
-import { ICalendarRecurrenceOptions, RecurrenceSeries } from "./series.ts";
-import type { DateutilRecurrenceSet, DateutilSetOptions } from "./dateutil-set.ts";
 import type { Option } from "../option.ts";
 import {
   generateUntilExcl,
@@ -25,79 +26,22 @@ import {
   sortedRdateDays,
 } from "./recurrence.ts";
 
-let graphModule: typeof import("./graph.ts") | undefined;
-export class Recurrence {
+/** @internal */
+export class RecurrenceRule {
   constructor(readonly inner: ICalendar.Raw) {}
-
-  /** Bind the recurrence lines and start as supplied when the read begins. */
-  static fromICalendar(lines: readonly string[], options?: ICalendarRecurrenceOptions): Promise<Result<RecurrenceSeries>> {
-    return RecurrenceSeries.read(lines, options);
-  }
-
-  /** Build a mutable set of independently anchored dateutil rules and datetimes. */
-  static dateutilSet(options: DateutilSetOptions = {}): DateutilRecurrenceSet {
-    return RecurrenceSeries.dateutilSet(options);
-  }
-
-  static async fromGraph(master: GraphRecurringMaster, options?: GraphRecurrenceOptions): Promise<Result<RecurrenceSeries>> {
-    try {
-      // Bind the same wire snapshot on the first and subsequent imports.
-      const { start, end, recurrence: { pattern, range } } = master;
-      const input: GraphRecurringMaster = {
-        start: { dateTime: start.dateTime, timeZone: start.timeZone },
-        end: end == null ? undefined : { dateTime: end.dateTime, timeZone: end.timeZone },
-        originalStartTimeZone: master.originalStartTimeZone,
-        originalEndTimeZone: master.originalEndTimeZone,
-        isAllDay: master.isAllDay,
-        recurrence: {
-          pattern: {
-            type: pattern.type,
-            interval: pattern.interval,
-            daysOfWeek: pattern.daysOfWeek?.slice(),
-            firstDayOfWeek: pattern.firstDayOfWeek,
-            index: pattern.index,
-            dayOfMonth: pattern.dayOfMonth,
-            month: pattern.month,
-          },
-          range: {
-            type: range.type,
-            startDate: range.startDate,
-            endDate: range.endDate,
-            numberOfOccurrences: range.numberOfOccurrences,
-            recurrenceTimeZone: range.recurrenceTimeZone,
-          },
-        },
-      };
-      const settings: GraphRecurrenceOptions | undefined = options == null ? undefined : {
-        resolveTimeZone: options.resolveTimeZone?.bind(options),
-        allDayTimeZone: options.allDayTimeZone,
-        rangeStartOccurrence: options.rangeStartOccurrence,
-      };
-      const { readGraphRecurrence } = graphModule ??= await import("./graph.ts");
-      return await readGraphRecurrence(input, settings);
-    } catch (error) {
-      return err(error instanceof Error ? error : new Error(String(error)));
-    }
-  }
 
   static async parse(
     ss: string[],
     determinstic: boolean = false,
-  ): Promise<Result<Recurrence>> {
+  ): Promise<Result<RecurrenceRule>> {
     const rawres = await ICalendar.Raw.parse(ss, determinstic);
     if (rawres.asErr() != null) return err(rawres.asErr()!);
-    const raw = rawres.asOk()!;
-    // todo: verify that the rrule is sound and exists
-    return ok(new Recurrence(raw));
+    return ok(new RecurrenceRule(rawres.asOk()!));
   }
 
-  async timezone(): Promise<Option<TimezoneRegion>> {
-    const startRegion = this.inner.dtstart?.region;
-    if (startRegion != null) return startRegion;
-
-    const tzid = this.inner.rrule?.inner.options?.tzid;
-    if (!tzid) return null;
-    return await TimezoneRegion.get(tzid, Tzname.UTC, "rrule");
+  /** `ICalendar.Raw.timezone`: DTSTART's region, else the RRULE's TZID. */
+  timezone(): Promise<Option<TimezoneRegion>> {
+    return this.inner.timezone();
   }
 
   generateToDate(
@@ -135,7 +79,7 @@ export class Recurrence {
     generationLimit?: number,
   ): Promise<GoogleEventGenerator> {
     const effectiveTimezone = timezone ?? (await this.timezone());
-    return new GoogleEventGenerator(this, startDateTime, effectiveTimezone, composition, generationLimit);
+    return new GoogleEventGenerator(this.inner, startDateTime, effectiveTimezone, composition, generationLimit);
   }
 }
 function* mergeSortedDaysWithRdates(
@@ -235,7 +179,3 @@ function* timedDays(
   })();
   yield* mergeSortedDaysWithRdates(ruleDays, inner, excl, end, limit);
 }
-
-// Pattern detection and utilities now imported from google-calendar-utils.ts
-
-// Post-processing logic now extracted to google-calendar-utils.ts

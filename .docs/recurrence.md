@@ -4,6 +4,9 @@
 > [the current guide](content/recurrence.md); edit that source for current APIs.
 > This copy is not synchronized automatically. See
 > [guide maintenance](../README.md#editing-the-guides).
+>
+> `Recurrence.parse()` and the one-rule `Recurrence` shown below were removed
+> with the series. Read recurrences through the readers in the current guide.
 
 The recurrence layer parses iCalendar recurrence strings, preserves exclusion
 dates, generates matching dates, and models Google Calendar compatibility where

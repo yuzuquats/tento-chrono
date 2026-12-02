@@ -1,6 +1,103 @@
 # Recurrence benchmark results
 
-Measured November 19, 2026 on yuzuquats with Deno 2.9.8. The baseline filter is from `baca772`. The optimized filter is from `a115343`.
+Historical Chrono revisions in this record can refer to archival
+source outside public Git ancestry. Use the public harness files
+in `bench/` for new benchmark runs.
+
+## Published filter benchmark refresh
+
+The historical readings in [latest-results.json](latest-results.json)
+describe the earlier `68134d6` measurement tree. That exact revision
+is outside the history being published. Its corresponding publication
+record `01f6c6c` predates 375 commits touching `chrono/` or `src/`
+through `1227844`. A public clone can run a fresh comparison, while
+an exact replay would require the archived measurement tree.
+
+Measured November 19, 2026 on Linux x86-64 with an Intel Core
+i7-12700K pinned to logical CPU 8, Deno 2.9.8 and V8 15.0.245.2.
+The published TypeScript filter is from `a1c279c` and the original filter is from `baca772`. Each timing
+is the median of three run means using prepared rules and cache-disabled
+rrule 2.8.1. The benchmark checks ordered date equality before timing.
+The baseline import map replaces only the filter module. [Full readings and
+profile summaries](latest-results.json).
+
+### Article examples and daily control · ms per 100-year expansion
+
+| Workload | Original chrono | Published chrono | rrule 2.8.1 |
+| --- | ---: | ---: | ---: |
+| First summer Fridays | 0.271 | 0.230 | 0.844 |
+| Quarter-end reviews | 1.193 | 0.422 | 1.899 |
+| Lunch with closure | 4.150 | 2.182 | 7.608 |
+| Unfiltered daily | 5.585 | 5.902 | 73.201 |
+
+In the article’s original windows, one run measured chrono at
+7.8 µs for summer, 12.5 µs for quarter-end, and 9.3 µs for lunch.
+
+### Monthly permutations · ms per 100-year expansion
+
+| Workload | Original chrono | Published chrono | rrule 2.8.1 |
+| --- | ---: | ---: | ---: |
+| Last Friday | 2.315 | 0.618 | 2.932 |
+| Last Tuesday or Thursday, every three months | 0.866 | 0.254 | 0.982 |
+| Last day of month | 4.667 | 1.539 | 2.985 |
+| First Friday | 2.095 | 0.573 | 2.850 |
+| First and last weekend day, every other month | 1.330 | 0.947 | 1.830 |
+| Second-to-last weekday | 4.156 | 1.232 | 2.998 |
+| All days, monthly expansion | 3.045 | 2.500 | 16.810 |
+
+### Direct filter calls · ms per workload
+
+The benchmark fingerprinted 52,763 date and unit tuples across 56 filter
+and input-unit groups. All fingerprints matched. The position-selection
+workload includes weekday expansion.
+
+| Workload | Original chrono | Published chrono |
+| --- | ---: | ---: |
+| Identity | 0.0096 | 0.0101 |
+| Weekday | 3.6245 | 0.5139 |
+| Nth weekday | 0.2277 | 0.2233 |
+| Nth weekday, strict | 0.2655 | 0.2276 |
+| Month of year | 0.1107 | 0.0645 |
+| Day of month | 0.7753 | 0.4416 |
+| Day of year | 0.4660 | 0.1861 |
+| ISO week number | 13.3078 | 7.5196 |
+| Week number, calendar year | 6.8762 | 3.3940 |
+| Google week number, ISO | 13.8883 | 7.8023 |
+| Google week number, calendar year | 4.2251 | 2.7283 |
+| Position selection over weekdays | 14.8825 | 5.4686 |
+| Compose with month limit | 1.4729 | 0.8283 |
+| Compose without month limit | 0.0775 | 0.0686 |
+
+### Allocation · MiB per 100-year expansion
+
+These workloads materialize numerical day counts. Peak heap below is
+relative to the warmed process baseline across 24 expansions. Retained
+heap measures the final result after GC. The dense monthly case emits
+36,478 dates.
+
+| Workload | Original chrono | Published chrono | rrule 2.8.1 |
+| --- | ---: | ---: | ---: |
+| Last Friday | 11.89 | 3.58 | 18.67 |
+| Last day of month | 24.57 | 11.23 | 19.05 |
+| Lunch with closure | 16.63 | 7.61 | 21.55 |
+| Second-to-last weekday | 21.66 | 8.68 | 19.11 |
+| All days, monthly expansion | 15.00 | 13.50 | 30.43 |
+| Unfiltered daily | 28.35 | 29.67 | 548.80 |
+
+| Dense monthly output | Chrono peak | rrule peak | Chrono retained | rrule retained |
+| --- | ---: | ---: | ---: | ---: |
+| Native date objects | 54.22 | 70.38 | 5.58 | 3.73 |
+| Day numbers | 20.19 | 70.65 | 0.29 | 0.28 |
+| Chrono iterator, count only | 16.10 | — | 0.00 | — |
+
+Use the [benchmark guide](README.md#run-a-fresh-comparison) to compare
+the current checkout with the article filter.
+
+The suite also measures the short article windows and captures CPU and
+allocation profiles. Use `--cpu` only on Linux. The earlier measurements
+below retain the revision-specific comparisons for each optimization.
+
+The first optimization used the baseline filter from `baca772` and the optimized filter from `a115343`.
 
 ## Monthly weekday and last-position filters cut quarter-end time by 58%
 
@@ -19,7 +116,7 @@ Its occurrence caching is disabled.
 | Daily | 36,524 | 5.816 ms | 5.713 ms | 72.554 ms |
 
 Times are medians of three run means per revision with alternating run order
-on logical CPU 8 of yuzuquats (i7-12700K, Deno 2.9.8, V8 15.0.245.2). The
+on logical CPU 8 of the Linux x86-64 benchmark host (i7-12700K, Deno 2.9.8, V8 15.0.245.2). The
 baseline uses the filter module from `baca772`, redirected by a Deno import
 map. The right column uses the rrule values measured alongside the patched
 chrono runs. The lunch case is 43% lower than the original chrono run. The
@@ -34,9 +131,7 @@ lunch ending March 31. That run verified date equality and measured chrono at
 
 The type check and full Deno suite passed (96 doc tests, 634 tests, 7 ignored).
 The new tests exercise leap-year weekday order and last-position precedence
-for unsorted candidates, invalid dates and duplicates. Baseline CPU profiles
-and paired run receipts are in `fleet/evidence/tento-chrono-recurrence-perf/`
-on the workspace hosts. After this change, filter composition and the
+for unsorted candidates, invalid dates and duplicates. After this change, filter composition and the
 article's closure-date string conversion are the largest remaining named
 costs in the lunch profile.
 
@@ -76,13 +171,12 @@ coverage and measurements. Production source is the implementation in
 
 Run `deno test --lock=bench/deno.lock --frozen bench/monthly_permutations.ts` for the reference
 matrix and `deno bench --lock=bench/deno.lock --frozen bench/monthly_permutations.ts` for
-the timed cases. The paired measurements and penultimate profile are in
-`fleet/evidence/tento-chrono-recurrence-perf/`.
+the timed cases.
 
 ## Allocation churn falls, and retaining date objects remains a separate cost
 
 Measure 100-year, cache-disabled expansions in fresh Deno processes on
-yuzuquats. Each run warms up for 16 expansions, then performs 24 measured
+the Linux x86-64 benchmark host. Each run warms up for 16 expansions, then performs 24 measured
 expansions. The table reports the median of three process runs. The
 allocation estimate sums heap growth between successive V8 collections
 and divides by 24. Allocation sampling independently matched that estimate
@@ -156,9 +250,7 @@ including missing positions, invalid dates and duplicate candidates.
 The type check, 732 standard tests and two opt-in reference tests passed.
 Seven standard tests were ignored.
 
-From this directory, use
-`python3 run.py /tmp/chrono-edge-ranks --baseline a115343`
-to reproduce the comparison, with `--cpu 8` for the recorded Linux affinity.
+The recorded comparison ran against the `a115343` filter with Linux CPU 8 affinity.
 
 ## Pass over all date filters
 
@@ -185,7 +277,7 @@ date and unit tuples against `99f8295` before collecting timings.
 | Compose with a month limit and weekday filter | 0.8956 | 0.8345 | -7% |
 | Compose without a month limit | 0.0832 | 0.0661 | -21% |
 
-Times are medians of three paired run means on yuzuquats with Deno 2.9.8,
+Times are medians of three paired run means on the Linux x86-64 benchmark host with Deno 2.9.8,
 pinned to logical CPU 8 of an i7-12700K. Workloads invoke different
 numbers of selectors and emit different numbers of dates. Each row
 compares one workload across revisions. Identity and regular nth-weekday

@@ -16,9 +16,9 @@ import { ICalDateLine } from "./ical-date-line.ts";
 import { ICalendar } from "./ical.ts";
 import { RRuleInstances } from "./instances.ts";
 import type { RruleJsCalendar } from "./rrule-js-calendar.ts";
+import type { RRule } from "./rrule.ts";
 import type { MsSinceEpoch } from "../units/units.ts";
 import type { Option } from "../option.ts";
-import type { Recurrence } from "./one-rule-recurrence.ts";
 
 /**
  * Google Calendar-specific recurrence rule implementation
@@ -354,14 +354,14 @@ export function resolveNamedWall(
 }
 /** `recurrence`'s EXDATEs for a series whose wall clock is `timezone` (null: the DTSTART offset / UTC frame). */
 export function exclusionsOf(
-  recurrence: Recurrence,
+  raw: ICalendar.Raw,
   timezone: Option<TimezoneRegion>,
   composition: RecurrenceComposition = RecurrenceComposition.GOOGLE,
 ): Exclusions {
   const localDays = new Set<number>();
   const localTimes = new Set<number>();
   const instants = new Set<number>();
-  for (const line of recurrence.inner.lines.exdate ?? []) {
+  for (const line of raw.lines.exdate ?? []) {
     line.dates.forEach((ndt, i) => {
       const form = line.forms?.[i] ?? { timed: true, utc: false };
       if (line.value === "DATE" || !form.timed) localDays.add(ndt.date.dse);
@@ -670,7 +670,7 @@ function flushRdates(state: RecurrenceGenerationState, beforeMse: number): void 
  * They are not bounded by UNTIL and do not count toward COUNT (§3.3.10).
  */
 function rdatesOf(
-  recurrence: Recurrence,
+  raw: ICalendar.Raw,
   startDateTime: DateTime<FixedOffset>,
   timezone: Option<TimezoneRegion>,
   startLocal: NaiveDateTime,
@@ -678,7 +678,7 @@ function rdatesOf(
   composition: RecurrenceComposition = RecurrenceComposition.GOOGLE,
 ): DateTime<Utc>[] {
   const byMse = new Map<number, DateTime<Utc>>();
-  for (const line of recurrence.inner.lines.rdate ?? []) {
+  for (const line of raw.lines.rdate ?? []) {
     line.dates.forEach((ndt, i) => {
       const form = line.forms?.[i] ?? { timed: true, utc: false };
       const at = rdateInstant(line, i, startDateTime, timezone, startLocal, composition);
@@ -760,15 +760,15 @@ function generateEventsUpToDate(
  * 3. **Timezone Context**: Maintains original timezone context for proper
  *    DST transition handling throughout the recurrence sequence
  *
- * Usage (via `Recurrence.generateGoogleEvents`):
+ * Usage:
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { naivedate, Recurrence, TimezoneRegion, Utc } from "@tento/chrono";
+ * import { GoogleEventGenerator, ICalendar, naivedate, TimezoneRegion, Utc } from "@tento/chrono";
  *
- * const recurrence = (await Recurrence.parse(["RRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=4"])).exp();
+ * const raw = (await ICalendar.Raw.parse(["RRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=4"])).exp();
  * const tz = TimezoneRegion.UTC;
  * const start = tz.toTz(Utc.parse("2026-01-05T09:00:00Z")!);
- * const generator = await recurrence.generateGoogleEvents(start, tz);
+ * const generator = new GoogleEventGenerator(raw, start, tz);
  * const events = generator.generateUpToDate(naivedate(2026, 1, 31));
  * assertEquals(events.map(String), [
  *   "2026-01-05T09:00:00Z",
@@ -782,7 +782,7 @@ export class GoogleEventGenerator {
   private state: RecurrenceGenerationState;
 
   constructor(
-    recurrence: Recurrence,
+    raw: ICalendar.Raw,
     startDateTime: DateTime<FixedOffset>,
     timezone?: Option<TimezoneRegion>,
     readonly composition: RecurrenceComposition = RecurrenceComposition.GOOGLE,
@@ -793,7 +793,7 @@ export class GoogleEventGenerator {
     if (generationLimit != null && (!Number.isSafeInteger(generationLimit) || generationLimit < 0)) {
       throw new RangeError("recurrence generation limit must be a nonnegative safe integer");
     }
-    timezone ??= recurrence.inner.dtstart?.region;
+    timezone ??= raw.dtstart?.region;
     const startUtc = startDateTime.toUtc();
     const startLocal = startWall ?? (timezone
       ? startUtc.toTz(timezone.tzAtMse(startDateTime.mse)).ndt
@@ -801,7 +801,7 @@ export class GoogleEventGenerator {
     const startDateParsed = startLocal.date;
 
     // Check if RRULE has an UNTIL date
-    const rrule = recurrence.inner.rrule;
+    const rrule = raw.rrule;
     const rruleUntil = rrule?.inner.options?.until;
     const untilDate = rruleUntil?.trunc();
     const untilWall = untilDate && rruleUntil?.nt ? untilDate.withTime(rruleUntil.nt) : null;
@@ -840,21 +840,21 @@ export class GoogleEventGenerator {
     const generatorUntilDate = localUntilDateOverride ?? untilDate;
 
     // EXDATEs match instances (RFC 5545 §3.8.5.1), DTSTART's included.
-    const excl = exclusionsOf(recurrence, timezone ?? null, composition);
+    const excl = exclusionsOf(raw, timezone ?? null, composition);
     const startDateExcluded = isExcluded(excl, startLocal, startUtc);
     // dateutil's zoned rules have UTC RDATEs. Compare their EXDATEs in the
     // UTC frame so fold-sensitive wall exclusions apply only to rule instances.
     const rdateExcl = composition.useDateutilWallIdentity && timezone != null &&
-        recurrence.inner.lines.rdate?.length
-      ? exclusionsOf(recurrence, null, composition)
+        raw.lines.rdate?.length
+      ? exclusionsOf(raw, null, composition)
       : excl;
-    const rdates = rdatesOf(recurrence, startDateTime, timezone ?? null, startLocal, rdateExcl, composition);
+    const rdates = rdatesOf(raw, startDateTime, timezone ?? null, startLocal, rdateExcl, composition);
 
     // The rule's dates, unfiltered by EXDATE (matched per instance here).
     const dateWindow = { endDse: -Infinity };
     const generator = rrule != null
       ? generateUntilExcl(
-        recurrence.inner,
+        raw,
         startDateParsed,
         generatorUntilDate,
         composition.googleByweekno,
@@ -873,13 +873,13 @@ export class GoogleEventGenerator {
     const referenceCalendar = rrule?.inner.options?.rruleJsClock
       ? rrule.inner.options.referenceCalendar?.(rrule, startLocal)
       : undefined;
-    const ignoreTimeParts = !rrule?.inner.options?.rruleJsClock && isDateOnlyDtstart(recurrence.inner);
+    const ignoreTimeParts = !rrule?.inner.options?.rruleJsClock && isDateOnlyDtstart(raw);
     // The library clock can traverse its axis out of order.
     const wallWindow = rrule?.inner.options?.rruleJsClock ? undefined : { endMse: -Infinity };
     const wallGenerator = rrule?.inner.options?.rfcWeekYear || rrule?.inner.options?.rruleJsClock ||
         rrule?.inner.options?.calendar != null || rrule?.inner.options?.googlePositiveWeeklyPositions ||
         clipFirstWeek || countRepeatedSetPositions ||
-        shouldUseTimeParts(recurrence.inner)
+        shouldUseTimeParts(raw)
       ? RRuleInstances.scan(
         wallWindow,
         rrule!,
@@ -940,7 +940,7 @@ export class GoogleEventGenerator {
       startDateParsed,
       startDateTime,
       timezone,
-      coverageEnd: recurrenceCoverageEnd(recurrence.inner.lines, timezone),
+      coverageEnd: recurrenceCoverageEnd(raw.lines, timezone),
       excl,
       startDateExcluded,
       ...(untilDate !== undefined ? { untilDate } : {}),
@@ -1129,4 +1129,28 @@ export function* generateUntilExcl(
     inner,
     Boolean(useGoogleCalendarBehavior) && useLegacyStartDate,
   );
+}
+
+/**
+ * @internal A counted daily UTC rule with no selectors emits one instant per
+ * step, in order, so an unbudgeted query can list them directly. Returns
+ * undefined for any other rule.
+ */
+export function plainDailyUtcRule(rrule: RRule, local: NaiveDateTime, through: NaiveDate): DateTime<Utc>[] | undefined {
+  const { freq, options } = rrule.inner;
+  if (freq !== "daily") return;
+  const { count, interval, wkst: _weekStart, ...selectors } = options ?? {};
+  const step = interval ?? 1;
+  if (count == null || count <= 0 || !Number.isSafeInteger(count) || step <= 0 || !Number.isSafeInteger(step) ||
+    Object.values(selectors).some((value) => value != null)) return;
+  const start = local.date;
+  const length = Math.min(count, Math.floor((through.dse - start.dse) / step) + 1);
+  const dates: DateTime<Utc>[] = [];
+  for (let i = 0; i < length; i++) {
+    const date = i === 0
+      ? NaiveDate.fromYmd1Exp(start.yr, start.mth, start.day)
+      : start.addDays(i * step);
+    dates.push(date.withTime(local.time).asUtc());
+  }
+  return dates;
 }

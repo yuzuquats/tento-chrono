@@ -1,7 +1,8 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
-import { DateTime, type DateutilQueryBound, type DateutilSlice, DateutilTzif, NaiveDateTime, Recurrence, type RecurrenceSeries } from "../chrono/mod.ts";
+import { DateTime, NaiveDateTime } from "../chrono/mod.ts";
 import { Fixtures } from "./fixture-runner.deno.ts";
 import { installTimezoneLoader } from "./utils.deno.ts";
+import { type DateutilQueryBound, DateutilRecurrence, dateutilSet, type DateutilSlice, DateutilTzif } from "../chrono/recurrence/dateutil.ts";
 
 type Bound = string | { value: string; timeZone: string };
 type Step =
@@ -35,17 +36,17 @@ Fixtures.load<{ cache: boolean; steps: Step[] }, Outcome[]>(
 ).run(
   async ({ cache, steps }) => {
     const generationLimit = 50_000;
-    const set = Recurrence.dateutilSet({ cache, generationLimit });
-    let lastRule: RecurrenceSeries | undefined;
+    const set = dateutilSet({ cache, generationLimit });
+    let lastRule: DateutilRecurrence | undefined;
     const result: Outcome[] = [];
     for (const step of steps) {
       try {
         switch (step.action) {
           case "rrule":
           case "exrule": {
-            lastRule = (await Recurrence.fromICalendar(step.lines, {
-              profile: "dateutil",
-              dateutilCache: step.cache,
+            lastRule = (await DateutilRecurrence.make({
+              source: step.lines,
+              cache: step.cache,
             })).exp();
             set[step.action](lastRule);
             break;
@@ -57,7 +58,7 @@ Fixtures.load<{ cache: boolean; steps: Step[] }, Outcome[]>(
           }
           case "memberSlice":
             assert(lastRule != null);
-            result.push(lastRule.dateutilSlice({ start: step.start, generationLimit }).map(String));
+            result.push(lastRule.slice({ start: step.start, generationLimit }).map(String));
             break;
           case "at":
             result.push(String(set.at(step.index)));
@@ -110,15 +111,15 @@ Deno.test("dateutil mutable sets preserve resolver object identity across indepe
   const first = DateutilTzif.read(bytes);
   const second = DateutilTzif.read(bytes);
   const parse = async (zone: DateutilTzif) =>
-    (await Recurrence.fromICalendar(["DTSTART;TZID=NY:20261101T013000", "RRULE:FREQ=DAILY;COUNT=2"], {
-      profile: "dateutil",
-      dateutilCache: true,
-      dateutilTzids: { NY: zone },
+    (await DateutilRecurrence.make({
+      source: ["DTSTART;TZID=NY:20261101T013000", "RRULE:FREQ=DAILY;COUNT=2"],
+      cache: true,
+      tzids: { NY: zone },
     })).exp();
   const series = await parse(first);
   const same = await parse(first);
   const distinct = await parse(second);
-  const set = Recurrence.dateutilSet({ cache: true });
+  const set = dateutilSet({ cache: true });
   set.rrule(series);
   set.rrule(same);
   set.rrule(distinct);
@@ -133,11 +134,8 @@ Deno.test("dateutil mutable sets preserve resolver object identity across indepe
 });
 
 Deno.test("dateutil mutable sets reject non-standalone rules at insertion", async () => {
-  const series = (await Recurrence.fromICalendar(
-    ["DTSTART:20261101T013000", "RRULE:FREQ=DAILY;COUNT=2", "RDATE:20261130T013000"],
-    { profile: "dateutil" },
-  )).exp();
-  const set = Recurrence.dateutilSet();
+  const series = (await DateutilRecurrence.make({ source: ["DTSTART:20261101T013000", "RRULE:FREQ=DAILY;COUNT=2", "RDATE:20261130T013000"] })).exp();
+  const set = dateutilSet();
   assertThrows(() => set.rrule(series), Error, "require a standalone dateutil rule");
   assertEquals(set.count(), 0);
 });
@@ -147,7 +145,7 @@ Deno.test("dateutil mutable sets handle additions during an active traversal", (
   const second = NaiveDateTime.parse("2026-01-02T09:00:00")!;
   const third = NaiveDateTime.parse("2026-01-03T09:00:00")!;
   for (const cache of [false, true]) {
-    const set = Recurrence.dateutilSet({ cache });
+    const set = dateutilSet({ cache });
     set.rdate(first);
     set.rdate(second);
     const iterator = set[Symbol.iterator]();

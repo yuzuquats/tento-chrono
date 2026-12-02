@@ -9,6 +9,19 @@ readme = "README.md"
 keywords = ["date", "time", "calendar", "chrono"]
 categories = ["date-and-time"]
 
+# Cargo strips the local bindings dev-dependency when it normalizes the manifest.
+include = [
+  "/Cargo.toml",
+  "/README.md",
+  "/CHANGELOG.md",
+  "/LICENSE*",
+  "/rust-toolchain.toml",
+  "/src/**",
+  "/examples/*.rs",
+  "/tests/test_critical_audit.rs",
+  "/tests/test_signed_date_boundaries.rs",
+]
+
 [features]
 arbitrary = ["dep:arbitrary"]
 

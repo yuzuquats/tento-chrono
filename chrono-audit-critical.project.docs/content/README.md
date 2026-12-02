@@ -1,12 +1,15 @@
 # Chrono must reject invalid input and finish bounded iteration
 
-Status: Neon follow-up implemented and locally validated above f4815aa; original baseline 199b4e7. Ready for parent-owned independent review.
+Historical Chrono source and review revisions can refer to archival
+snapshots outside public Git ancestry.
+
+Status: Audit follow-up implemented and locally validated above f4815aa; original baseline 199b4e7. Ready for parent-owned independent review.
 
 The audit found wrong Sunday-to-Monday alignment, signed rounding, permissive timestamp parsing, endpoint-only containment, a permanently cached host date, recurrence stalls/truncation, thrown parse errors, calendar leap inconsistencies, asymmetric YearMonth serde and overflowing week iteration. These fixes share one contract: valid bounded operations finish with their complete result, and invalid input reaches callers as an error.
 
 Implement arithmetic/parsing/ranges first, recurrence and secondary calendars next, then Rust compatibility and overflow handling. Targeted regression tests accompany each behavior; run the Deno and Rust suites and investigate any fixture changes against independently checked expectations. Region timezones and all DST behavior are excluded. Preserve date-only/zone-less parser compatibility, offset-seconds support, serialized zero recurrence interval, explicit expansion limits and existing calendar epochs.
 
-The owner is yuzuquats, shared master, with no push or branch. Baseline peer changes in examples/months.rs, src/datetime_range.rs, src/year_month_day.rs and bindings/pkg-location.txt are excluded from commits. The preceding benchmark commits remain untouched.
+ The preceding benchmark commits remain untouched.
 
 Preflight layout checks failed on existing workspace autophys and undeclared home entries; no layout repair is part of this work. Final results and exact decisions will be recorded here. Independent review is owned by the parent after implementation.
 
@@ -37,18 +40,16 @@ The Ethiopian five changed fixtures were independently checked with ICU Ethiopic
 
 ## Validation and evidence
 
-`deno task check` passed. `deno task test` passed: 96 documentation tests, then 656 tests / 202 steps, with 7 existing ignores. The new audit file contributes 9 focused tests, including full Ethiopian and Islamic cycles, error propagation, finite 1096-day expansion, explicit limits, and midnight rollover. Rust `cargo test -p tento-chrono --lib --tests` passed: 44 tests, 8 existing ignores; `cargo test -p tento-chrono --doc` passed 2 doctests. Rust ran in the shared working tree with the three known dirty Rust files present and excluded from commits. An initial Rust attempt failed because SSH PATH lacked Deno; the passing runs include ~/.deno/bin and ~/.cargo/bin.
+`deno task check` passed. `deno task test` passed: 96 documentation tests, then 656 tests / 202 steps, with 7 existing ignores. The new audit file contributes 9 focused tests, including full Ethiopian and Islamic cycles, error propagation, finite 1096-day expansion, explicit limits, and midnight rollover. Rust `cargo test -p tento-chrono --lib --tests` passed: 44 tests, 8 existing ignores; `cargo test -p tento-chrono --doc` passed 2 doctests.
 
 Only 84 of 588 recurrence digest rows changed: the two unlimited daily rules across all starts/zones. The verification script asserted each old digest equals the new sequence's prefix, then compared every resulting instant against independent calendar-day enumeration using the existing zone resolver. Other 504 rows stayed identical. No DST resolver was changed. Five Ethiopian fixture dates changed only after the independent ICU check above.
 
-Logs and the fixture verifier are ignored owner-host evidence at `~/workspace/fleet/evidence/chrono-audit-critical-{check,deno,rust,rust-doc,fixture-verification}.log` and `chrono-audit-critical-verify-fixture.ts`. Postflight layout/home logs have suffixes `layout-post` and `home-post`. Both checks retain the preflight failures: workspace autophys and 22 undeclared home entries. No new root/home allocation was made.
-
-All requested non-timezone fixes are implemented. Remaining work is the parent's independent Gemini Neon review and the human Islamic epoch decision. Region.today(), toTz(), St John's wall transitions and DST-fold constructors/now remain excluded. No branch, worktree, push, deployment or external communication was used.
+All requested non-timezone fixes are implemented. Remaining work is the parent's independent review and the human Islamic epoch decision. Region.today(), toTz(), St John's wall transitions and DST-fold constructors/now remain excluded. No branch, worktree, push, deployment or external communication was used.
 
 The follow-up below measures and replaces the consolidated regex parser.
 
 
-## Neon follow-up — 2026-11-21
+## Audit follow-up — 2026-11-21
 
 The negative-zero blocker is repaired: round/floor/ceil normalize an exact rounded zero to +0 while retaining signed numeric rounding and negative-step magnitude. Explicit output limit=0 and COUNT=0 stop before expansion, including BYHOUR and Google COUNT postprocessing. COUNT=0 suppresses the rule DTSTART in event generation; independent RDATE additions still contribute. Serialization of COUNT=0/INTERVAL=0 is unchanged; the human-readable interval now describes its effective daily/weekly/etc step of one. Nonfinite, fractional and negative programmatic recurrence intervals fail at expansion; zero still advances by one. Direct date iteration rejects zero/nonfinite/fractional steps and checks actual progress; descending ndsucc remains supported, while ascending ndrange rejects negative steps.
 
@@ -56,19 +57,32 @@ A5 — **agent-chosen, pending operator review**: use the existing `generationLi
 
 Focused regressions cover signed half boundaries and negative steps, exact +0, zero output and event work budgets, zero COUNT across date/time/event entry points, independent RDATEs, direct date ranges, NaN subdaily/BYHOUR intervals, sparse period-budget exhaustion, smaller COUNT, UNTIL versus query end, negative second-precision offsets, named offsets, cache hits, full-input/newline rejection and malformed date-list members. Existing strict-parser, midnight-carry, lowercase, date-only and zone-less tests continue passing.
 
-Parser performance: seven alternating measured rounds after three warmups, 50,000 timestamps per round, distinct ISO timestamps spaced 73.123 seconds across realistic dates; UTC and -07:00 offsets exceed the 128-entry cache, plus a repeated-input cache-hit case. Parser-only baseline loads the exact datetime.ts from 199b4e7 with common current dependencies. Median milliseconds baseline → follow-up: UTC misses **21.50 → 18.67**, offset misses **21.38 → 23.37**, cache hits **8.51 → 8.44**. These are actual local measurements, not the reviewer's separate 10.5/54.2ms run. Offset validation retains about 9% overhead here, much smaller than the reported regex regression. Every valid benchmark instant matched the baseline. Errors remain Result errors; names bypass the cache. Scripts and raw seven-round timing arrays are in ignored owner evidence `chrono-audit-critical-{baseline-datetime.ts,parser-bench.ts,parser-bench.log}`.
+Parser performance: seven alternating measured rounds after three warmups, 50,000 timestamps per round, distinct ISO timestamps spaced 73.123 seconds across realistic dates; UTC and -07:00 offsets exceed the 128-entry cache, plus a repeated-input cache-hit case. Parser-only baseline loads the exact datetime.ts from 199b4e7 with common current dependencies. Median milliseconds baseline → follow-up: UTC misses **21.50 → 18.67**, offset misses **21.38 → 23.37**, cache hits **8.51 → 8.44**. These are actual local measurements, not the reviewer's separate 10.5/54.2ms run. Offset validation retains about 9% overhead here, much smaller than the reported regex regression. Every valid benchmark instant matched the baseline. Errors remain Result errors; names bypass the cache.
 
-Validation: final full `deno task check` passed; full `deno task test` passed 96 documentation tests plus 663 tests/202 steps (7 ignores). The final additional independent-RDATE/subdaily-NaN test then passed in the focused 17-test audit file. All 588 recurrence equivalence digest rows remain unchanged from f4815aa, including its 84 independently cleared corrections; no fixture edits. Rust lib/tests passed 44 tests with 8 existing ignores and doctests passed 2 tests, with the known dirty Rust files present but excluded. Follow-up logs are `~/workspace/fleet/evidence/chrono-audit-critical-followup-{check,deno,rust,rust-doc}.log`. `git diff --check` passed. Owner postchecks retain the same autophys layout failure and undeclared home entries; logs use followup-layout-post/home-post. No new root/home allocations.
+Validation: final full `deno task check` passed; full `deno task test` passed 96 documentation tests plus 663 tests/202 steps (7 ignores). The final additional independent-RDATE/subdaily-NaN test then passed in the focused 17-test audit file. All 588 recurrence equivalence digest rows remain unchanged from f4815aa, including its 84 independently cleared corrections; no fixture edits. Rust lib/tests passed 44 tests with 8 existing ignores and doctests passed 2 tests, with the known dirty Rust files present but excluded. `git diff --check` passed.
 
 Remaining: parent independent review of this follow-up; the previously recorded human Islamic epoch decision; excluded timezone/DST findings. The small measured offset-parser overhead and legacy unbounded date-only caps are explicit retained tradeoffs. Preexisting dirty files remain excluded. No delegation, external message, branch, worktree or push.
 
 
-## Gemini Neon r3 implementation — 2026-11-21
+## Third implementation pass — 2026-11-21
 
 Above reviewed baseline `6c43a7db3029f302d76ec40b0b56caf4bb5c4911`, repair empty-period termination and exact-fit work budgets. Both timed engines receive the effective inclusive wall cutoff (UNTIL, narrowed by a finite date caller end). The cutoff is checked before charging the next period, even when all periods are empty. Date-only UNTIL keeps its existing RFC inclusive / Google exclusive distinction; YEARLY BYWEEKNO retains preceding-week boundary slack. Direct expand now validates its numeric budget and caps emitted instances as well as examined periods. ndrange rejects NaN recurLimit, charges an extra output only when requested, and checks finite period bounds before charging work. Google COUNT returns immediately after its final yield.
 
 A6 — **agent-chosen, pending operator review**: restore graceful IDLE_LIMIT termination only for unbounded timed searches without an explicit budget. Finite horizons scan all relevant periods; explicit budgets throw only when additional work/output is required. This supersedes A5's timed idle-throw choice. Add one optional inclusive wall-millisecond horizon to existing expand, keeping every existing argument and default; date callers need this bound because filtering yielded values cannot terminate an empty stream. A distinct resumable API is unnecessary here. Google retains its persistent rule-horizon iterator and existing lookahead: a query end must not permanently exhaust the iterator and lose later events. Extending Google reads is regression-tested. A sparse Google query can still scan ahead to the next candidate/rule end; callers needing bounded work use generationLimit. Reversal is a small signature/caller change; no stored-data migration. No DTSTART, timezone or DST policy changes.
 
-Validation: full Deno check and test passed (96 doc tests; 667 tests / 202 steps, 7 existing ignores); focused final additions passed 21/21. The full suite includes all 588 unchanged recurrence digest rows with no fixture updates. Tests cover both exact supplied repros through direct/date/Google entry points, preserved Google DTSTART inclusion, finite caller-only empty horizon, direct zero/invalid/output budgets, empty-period exact fit/exhaustion, subdaily inclusive exact fit, ndrange exact fit/next-needed callback/NaN and Google yearly COUNT=2 with budget=2. `git diff --check` passes. Evidence: ignored `~/workspace/fleet/evidence/chrono-audit-critical-r3-{check,deno,focused}.log`.
+Validation: full Deno check and test passed (96 doc tests; 667 tests / 202 steps, 7 existing ignores); focused final additions passed 21/21. The full suite includes all 588 unchanged recurrence digest rows with no fixture updates. Tests cover both exact supplied repros through direct/date/Google entry points, preserved Google DTSTART inclusion, finite caller-only empty horizon, direct zero/invalid/output budgets, empty-period exact fit/exhaustion, subdaily inclusive exact fit, ndrange exact fit/next-needed callback/NaN and Google yearly COUNT=2 with budget=2. `git diff --check` passes.
 
-Pre/post host checks retain existing autophys layout and undeclared home-entry failures. The four preexisting dirty paths are untouched and excluded. No Rust source changes, branches, worktrees, push, delegation or external messages. Parent owns independent review.
+No Rust source changes were needed.
+
+## Publication
+
+GitHub master advanced from `6e724fa` to `42084d255b070db4fc68de0ae2e8dae00ee1b041` by verified fast-forward. Published commits and Change-Ids in order:
+
+- `5321ca4c` / `I9c726cc89ee949f6805d85baf168ea01`
+- `4384fb71` / `I9c726cc89ee949f6805d85baf168ea02`
+- `90991de5` / `I73dbb55c3d944b59b85b50c1ab518504`
+- `42084d25` / `Ie87d01dcf620487ba344ab262ee0e431`
+
+The reviewer cleared publication for this exact prefix and tree `4dd49abde83faa431ec01ac0858d0f81350b088e`. All patches and messages match the previously reviewed commits. Exported boundaries passed type checks and focused tests. The final export passed 668 Deno suite tests, 96 Deno doc tests, 44 Rust tests, and 2 Rust doctests. All 588 recurrence digest rows passed.
+
+The two benchmark drafts, `4d6d95ac` and `481d91c6`, stay local. The four pre-existing working files were preserved. Region/DST behavior and the Islamic epoch decision remain out of scope.

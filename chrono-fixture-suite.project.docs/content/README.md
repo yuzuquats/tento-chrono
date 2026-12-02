@@ -10,7 +10,7 @@ Keep generated property checks separate from the fixed fixtures. Report seeds an
 
 ## Implemented suite
 
-The dateutil fixture file runs 455 rows covering 452 named tests from the vendored reference. Most rows expand concrete RRULE inputs or check serialization round trips. The inventory records the other 110 named tests, including 42 Python API contracts and 68 unsupported or differing behaviors. A Deno test checks the exact source IDs and pinned file hash, so every reference test has a disposition.
+The dateutil expansion and serialization fixtures run 504 rows covering 497 named tests from the vendored reference. The query fixtures add six named tests for `before()`, `after()`, and `xafter()`. The sequence fixtures add five named tests for indexing and slicing. Two more named query tests exercise membership. The inventory records the other 52 named tests, including 28 Python API contracts and 24 unsupported or differing behaviors. A Deno test checks the exact source IDs and pinned file hash, so every reference test has a disposition.
 
 The imported Python expectations come from the vendored literal assertions and, for serialization-only checks, dateutil 2.8.2. The maximum-year case explicitly bounds the Chrono search at the end of year 9999. The microsecond case retains both the Python result and Chrono's documented millisecond-preserving result. For future parity work, the inventory retains inputs and Python outcomes for BYEASTER, the BYWEEKDAY alias, and several validation differences. The compiler and test runners require Deno only.
 
@@ -32,20 +32,26 @@ Ten imported Python rows retain ordinal BYDAY tokens on weekly through secondly 
 
 The regional fuzz comparison uses the runtime IANA data for its wall-clock oracle. A future timezone data update can change the expected clock fields without a Chrono code change.
 
+## Publication
+
+GitHub `origin/master` fast-forwarded to `afa37feaa269c87b5984528fc6448d911b0bfa0a`. The four published commits are `e31cb0b`, `db10e08`, `f4a3bbf`, and `afa37fe`. Independent review cleared the revised prefix after the ordinal-input fix. The exact clean export passed Deno type checking, 96 documentation and co-located tests, and 932 suite tests with 319 steps and seven existing ignores.
+
 ## Generated correctness checks
 
 The Gregorian check compares 8,192 reproducible inputs with JavaScript UTC Date, including pre-epoch and early four-digit years, month-end clamping, negative arithmetic, and time crossing midnight. The recurrence checks enumerate every day or second in a bounded window using independent arithmetic. They cover 320 date rules through the date generator, event generator, and instance expander, plus 120 subdaily rules through incremental reads with COUNT, EXDATE and RDATE. These test combinations beyond the existing fixed Python, Google Calendar, parser, and timezone fixtures.
 
-Deno type checking passed. The complete Deno run passed 96 documentation and co-located tests and 935 suite tests with 319 steps and seven existing ignores. Rust passed 44 tests and two doctests with eight existing ignores from a clean export of published `afa37fe`. The added checks are TypeScript tests only. The Rust and Deno logs are in `~/workspace/fleet/evidence/chrono-fixture-suite/correctness-*.log` on yuzuquats.
+Deno type checking passed. The complete Deno run passed 96 documentation and co-located tests and 935 suite tests with 319 steps and seven existing ignores. Rust passed 44 tests and two doctests with eight existing ignores from a clean export of published `afa37fe`. The added checks are TypeScript tests only.
+
+The generated correctness checks were independently reviewed and published as `b49d7c19e2a559f5e0dce699950fc312b4bdefa6` (Change-Id `I0a2d67f1b40847d8aa19ccec1353baee`). GitHub `origin/master` was verified at that commit. The exact clean export passed Deno type checking, 96 documentation and co-located tests, and 935 suite tests.
 
 ## Live Google Calendar expansions
 
-The rwc-04 tester used the dedicated test-events calendar and the
-event-instances command from tento-google commit `77f899aac5`. Google accepted
+The capture queried Google Calendar's events.instances endpoint on a dedicated test
+calendar. Google accepted
 all 16 synthetic series across six groups, returning 111 occurrence starts.
 The operator test calendar was checked for absence after removing each series.
 
-`tests/fixtures/google-expansion.rwc04.json` preserves the submitted and
+`tests/fixtures/google-expansion.recorded-live.json` preserves the submitted and
 returned recurrence lines, the master start and timezone, the UTC query
 window, and the recorded starts. The shared fixture runner compares one-shot
 and incremental Chrono expansion using the same regional start conversion as
@@ -59,11 +65,8 @@ on monthly and weekly BYWEEKNO, two near-boundary times on Lord Howe's
 30-minute spring transition, and BYSETPOS with BYHOUR. The BYWEEKNO with
 EXDATE and COUNT and the RDATE/EXDATE precedence cases match Google.
 
-The sanitized Google response and the Chrono comparison are retained on
-yuzuquats in `~/workspace/fleet/evidence/chrono-fixture-suite/google-expansion-rwc04-*`.
-
-A second rwc-04 capture added 16 series and 76 starts in
-`tests/fixtures/google-expansion.rwc04-controls.json`. Eleven match Chrono.
+A second Google Calendar capture added 16 series and 76 starts in
+`tests/fixtures/google-expansion.recorded-live-controls.json`. Eleven match Chrono.
 The positive-only BYWEEKNO control confirms that Google changes week-one
 dates for Sunday WKST. Ordinary biweekly rules match with both week starts.
 The two monthly BYHOUR controls and the daily BYMINUTE and BYSECOND controls
@@ -74,6 +77,4 @@ The Los Angeles fall-back recording uses the first 01:30. EXDATE removes that
 instant and leaves it intact when addressed to the second 01:30. All three
 Los Angeles UNTIL boundary cases match, including the exact UTC cutoff on
 the spring-forward day. Google retains RDATE after a datetime UNTIL, as does
-Chrono. All 16 temporary masters were removed and verified absent. The
-sanitized response and replay comparison are in `google-expansion-rwc04-controls*.json`
-in the same evidence directory.
+Chrono. All 16 temporary masters were removed and verified absent.

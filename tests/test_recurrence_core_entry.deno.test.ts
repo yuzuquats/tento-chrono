@@ -1,0 +1,128 @@
+// The core entry, `@tento/chrono/recurrence` (chrono/recurrence/core.ts): its
+// documented signatures, `Recurrence.Default` in every import order, and the
+// RFC reader's capture and error contract.
+import { assertEquals, assertThrows } from "@std/assert";
+import { NaiveDate } from "../chrono/naive-date.ts";
+import { RecurrenceExpansionLimitError } from "../chrono/recurrence/generation-limit.ts";
+import type { Result } from "../chrono/result.ts";
+import { ContentLines, Recurrence, Rfc5545Recurrence } from "../chrono/recurrence/core.ts";
+
+const chrono = new URL("../chrono/", import.meta.url);
+const through = NaiveDate.parse("2026-12-31");
+
+Deno.test("the core's documented signatures type-check and behave", async () => {
+  const lines: ContentLines = ContentLines.make("DTSTART:20260105T090000Z\r\nRRULE:FREQ=DAILY;COUNT=2").exp();
+  const made: Result<Rfc5545Recurrence> = await Rfc5545Recurrence.make({
+    lines,
+    rfcDateMode: "written",
+    timeZone: (_tzid: string) => undefined,
+  });
+  const recurrence: Recurrence = made.exp();
+  const query: Recurrence.Query = { through, generationLimit: 10 };
+  const occurrences: Recurrence.Occurrence[] = recurrence.occurrences(query);
+  assertEquals(occurrences.map(String), ["2026-01-05T09:00:00Z", "2026-01-06T09:00:00Z"]);
+  const reader: typeof Rfc5545Recurrence = Recurrence.Default;
+  const fromDefault: Recurrence.Default = (await reader.make({ lines })).exp();
+  assertEquals(fromDefault instanceof Rfc5545Recurrence, true);
+  const raw: ContentLines = ContentLines.makeRaw(["DTSTART:20260105", "RRULE:FREQ=WEEKLY;COUNT=1"]);
+  assertEquals(raw.lines, ["DTSTART:20260105", "RRULE:FREQ=WEEKLY;COUNT=1"]);
+  // @ts-expect-error The base declares no make: each reader takes its own input.
+  Recurrence.make;
+  // @ts-expect-error Readers are built by make, not by a public constructor.
+  new Rfc5545Recurrence();
+});
+
+// Each process imports one entry first, then the core. A cycle between the
+// base and the RFC class would fail in one of these orders.
+const FIRST = [
+  "recurrence/core.ts",
+  "mod.ts",
+  "recurrence/recurrence-rule.ts",
+  "recurrence/google.ts",
+  "recurrence/rrule-js.ts",
+  "recurrence/dateutil.ts",
+  "recurrence/graph.ts",
+  "recurrence/vtimezone.ts",
+];
+
+Deno.test("Recurrence.Default is the RFC reader whichever entry loads first", async () => {
+  const dir = await Deno.makeTempDir({ prefix: "chrono-default-" });
+  try {
+    const results = await Promise.all(FIRST.map(async (first, i) => {
+      const file = `${dir}/probe-${i}.ts`;
+      await Deno.writeTextFile(file, `import "${new URL(first, chrono).href}";
+import { ContentLines, Recurrence, Rfc5545Recurrence } from "${new URL("recurrence/core.ts", chrono).href}";
+import { NaiveDate } from "${new URL("naive-date.ts", chrono).href}";
+if (Recurrence.Default !== Rfc5545Recurrence) throw new Error("Default is not the RFC reader");
+const lines = ContentLines.make(["DTSTART:20260105T090000Z", "RRULE:FREQ=DAILY;COUNT=2"]).exp();
+const recurrence = (await Recurrence.Default.make({ lines })).exp();
+console.log(recurrence.occurrences({ through: NaiveDate.parse("2026-12-31") }).map(String).join(","));
+`);
+      const out = await new Deno.Command(Deno.execPath(), {
+        args: ["run", "-A", file],
+        stdout: "piped",
+        stderr: "piped",
+      }).output();
+      const text = new TextDecoder().decode(out.success ? out.stdout : out.stderr).trim();
+      return `${first}: ${text}`;
+    }));
+    assertEquals(results, FIRST.map((first) => `${first}: 2026-01-05T09:00:00Z,2026-01-06T09:00:00Z`));
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("ContentLines unfolds once and holds its own copy", () => {
+  const source = ["DTSTART:20260105T090000Z\r\n", "RRULE:FREQ=WEE\r\n", " KLY;COUNT=2"];
+  const lines = ContentLines.make(source).exp();
+  source[1] = "RRULE:FREQ=DAILY";
+  assertEquals(lines.lines, ["DTSTART:20260105T090000Z", "RRULE:FREQ=WEEKLY;COUNT=2"]);
+  assertEquals(Object.isFrozen(lines.lines), true);
+  // makeRaw keeps the written spelling: nothing is unfolded or split.
+  const raw = [" X-CONTINUED:1"];
+  assertEquals(ContentLines.makeRaw(raw).lines, [" X-CONTINUED:1"]);
+});
+
+Deno.test("Rfc5545Recurrence.make captures its start before the first await", async () => {
+  const dtstart = { dateTime: "2026-01-05T09:00:00", timeZone: "America/New_York" as string | null };
+  const lines = ContentLines.make(["RRULE:FREQ=DAILY;COUNT=1"]).exp();
+  const pending = Rfc5545Recurrence.make({ lines, dtstart });
+  dtstart.dateTime = "2030-01-01T00:00:00";
+  dtstart.timeZone = null;
+  const [first] = (await pending).exp().occurrences({ through });
+  assertEquals(String(first), "2026-01-05T14:00:00Z");
+});
+
+Deno.test("Rfc5545Recurrence.make reports the RFC reader's errors as results", async () => {
+  const read = async (source: string[], dtstart?: { date: string }) => {
+    const made = await Rfc5545Recurrence.make({ lines: ContentLines.make(source).exp(), dtstart });
+    return made.isErr ? made.asErr()!.message : "ok";
+  };
+  assertEquals(await read(["DTSTART:20260105", "RRULE:FREQ=DAILY"], { date: "2026-01-05" }), "DTSTART supplied twice");
+  assertEquals(await read(["RRULE:FREQ=DAILY"]), "Expected one DTSTART");
+  assertEquals(
+    await read(["DTSTART:20260105T090000Z", "EXRULE:FREQ=DAILY;COUNT=1", "RRULE:FREQ=DAILY;COUNT=1"]),
+    "EXRULE is not an RFC 5545 property",
+  );
+  assertEquals(
+    await read(["DTSTART;TZID=Nowhere/Zone:20260105T090000", "RRULE:FREQ=DAILY;COUNT=1"]),
+    "Unknown recurrence timezone: Nowhere/Zone",
+  );
+});
+
+Deno.test("Recurrence.cursor reads successive windows of one expansion", async () => {
+  const source = [
+    "DTSTART;TZID=Europe/Berlin:20260325T020000",
+    "RRULE:FREQ=DAILY;COUNT=4",
+    "EXDATE;TZID=Europe/Berlin:20260327T020000",
+  ];
+  const recurrence = (await Rfc5545Recurrence.make({ lines: ContentLines.make(source).exp() })).exp();
+  const all = recurrence.occurrences({ through }).map(String);
+  assertEquals(all.length, 3);
+  const cursor: Recurrence.Cursor = recurrence.cursor();
+  const windows = ["2026-03-25", "2026-03-27", "2026-12-31"]
+    .map((day) => cursor.generateUpToDate(NaiveDate.parse(day)).map(String));
+  assertEquals(windows.map((w) => w.length), [1, 1, 1]);
+  assertEquals(windows.flat(), all);
+  assertThrows(() => recurrence.cursor(1).generateUpToDate(through), RecurrenceExpansionLimitError);
+});

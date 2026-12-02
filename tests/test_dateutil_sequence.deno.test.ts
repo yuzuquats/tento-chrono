@@ -1,7 +1,8 @@
 import { assertEquals, assertThrows } from "@std/assert";
-import { DateTime, NaiveDate, Recurrence } from "../chrono/mod.ts";
+import { DateTime, NaiveDate } from "../chrono/mod.ts";
 import { Fixtures } from "./fixture-runner.deno.ts";
 import { installTimezoneLoader } from "./utils.deno.ts";
+import { DateutilRecurrence } from "../chrono/recurrence/dateutil.ts";
 
 const [fixtureDir, loader] = Deno.args;
 if (loader !== "bundled") installTimezoneLoader();
@@ -26,19 +27,19 @@ Fixtures.load<
 ).run(
   async ({ lines, forceSet, queries }) => {
     const series =
-      (await Recurrence.fromICalendar(lines, { profile: "dateutil" })).exp();
+      (await DateutilRecurrence.make({ source: lines })).exp();
     const options = { forceSet, generationLimit: 50_000 };
     return queries.map((query): Outcome => {
       try {
         switch (query.method) {
           case "count":
-            return series.dateutilCount(options);
+            return series.count(options);
           case "at":
             return String(
-              series.dateutilAt({ ...options, index: query.index }),
+              series.at({ ...options, index: query.index }),
             );
           case "slice":
-            return series.dateutilSlice({
+            return series.slice({
               ...options,
               start: query.start ?? undefined,
               stop: query.stop ?? undefined,
@@ -65,39 +66,36 @@ Deno.test("dateutil count for plain UTC daily rules stops at the end of year 999
     ["COUNT=100;INTERVAL=9999999999999", 1],
     ["COUNT=2;BYMONTHDAY=30", 1],
   ] as const) {
-    const series = (await Recurrence.fromICalendar([
+    const series = (await DateutilRecurrence.make({ source: [
       "DTSTART:99991221T120000Z",
       `RRULE:FREQ=DAILY;${parts}`,
-    ], { profile: "dateutil" })).exp();
-    assertEquals(series.dateutilCount(), expected, parts);
-    assertEquals(series.dateutilCount({ generationLimit: 100 }), expected, parts);
-    if (expected > 0) assertThrows(() => series.dateutilCount({ generationLimit: 0 }));
+    ] })).exp();
+    assertEquals(series.count(), expected, parts);
+    assertEquals(series.count({ generationLimit: 100 }), expected, parts);
+    if (expected > 0) assertThrows(() => series.count({ generationLimit: 0 }));
   }
 });
 
 Deno.test("unbudgeted plain UTC daily traversal preserves wall time, count and the calendar bound", async () => {
   for (const [count, days] of [[2, [21, 24]], [100, [21, 24, 27, 30]]] as const) {
-    const series = (await Recurrence.fromICalendar([
+    const series = (await DateutilRecurrence.make({ source: [
       "DTSTART:99991221T120000Z",
       `RRULE:FREQ=DAILY;COUNT=${count};INTERVAL=3;WKST=SU`,
-    ], { profile: "dateutil" })).exp();
+    ] })).exp();
     const expected = days.map((day) => `9999-12-${day}T12:00:00Z`);
     for (const forceSet of [false, true]) {
-      const values = series.dateutilSlice({ forceSet });
+      const values = series.slice({ forceSet });
       assertEquals(values.map(String), expected);
       assertEquals(values.every((value) => value instanceof DateTime), true);
-      assertEquals(series.dateutilSlice({ forceSet, generationLimit: 100 }).map(String), expected);
-      assertEquals(String(series.dateutilAt({ forceSet, index: -1 })), expected.at(-1));
+      assertEquals(series.slice({ forceSet, generationLimit: 100 }).map(String), expected);
+      assertEquals(String(series.at({ forceSet, index: -1 })), expected.at(-1));
     }
   }
 });
 
 
 Deno.test("dateutil one-shot UTC daily expansion clips to the window and calendar", async () => {
-  const read = async (rule: string) => (await Recurrence.fromICalendar(
-    ["DTSTART:99991227T235959Z", "RRULE:FREQ=DAILY;" + rule],
-    { profile: "dateutil" },
-  )).exp();
+  const read = async (rule: string) => (await DateutilRecurrence.make({ source: ["DTSTART:99991227T235959Z", "RRULE:FREQ=DAILY;" + rule] })).exp();
   const series = await read("COUNT=100;INTERVAL=2;WKST=SU");
   assertEquals(series.occurrences({ through: NaiveDate.parse("9999-12-26") }), []);
   assertEquals(series.occurrences({ through: NaiveDate.parse("9999-12-30") }).map(String), [
@@ -108,7 +106,7 @@ Deno.test("dateutil one-shot UTC daily expansion clips to the window and calenda
   assertEquals(days, [
     "9999-12-27T23:59:59Z", "9999-12-29T23:59:59Z", "9999-12-31T23:59:59Z",
   ]);
-  assertEquals(days, series.generator().generateUpToDate(through).map(String));
+  assertEquals(days, series.cursor().generateUpToDate(through).map(String));
   assertThrows(() => series.occurrences({ through, generationLimit: 2 }));
   for (const count of [0, -3]) {
     assertEquals((await read("COUNT=" + count)).occurrences({ through }), []);
@@ -116,10 +114,7 @@ Deno.test("dateutil one-shot UTC daily expansion clips to the window and calenda
 });
 
 Deno.test("dateutil one-shot expansion keeps a compatible fractional start", async () => {
-  const series = (await Recurrence.fromICalendar(
-    ["DTSTART:20260101T090000.123Z", "RRULE:FREQ=DAILY;COUNT=1"],
-    { profile: "dateutil", dateutilCompatible: true },
-  )).exp();
+  const series = (await DateutilRecurrence.make({ source: ["DTSTART:20260101T090000.123Z", "RRULE:FREQ=DAILY;COUNT=1"], compatible: true })).exp();
   const through = NaiveDate.parse("2026-01-01");
   assertEquals(series.occurrences({ through }).map(String), [
     "2026-01-01T09:00:00Z", "2026-01-01T09:00:00.123Z",

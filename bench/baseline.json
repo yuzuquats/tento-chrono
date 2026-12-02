@@ -1,0 +1,1130 @@
+{
+  "measurementNotes": "Historical measurement of the recorded tree, which is outside the published history. More than 100 library-code commits followed the corresponding checkpoint through 1227844.",
+  "schemaVersion": 1,
+  "units": {
+    "warmAndNativeTimings": "ns",
+    "startupAndProfileReads": "ms",
+    "processRss": "KiB",
+    "heapAndBuildSizes": "bytes"
+  },
+  "revision": "2bcedd7cef6d7aad6dbd4fb39a11672b2db70784",
+  "tree": "c7c2814ba55eae0a46a79c9410f9b001ffcd69b8",
+  "measuredDate": "2026-11-24",
+  "host": "Linux x86-64 benchmark host",
+  "platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.39",
+  "logicalCpu": 8,
+  "deno": [
+    "deno 2.9.8 (stable, release, x86_64-unknown-linux-gnu)",
+    "v8 15.0.245.2-rusty",
+    "typescript 6.0.3"
+  ],
+  "typescriptRounds": 5,
+  "harnessSha256": {
+    "profile.py": "25fc73946863d1ec2c934d36259387c162f41e83ee381332e825c80c4dbeecd2",
+    "library_profile.ts": "72a4c7a64e6d929853866cc06858fc1a82b3c5ac0e979676769ec3ebcf5e45b3",
+    "baseline.py": "810478f5dda059c99e9506e9f07d57ec5ebfa9fa20a50fecbcdd0efacd1c92aa",
+    "native_profile.rs": "c0fa032133a50351cf72331504053d429b61c0d67d8688cf791c380b04e22320",
+    "recurrence_bench.ts": "fa7117f70f8a54c5002f79973da7cf8719b6b16e9223bce5270a349fe01fd3f0",
+    "recurrence_memory.ts": "901a4663e3c10a4211c455f97b115ee30b341990aacd02e4264ae31b6a5a725a",
+    "monthly_permutations.ts": "23229503c16c514822608a55c07f9213f0391eece86dbc26819f137666842718",
+    "run.py": "91827db39a0d10e96fa48225696cbb5efe907aefc1589b18ac247dd9d16827e6",
+    "deno.lock": "40ce42efa93056ea883178e60f5b9c893b637067ab160633539612cf422d96d8"
+  },
+  "denseProbeSha256": "2bd757d87bfce27065838115b73089796561a707792ab71b6ae6680fe30aa5b0",
+  "cargoLockSha256": "359a5fc30de8af13808574830a9bfd951f8dc113cd8c9a56e7e432f9a0ce1829",
+  "typescript": {
+    "tree": "c7c2814ba55eae0a46a79c9410f9b001ffcd69b8",
+    "timing": [
+      {
+        "suite": "library",
+        "group": null,
+        "name": "RFC3339 parse, 64 cached inputs",
+        "n": 28,
+        "avg": 2571.1232214285706,
+        "p75": 3006.1981,
+        "p99": 6392.9182
+      },
+      {
+        "suite": "library",
+        "group": null,
+        "name": "RFC3339 parse, 256 rotating inputs",
+        "n": 3407,
+        "avg": 146939.0,
+        "p75": 63688.0,
+        "p99": 164802.0
+      },
+      {
+        "suite": "library",
+        "group": null,
+        "name": "RFC3339 format, 256 prepared DateTimes",
+        "n": 23148,
+        "avg": 21610.0,
+        "p75": 20939.0,
+        "p99": 43167.0
+      },
+      {
+        "suite": "library",
+        "group": null,
+        "name": "Month-end clamp, 256 civil dates",
+        "n": 19070,
+        "avg": 26243.0,
+        "p75": 25632.0,
+        "p99": 48639.0
+      },
+      {
+        "suite": "library",
+        "group": null,
+        "name": "Ordinary month addition, 256 civil dates",
+        "n": 20042,
+        "avg": 24960.0,
+        "p75": 25123.0,
+        "p99": 47674.0
+      },
+      {
+        "suite": "library",
+        "group": null,
+        "name": "Regional projection, 256 instants",
+        "n": 12700,
+        "avg": 39401.0,
+        "p75": 36479.0,
+        "p99": 54815.0
+      },
+      {
+        "suite": "library",
+        "group": null,
+        "name": "Regional range, repeated hour",
+        "n": 166,
+        "avg": 321.3663168674698,
+        "p75": 323.3273,
+        "p99": 600.2431
+      },
+      {
+        "suite": "library",
+        "group": null,
+        "name": "Read iCalendar, named-zone daily",
+        "n": 21584,
+        "avg": 23172.0,
+        "p75": 13949.0,
+        "p99": 34136.0
+      },
+      {
+        "suite": "library",
+        "group": null,
+        "name": "Expand zoned daily, 7 results",
+        "n": 19164,
+        "avg": 26106.0,
+        "p75": 13009.0,
+        "p99": 25139.0
+      },
+      {
+        "suite": "library",
+        "group": null,
+        "name": "Expand zoned daily, 365 results",
+        "n": 729,
+        "avg": 693396.0,
+        "p75": 408754.0,
+        "p99": 8620442.0
+      },
+      {
+        "suite": "library",
+        "group": null,
+        "name": "Expand zoned daily, 12 reads and 365 results",
+        "n": 850,
+        "avg": 598478.0,
+        "p75": 390528.0,
+        "p99": 8584774.0
+      },
+      {
+        "suite": "library",
+        "group": null,
+        "name": "Expand zoned daily, 365 reads and 365 results",
+        "n": 610,
+        "avg": 833316.0,
+        "p75": 617891.0,
+        "p99": 6691831.0
+      },
+      {
+        "suite": "library",
+        "group": null,
+        "name": "Expand last weekday, 120 results",
+        "n": 2285,
+        "avg": 219482.0,
+        "p75": 141322.0,
+        "p99": 3586105.0
+      },
+      {
+        "suite": "library",
+        "group": null,
+        "name": "Expand secondly, 5000 results",
+        "n": 117,
+        "avg": 4618375.0,
+        "p75": 5407078.0,
+        "p99": 11892624.0
+      },
+      {
+        "suite": "article-1y",
+        "group": "summer",
+        "name": "rrule",
+        "n": 23753,
+        "avg": 21062.0,
+        "p75": 19732.0,
+        "p99": 45587.0
+      },
+      {
+        "suite": "article-1y",
+        "group": "summer",
+        "name": "chrono",
+        "n": 64903,
+        "avg": 7705.0,
+        "p75": 6386.0,
+        "p99": 13299.0
+      },
+      {
+        "suite": "article-1y",
+        "group": "quarter",
+        "name": "rrule",
+        "n": 16953,
+        "avg": 29504.0,
+        "p75": 18065.0,
+        "p99": 593903.0
+      },
+      {
+        "suite": "article-1y",
+        "group": "quarter",
+        "name": "chrono",
+        "n": 39088,
+        "avg": 12795.0,
+        "p75": 11980.0,
+        "p99": 22598.0
+      },
+      {
+        "suite": "article-1y",
+        "group": "lunch",
+        "name": "rrule",
+        "n": 21568,
+        "avg": 23192.0,
+        "p75": 19615.0,
+        "p99": 45312.0
+      },
+      {
+        "suite": "article-1y",
+        "group": "lunch",
+        "name": "chrono",
+        "n": 69598,
+        "avg": 7186.0,
+        "p75": 6903.0,
+        "p99": 10573.0
+      },
+      {
+        "suite": "article-1y",
+        "group": "daily",
+        "name": "rrule",
+        "n": 548,
+        "avg": 932994.0,
+        "p75": 952626.0,
+        "p99": 2096966.0
+      },
+      {
+        "suite": "article-1y",
+        "group": "daily",
+        "name": "chrono",
+        "n": 6469,
+        "avg": 77418.0,
+        "p75": 78130.0,
+        "p99": 112028.0
+      },
+      {
+        "suite": "article-100y",
+        "group": "summer",
+        "name": "rrule",
+        "n": 499,
+        "avg": 1022351.0,
+        "p75": 1012120.0,
+        "p99": 1994222.0
+      },
+      {
+        "suite": "article-100y",
+        "group": "summer",
+        "name": "chrono",
+        "n": 1425,
+        "avg": 353304.0,
+        "p75": 320022.0,
+        "p99": 3363947.0
+      },
+      {
+        "suite": "article-100y",
+        "group": "quarter",
+        "name": "rrule",
+        "n": 192,
+        "avg": 2748479.0,
+        "p75": 3066499.0,
+        "p99": 4086514.0
+      },
+      {
+        "suite": "article-100y",
+        "group": "quarter",
+        "name": "chrono",
+        "n": 724,
+        "avg": 699625.0,
+        "p75": 709358.0,
+        "p99": 1032307.0
+      },
+      {
+        "suite": "article-100y",
+        "group": "lunch",
+        "name": "rrule",
+        "n": 61,
+        "avg": 9798051.0,
+        "p75": 10223243.0,
+        "p99": 16983540.0
+      },
+      {
+        "suite": "article-100y",
+        "group": "lunch",
+        "name": "chrono",
+        "n": 178,
+        "avg": 2966717.0,
+        "p75": 3140215.0,
+        "p99": 3841445.0
+      },
+      {
+        "suite": "article-100y",
+        "group": "daily",
+        "name": "rrule",
+        "n": 15,
+        "avg": 104372673.0,
+        "p75": 108307589.0,
+        "p99": 115231054.0
+      },
+      {
+        "suite": "article-100y",
+        "group": "daily",
+        "name": "chrono",
+        "n": 76,
+        "avg": 7565953.0,
+        "p75": 7757626.0,
+        "p99": 8188383.0
+      }
+    ],
+    "memory": [
+      {
+        "case": "last-friday",
+        "engine": "chrono",
+        "result": "normalized",
+        "dates": 1198,
+        "allocatedBytesPerExpansion": 2731773.6666666665,
+        "observedPeakBytesAboveBaseline": 16840152,
+        "retainedResultBytes": 10664,
+        "releasedBytesAboveBaseline": -13776
+      },
+      {
+        "case": "last-friday",
+        "engine": "rrule",
+        "result": "normalized",
+        "dates": 1198,
+        "allocatedBytesPerExpansion": 19474754.666666668,
+        "observedPeakBytesAboveBaseline": 17299144,
+        "retainedResultBytes": 8424,
+        "releasedBytesAboveBaseline": -1664
+      },
+      {
+        "case": "all-days",
+        "engine": "chrono",
+        "result": "normalized",
+        "dates": 36478,
+        "allocatedBytesPerExpansion": 15647793.666666666,
+        "observedPeakBytesAboveBaseline": 36604584,
+        "retainedResultBytes": 301248,
+        "releasedBytesAboveBaseline": -25472
+      },
+      {
+        "case": "all-days",
+        "engine": "chrono",
+        "result": "stream",
+        "dates": 36478,
+        "allocatedBytesPerExpansion": 14954064.333333334,
+        "observedPeakBytesAboveBaseline": 16881552,
+        "retainedResultBytes": -1208,
+        "releasedBytesAboveBaseline": -25592
+      },
+      {
+        "case": "all-days",
+        "engine": "rrule",
+        "result": "normalized",
+        "dates": 36478,
+        "allocatedBytesPerExpansion": 31907014.333333332,
+        "observedPeakBytesAboveBaseline": 72817208,
+        "retainedResultBytes": 290664,
+        "releasedBytesAboveBaseline": -2488
+      }
+    ],
+    "profiles": [
+      {
+        "case": "last-friday",
+        "mode": "cpu",
+        "sites": [
+          {
+            "function": "ndscan",
+            "file": "year-month-day.ts",
+            "line": 536,
+            "fraction": 0.28514588859416445
+          },
+          {
+            "function": "selectMonthlyWeekdays",
+            "file": "year-month-day-filter.ts",
+            "line": 313,
+            "fraction": 0.22015915119363394
+          },
+          {
+            "function": "filter",
+            "file": "year-month-day-filter.ts",
+            "line": 87,
+            "fraction": 0.12024756852343059
+          },
+          {
+            "function": "ndrange",
+            "file": "year-month-day.ts",
+            "line": 530,
+            "fraction": 0.07957559681697612
+          },
+          {
+            "function": "chrono",
+            "file": "monthly_permutations.ts",
+            "line": 68,
+            "fraction": 0.0680813439434129
+          },
+          {
+            "function": "toResult",
+            "file": "year-month-day.ts",
+            "line": 50,
+            "fraction": 0.06675508399646331
+          },
+          {
+            "function": "(anonymous)",
+            "file": "monthly_permutations.ts",
+            "line": 68,
+            "fraction": 0.0610079575596817
+          },
+          {
+            "function": "ndsucc",
+            "file": "year-month-day.ts",
+            "line": 516,
+            "fraction": 0.046861184792219276
+          },
+          {
+            "function": "addOpt",
+            "file": "year-month-day.ts",
+            "line": 261,
+            "fraction": 0.03050397877984085
+          },
+          {
+            "function": "(garbage collector)",
+            "file": "",
+            "line": 0,
+            "fraction": 0.016799292661361626
+          }
+        ]
+      },
+      {
+        "case": "last-friday",
+        "mode": "sample",
+        "sites": [
+          {
+            "function": "selectMonthlyWeekdays",
+            "file": "year-month-day-filter.ts",
+            "line": 313,
+            "fraction": 0.43489255394336096
+          },
+          {
+            "function": "filter",
+            "file": "year-month-day-filter.ts",
+            "line": 87,
+            "fraction": 0.18682695061850238
+          },
+          {
+            "function": "ndscan",
+            "file": "year-month-day.ts",
+            "line": 536,
+            "fraction": 0.1381046256685433
+          },
+          {
+            "function": "addOpt",
+            "file": "year-month-day.ts",
+            "line": 261,
+            "fraction": 0.07289646543430757
+          },
+          {
+            "function": "toResult",
+            "file": "year-month-day.ts",
+            "line": 50,
+            "fraction": 0.0618592345644278
+          },
+          {
+            "function": "Object.assign",
+            "file": "year-month-day-filter.ts",
+            "line": 297,
+            "fraction": 0.023833472334108756
+          },
+          {
+            "function": "ndsucc",
+            "file": "year-month-day.ts",
+            "line": 516,
+            "fraction": 0.022884607888090838
+          },
+          {
+            "function": "ndrange",
+            "file": "year-month-day.ts",
+            "line": 530,
+            "fraction": 0.02060957565629465
+          },
+          {
+            "function": "next",
+            "file": "",
+            "line": 0,
+            "fraction": 0.018602462693056692
+          },
+          {
+            "function": "from",
+            "file": "",
+            "line": 0,
+            "fraction": 0.011709310592224135
+          }
+        ]
+      },
+      {
+        "case": "all-days",
+        "mode": "cpu",
+        "sites": [
+          {
+            "function": "ndscan",
+            "file": "year-month-day.ts",
+            "line": 536,
+            "fraction": 0.30653710247349825
+          },
+          {
+            "function": "chrono",
+            "file": "monthly_permutations.ts",
+            "line": 68,
+            "fraction": 0.17535335689045936
+          },
+          {
+            "function": "_byWeekday",
+            "file": "year-month-day-filter.ts",
+            "line": 339,
+            "fraction": 0.13074204946996468
+          },
+          {
+            "function": "(anonymous)",
+            "file": "monthly_permutations.ts",
+            "line": 68,
+            "fraction": 0.1254416961130742
+          },
+          {
+            "function": "toResult",
+            "file": "year-month-day.ts",
+            "line": 50,
+            "fraction": 0.11484098939929328
+          },
+          {
+            "function": "ndrange",
+            "file": "year-month-day.ts",
+            "line": 530,
+            "fraction": 0.11174911660777385
+          },
+          {
+            "function": "(garbage collector)",
+            "file": "",
+            "line": 0,
+            "fraction": 0.01987632508833922
+          },
+          {
+            "function": "addOpt",
+            "file": "year-month-day.ts",
+            "line": 261,
+            "fraction": 0.004858657243816254
+          },
+          {
+            "function": "ndsucc",
+            "file": "year-month-day.ts",
+            "line": 516,
+            "fraction": 0.0030918727915194345
+          },
+          {
+            "function": "(program)",
+            "file": "",
+            "line": 0,
+            "fraction": 0.0030918727915194345
+          }
+        ]
+      },
+      {
+        "case": "all-days",
+        "mode": "sample",
+        "sites": [
+          {
+            "function": "_byWeekday",
+            "file": "year-month-day-filter.ts",
+            "line": 339,
+            "fraction": 0.6182087298601623
+          },
+          {
+            "function": "ndscan",
+            "file": "year-month-day.ts",
+            "line": 536,
+            "fraction": 0.109618883716816
+          },
+          {
+            "function": "toResult",
+            "file": "year-month-day.ts",
+            "line": 50,
+            "fraction": 0.10888643132091232
+          },
+          {
+            "function": "ndrange",
+            "file": "year-month-day.ts",
+            "line": 530,
+            "fraction": 0.09348847696274015
+          },
+          {
+            "function": "from",
+            "file": "",
+            "line": 0,
+            "fraction": 0.05577197251514808
+          },
+          {
+            "function": "addOpt",
+            "file": "year-month-day.ts",
+            "line": 261,
+            "fraction": 0.011337228213159875
+          },
+          {
+            "function": "ndsucc",
+            "file": "year-month-day.ts",
+            "line": 516,
+            "fraction": 0.0025822333643272816
+          },
+          {
+            "function": "rangeOptions",
+            "file": "year-month-day.ts",
+            "line": 343,
+            "fraction": 4.2434113976009465e-05
+          },
+          {
+            "function": "nextTick",
+            "file": "_next_tick.ts",
+            "line": 1,
+            "fraction": 2.1320152503009616e-05
+          },
+          {
+            "function": "(V8 API)",
+            "file": "",
+            "line": 0,
+            "fraction": 2.1155199679001805e-05
+          }
+        ]
+      }
+    ],
+    "moduleGraph": {
+      "modules": 81,
+      "sourceBytes": 1193723
+    },
+    "startup": {
+      "empty": {
+        "samples": 11,
+        "wallMsMedian": 18.077557,
+        "wallMsP90": 19.039069,
+        "peakRssKiBMedian": 36320.0,
+        "cpuMsMedian": 0.0,
+        "wallMsByRun": [
+          18.679847,
+          18.077557,
+          16.71069,
+          17.192481,
+          19.117976,
+          17.161087,
+          17.710473,
+          17.043507,
+          18.519315,
+          18.392903,
+          19.039069
+        ]
+      },
+      "import": {
+        "samples": 11,
+        "wallMsMedian": 41.323362,
+        "wallMsP90": 45.624795,
+        "peakRssKiBMedian": 46200.0,
+        "cpuMsMedian": 30.0,
+        "wallMsByRun": [
+          45.624795,
+          47.765209,
+          42.355451,
+          40.729879,
+          41.323362,
+          42.112481,
+          41.063302,
+          41.023861,
+          41.060649,
+          42.376483,
+          41.005574
+        ]
+      }
+    }
+  },
+  "dense": {
+    "case": "secondly-5000",
+    "memory": {
+      "dates": 5000,
+      "allocatedBytesPerExpansion": 6817714.333333333,
+      "observedPeakBytesAboveBaseline": 34800712,
+      "retainedResultBytes": 1598896,
+      "releasedBytesAboveBaseline": 121600
+    },
+    "memoryByRun": [
+      {
+        "dates": 5000,
+        "allocatedBytesPerExpansion": 6817141.666666667,
+        "observedPeakBytesAboveBaseline": 34800712,
+        "retainedResultBytes": 1598896,
+        "releasedBytesAboveBaseline": 121600
+      },
+      {
+        "dates": 5000,
+        "allocatedBytesPerExpansion": 6818129.666666667,
+        "observedPeakBytesAboveBaseline": 34791400,
+        "retainedResultBytes": 1598896,
+        "releasedBytesAboveBaseline": 119048
+      },
+      {
+        "dates": 5000,
+        "allocatedBytesPerExpansion": 6815956.0,
+        "observedPeakBytesAboveBaseline": 60191688,
+        "retainedResultBytes": 1598896,
+        "releasedBytesAboveBaseline": 121936
+      },
+      {
+        "dates": 5000,
+        "allocatedBytesPerExpansion": 6817714.333333333,
+        "observedPeakBytesAboveBaseline": 34793256,
+        "retainedResultBytes": 1598896,
+        "releasedBytesAboveBaseline": 111160
+      },
+      {
+        "dates": 5000,
+        "allocatedBytesPerExpansion": 6818961.0,
+        "observedPeakBytesAboveBaseline": 34803104,
+        "retainedResultBytes": 1598896,
+        "releasedBytesAboveBaseline": 122008
+      }
+    ],
+    "cpu": [
+      {
+        "function": "placeInstance",
+        "file": "recurrence.ts",
+        "line": 289,
+        "fraction": 0.21350861287398004
+      },
+      {
+        "function": "subDaily",
+        "file": "instances.ts",
+        "line": 413,
+        "fraction": 0.14052583862194015
+      },
+      {
+        "function": "project",
+        "file": "instances.ts",
+        "line": 562,
+        "fraction": 0.1242067089755213
+      },
+      {
+        "function": "fromMse",
+        "file": "naive-datetime.ts",
+        "line": 160,
+        "fraction": 0.11015412511332728
+      },
+      {
+        "function": "(garbage collector)",
+        "file": "",
+        "line": 0,
+        "fraction": 0.09519492293744333
+      },
+      {
+        "function": "scan",
+        "file": "instances.ts",
+        "line": 42,
+        "fraction": 0.0829555757026292
+      },
+      {
+        "function": "generateEventsUpToDate",
+        "file": "recurrence.ts",
+        "line": 557,
+        "fraction": 0.05666364460562103
+      },
+      {
+        "function": "ensureEventsGenerated",
+        "file": "recurrence.ts",
+        "line": 209,
+        "fraction": 0.05439709882139619
+      },
+      {
+        "function": "get mse",
+        "file": "naive-datetime.ts",
+        "line": 89,
+        "fraction": 0.034904805077062555
+      },
+      {
+        "function": "get dse",
+        "file": "year-month-day.ts",
+        "line": 121,
+        "fraction": 0.03445149592021759
+      }
+    ]
+  },
+  "startupProfileReads": {
+    "rfc5545": {
+      "samples": [
+        {
+          "firstMs": 2.6040969999999994,
+          "repeatMs": 0.24536200000000008
+        },
+        {
+          "firstMs": 2.720395,
+          "repeatMs": 0.2642590000000027
+        },
+        {
+          "firstMs": 2.697412,
+          "repeatMs": 0.20351300000000094
+        },
+        {
+          "firstMs": 2.783988000000001,
+          "repeatMs": 0.26652699999999996
+        },
+        {
+          "firstMs": 2.663839000000003,
+          "repeatMs": 0.28249100000000027
+        },
+        {
+          "firstMs": 2.6816270000000024,
+          "repeatMs": 0.2475120000000004
+        },
+        {
+          "firstMs": 3.0072009999999985,
+          "repeatMs": 0.2794549999999987
+        },
+        {
+          "firstMs": 2.708211000000002,
+          "repeatMs": 0.27509099999999975
+        },
+        {
+          "firstMs": 2.682577000000002,
+          "repeatMs": 0.28713699999999776
+        },
+        {
+          "firstMs": 2.6554970000000004,
+          "repeatMs": 0.24443899999999985
+        },
+        {
+          "firstMs": 2.8042569999999998,
+          "repeatMs": 0.2039439999999999
+        }
+      ],
+      "p50": {
+        "firstMs": 2.697412,
+        "repeatMs": 0.2642590000000027
+      },
+      "p90": {
+        "firstMs": 2.8042569999999998,
+        "repeatMs": 0.28249100000000027
+      }
+    },
+    "google": {
+      "samples": [
+        {
+          "firstMs": 2.2807840000000006,
+          "repeatMs": 0.23010999999999981
+        },
+        {
+          "firstMs": 2.291905,
+          "repeatMs": 0.22886700000000104
+        },
+        {
+          "firstMs": 2.490787000000001,
+          "repeatMs": 0.23539899999999747
+        },
+        {
+          "firstMs": 2.284509,
+          "repeatMs": 0.23175700000000177
+        },
+        {
+          "firstMs": 2.3126120000000014,
+          "repeatMs": 0.23382600000000053
+        },
+        {
+          "firstMs": 2.3448620000000027,
+          "repeatMs": 0.16628100000000146
+        },
+        {
+          "firstMs": 2.3196290000000026,
+          "repeatMs": 0.21040899999999851
+        },
+        {
+          "firstMs": 2.391317000000001,
+          "repeatMs": 0.23332200000000114
+        },
+        {
+          "firstMs": 2.3271370000000005,
+          "repeatMs": 0.2465400000000031
+        },
+        {
+          "firstMs": 2.317491999999998,
+          "repeatMs": 0.24616299999999924
+        },
+        {
+          "firstMs": 2.4777580000000015,
+          "repeatMs": 0.21419799999999967
+        }
+      ],
+      "p50": {
+        "firstMs": 2.3196290000000026,
+        "repeatMs": 0.23175700000000177
+      },
+      "p90": {
+        "firstMs": 2.4777580000000015,
+        "repeatMs": 0.24616299999999924
+      }
+    },
+    "graph": {
+      "samples": [
+        {
+          "firstMs": 5.454078000000003,
+          "repeatMs": 0.5721409999999949
+        },
+        {
+          "firstMs": 5.221198999999999,
+          "repeatMs": 0.5850849999999994
+        },
+        {
+          "firstMs": 5.453982999999997,
+          "repeatMs": 0.23770100000000127
+        },
+        {
+          "firstMs": 5.296716,
+          "repeatMs": 0.629688999999999
+        },
+        {
+          "firstMs": 5.386924999999998,
+          "repeatMs": 0.6114700000000042
+        },
+        {
+          "firstMs": 5.339272000000001,
+          "repeatMs": 0.5927750000000032
+        },
+        {
+          "firstMs": 5.400593000000001,
+          "repeatMs": 0.6342570000000052
+        },
+        {
+          "firstMs": 5.5626219999999975,
+          "repeatMs": 0.6050290000000018
+        },
+        {
+          "firstMs": 5.296412999999998,
+          "repeatMs": 0.6295420000000007
+        },
+        {
+          "firstMs": 5.174305,
+          "repeatMs": 0.6059959999999975
+        },
+        {
+          "firstMs": 5.16095,
+          "repeatMs": 0.5947129999999987
+        }
+      ],
+      "p50": {
+        "firstMs": 5.339272000000001,
+        "repeatMs": 0.6050290000000018
+      },
+      "p90": {
+        "firstMs": 5.454078000000003,
+        "repeatMs": 0.629688999999999
+      }
+    },
+    "dateutil": {
+      "samples": [
+        {
+          "firstMs": 7.096554000000001,
+          "repeatMs": 0.9613609999999966
+        },
+        {
+          "firstMs": 6.817090000000004,
+          "repeatMs": 0.8981910000000042
+        },
+        {
+          "firstMs": 6.979921999999998,
+          "repeatMs": 0.8926619999999943
+        },
+        {
+          "firstMs": 6.877490999999999,
+          "repeatMs": 0.6578149999999994
+        },
+        {
+          "firstMs": 6.987580999999999,
+          "repeatMs": 0.9323440000000005
+        },
+        {
+          "firstMs": 6.920808999999998,
+          "repeatMs": 0.9603359999999981
+        },
+        {
+          "firstMs": 6.948196000000003,
+          "repeatMs": 0.9139770000000027
+        },
+        {
+          "firstMs": 6.960056999999999,
+          "repeatMs": 0.8983689999999953
+        },
+        {
+          "firstMs": 7.065918999999997,
+          "repeatMs": 0.6608069999999984
+        },
+        {
+          "firstMs": 6.759550999999998,
+          "repeatMs": 0.9152290000000036
+        },
+        {
+          "firstMs": 6.9234880000000025,
+          "repeatMs": 0.9503759999999986
+        }
+      ],
+      "p50": {
+        "firstMs": 6.948196000000003,
+        "repeatMs": 0.9139770000000027
+      },
+      "p90": {
+        "firstMs": 7.065918999999997,
+        "repeatMs": 0.9603359999999981
+      }
+    },
+    "rrule-js": {
+      "samples": [
+        {
+          "firstMs": 2.871953999999999,
+          "repeatMs": 0.25129499999999894
+        },
+        {
+          "firstMs": 2.706864999999997,
+          "repeatMs": 0.23193900000000056
+        },
+        {
+          "firstMs": 2.7877229999999997,
+          "repeatMs": 0.25180899999999795
+        },
+        {
+          "firstMs": 2.8372390000000003,
+          "repeatMs": 0.2424740000000014
+        },
+        {
+          "firstMs": 2.853525000000001,
+          "repeatMs": 0.24389200000000244
+        },
+        {
+          "firstMs": 2.849019000000002,
+          "repeatMs": 0.24286800000000142
+        },
+        {
+          "firstMs": 2.8577820000000003,
+          "repeatMs": 0.24498700000000184
+        },
+        {
+          "firstMs": 2.8600879999999975,
+          "repeatMs": 0.24668500000000293
+        },
+        {
+          "firstMs": 2.8077289999999984,
+          "repeatMs": 0.24229099999999804
+        },
+        {
+          "firstMs": 2.763929000000001,
+          "repeatMs": 0.23049500000000123
+        },
+        {
+          "firstMs": 2.749658,
+          "repeatMs": 0.2436150000000019
+        }
+      ],
+      "p50": {
+        "firstMs": 2.8372390000000003,
+        "repeatMs": 0.2436150000000019
+      },
+      "p90": {
+        "firstMs": 2.8600879999999975,
+        "repeatMs": 0.25129499999999894
+      }
+    }
+  },
+  "staticSource": {
+    "modules": 73,
+    "bytes": 791166
+  },
+  "browserTargetBundle": {
+    "initialFiles": 3,
+    "initialBytes": 258525,
+    "initialGzipBytes": 87582,
+    "allFiles": 9,
+    "allBytes": 581994,
+    "allGzipBytes": 187606
+  },
+  "rust": {
+    "rustc": "rustc 1.98.0-nightly (f28ac764c 2026-06-23)",
+    "profile": "release",
+    "binaryBytes": 664432,
+    "rounds": 5,
+    "timing": [
+      {
+        "name": "Parse partial date",
+        "batch": 4096,
+        "n": 101,
+        "avg": 32.831637240872524,
+        "p50": 32.051513671875,
+        "p95": 37.867431640625,
+        "p99": 40.53759765625
+      },
+      {
+        "name": "Advance recurrence month",
+        "batch": 4096,
+        "n": 101,
+        "avg": 7.604344736231436,
+        "p50": 7.56298828125,
+        "p95": 7.65087890625,
+        "p99": 12.3076171875
+      },
+      {
+        "name": "Advance a leap day",
+        "batch": 4096,
+        "n": 101,
+        "avg": 12.556606783725247,
+        "p50": 12.268798828125,
+        "p95": 13.400634765625,
+        "p99": 18.100341796875
+      },
+      {
+        "name": "Pad and round a UTC range",
+        "batch": 4096,
+        "n": 101,
+        "avg": 48.13923267326733,
+        "p50": 47.5068359375,
+        "p95": 54.079833984375,
+        "p99": 54.353515625
+      },
+      {
+        "name": "Walk 53 ISO weeks",
+        "batch": 128,
+        "n": 101,
+        "avg": 1078.8446008663366,
+        "p50": 1070.3046875,
+        "p95": 1238.2109375,
+        "p99": 1269.3203125
+      }
+    ]
+  }
+}

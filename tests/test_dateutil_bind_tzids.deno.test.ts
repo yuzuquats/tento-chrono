@@ -1,7 +1,8 @@
 import { assert, assertEquals } from "@std/assert";
-import { NaiveDate, Recurrence } from "../chrono/mod.ts";
+import { NaiveDate } from "../chrono/mod.ts";
 import { DateutilTzif } from "../chrono/recurrence/dateutil-tzif.ts";
 import { Fixtures } from "./fixture-runner.deno.ts";
+import { DateutilRecurrence } from "../chrono/recurrence/dateutil.ts";
 
 interface Input {
   lines: string[];
@@ -18,7 +19,7 @@ interface Output {
 
 async function bind(input: Input): Promise<string[]> {
   const dateutilTzids = { [input.tzid]: DateutilTzif.fixed(input.originalOffsetMs) };
-  const pending = Recurrence.fromICalendar(input.lines, { profile: "dateutil", dateutilTzids });
+  const pending = DateutilRecurrence.make({ source: input.lines, tzids: dateutilTzids });
   dateutilTzids[input.tzid] = DateutilTzif.fixed(input.replacementOffsetMs);
   const series = (await pending).exp();
   return series.occurrences({ through: NaiveDate.parse(input.through) }).map(String);

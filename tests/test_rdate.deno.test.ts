@@ -12,7 +12,7 @@
 import { assertEquals } from "@std/assert";
 import { NaiveDate } from "../chrono/naive-date.ts";
 import { ICalendar } from "../chrono/recurrence/ical.ts";
-import { Recurrence } from "../chrono/recurrence/one-rule-recurrence.ts";
+import { RecurrenceRule } from "../chrono/recurrence/recurrence-rule.ts";
 import { RecurrenceComposition } from "../chrono/recurrence/recurrence.ts";
 import { RRule } from "../chrono/recurrence/rrule.ts";
 import { TimezoneRegion } from "../chrono/timezone-region.ts";
@@ -27,7 +27,7 @@ const LA = "America/Los_Angeles";
 async function instants(rules: string[], steps: string[] = ["2026-06-01"]): Promise<string[]> {
   const parsed = await ICalendar.Raw.parse(rules);
   if (parsed.isErr) throw new Error(`rules do not parse: ${rules.join(" ")}`);
-  const recurr = new Recurrence(parsed.asOk()!);
+  const recurr = new RecurrenceRule(parsed.asOk()!);
   const tz = (await TimezoneRegion.get(LA as never))!;
   const gen = await recurr.generateGoogleEvents(tz.toTz(Utc.parse(START)!), tz);
   return steps.flatMap((end) => gen.generateUpToDate(NaiveDate.parse(end)).map((d) => d.toString()));
@@ -77,7 +77,7 @@ Deno.test("an explicit DTSTART RDATE survives RULE_ONLY and is deduplicated unde
   for (const composition of [RecurrenceComposition.of(false), RecurrenceComposition.GOOGLE]) {
     for (const excluded of [false, true]) {
       const rules = [rule, "RDATE:20250114T100000Z", ...(excluded ? ["EXDATE:20250114T100000Z"] : [])];
-      const recurrence = new Recurrence((await ICalendar.Raw.parse(rules)).asOk()!);
+      const recurrence = new RecurrenceRule((await ICalendar.Raw.parse(rules)).asOk()!);
       const generator = await recurrence.generateEvents(start, TimezoneRegion.UTC, composition);
       assertEquals(generator.generateUpToDate(NaiveDate.parse("2025-02-01")).map(String),
         excluded ? expected.slice(1) : expected, composition.name + (excluded ? " excluded" : ""));
@@ -92,7 +92,7 @@ Deno.test("DTSTART matching BYDAY and RDATE is emitted once or excluded in both 
     for (const excluded of [false, true]) {
       const rules = ["RRULE:FREQ=WEEKLY;COUNT=3;BYDAY=TU", "RDATE:20250114T100000Z",
         ...(excluded ? ["EXDATE:20250114T100000Z"] : [])];
-      const recurrence = new Recurrence((await ICalendar.Raw.parse(rules)).asOk()!);
+      const recurrence = new RecurrenceRule((await ICalendar.Raw.parse(rules)).asOk()!);
       const generator = await recurrence.generateEvents(start, TimezoneRegion.UTC, composition);
       assertEquals(generator.generateUpToDate(NaiveDate.parse("2025-02-01")).map(String),
         excluded ? expected.slice(1) : expected, composition.name + (excluded ? " excluded" : ""));

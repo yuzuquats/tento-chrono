@@ -2,7 +2,7 @@
   "measuredOn": "2026-11-19",
   "filterRevision": "a115343",
   "baselineFilterRevision": "baca772ccd8ea1ea012dc55ae3db2eb1743a0e2f",
-  "host": "yuzuquats",
+  "host": "Linux x86-64 benchmark host",
   "cpu": "Intel Core i7-12700K",
   "deno": [
     "deno 2.9.8 (x86_64-unknown-linux-gnu)",

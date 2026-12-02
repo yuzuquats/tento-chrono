@@ -25,8 +25,6 @@ import { Time } from "./time.ts";
 
 export { RRule, type RRuleLike } from "./recurrence/rrule.ts";
 export { ICalendar } from "./recurrence/ical.ts";
-export { DateutilPosixZone } from "./recurrence/dateutil-posix.ts";
-export { DateutilTzif } from "./recurrence/dateutil-tzif.ts";
 export {
   exclusionsOf,
   GoogleEventGenerator,
@@ -39,31 +37,8 @@ export {
   shiftRecurrenceLines,
   splitRdatesAt,
 } from "./recurrence/recurrence-line-edits.ts";
-export { Recurrence } from "./recurrence/one-rule-recurrence.ts";
 export { RecurrenceExpansionLimitError } from "./recurrence/generation-limit.ts";
-export type { DateutilHost } from "./recurrence/dateutil-host.ts";
-export type {
-  DateutilQueryBound,
-  DateutilRecurrenceSet,
-  DateutilSetOptions,
-  DateutilSlice,
-  DateutilXAfterOptions,
-} from "./recurrence/dateutil-set.ts";
-export type {
-  DateutilReplaceOptions,
-  GoogleCalendarInstanceEdit,
-  GraphCalendarViewEdit,
-  ICalendarRecurrenceOptions,
-  ICalendarRecurrenceProfile,
-  RecurrenceOccurrence,
-  RecurrenceProfile,
-  RecurrenceSeries,
-  RecurrenceStart,
-  RruleJsExactNeighbor,
-} from "./recurrence/series.ts";
-export type { DateutilZone } from "./recurrence/dateutil-tzif.ts";
 export type { Exclusions, QueryRange } from "./recurrence/recurrence.ts";
-export type { GraphRecurrenceOptions, GraphRecurringMaster } from "./recurrence/graph.ts";
 export type { RecurrenceShift } from "./recurrence/recurrence-line-edits.ts";
 export { IsoDate } from "./recurrence/iso-date.ts";
 export { ExDate } from "./recurrence/exdate.ts";

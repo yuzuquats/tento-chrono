@@ -1,8 +1,8 @@
-// The shared recurrence modules must stop importing dialect code (phase 2 of
-// chrono-recurrence-layering). Until they all have, this test holds each
-// shared module to the dialect modules it still imports. It fails when a new
-// dialect import appears, and when an allowed one is no longer used, so the
-// allowance only shrinks. `import type` does not count: it loads nothing.
+// The shared recurrence modules import no dialect code (phases 2 and 3 of
+// chrono-recurrence-layering). This test fails when a shared module gains a
+// dialect import, and the allowance it compares against is empty. Should an
+// exception ever be needed, an allowed entry that is no longer used fails too,
+// so the allowance only shrinks. `import type` does not count: it loads nothing.
 import { assertEquals, assertRejects } from "@std/assert";
 import { pathToFileURL } from "node:url";
 
@@ -10,6 +10,8 @@ const dir = new URL("../chrono/recurrence/", import.meta.url);
 
 /** Modules that hold the RFC 5545 core and the shared rule and instance code. */
 const SHARED = [
+  "content-lines.ts",
+  "core.ts",
   "exdate.ts",
   "frequency.ts",
   "generation-limit.ts",
@@ -27,19 +29,16 @@ const SHARED = [
 ];
 
 /**
- * Modules that dispatch to the dialects: the series reader, the old one-rule
- * `Recurrence` with its dialect entry points, and the line-edit helpers that
- * default to Google's composition and timezone names.
+ * The line-edit helpers default to Google's composition and timezone names,
+ * so the shared modules may not load them either.
  */
-const DISPATCH = new Set(["series.ts", "one-rule-recurrence.ts", "recurrence-line-edits.ts"]);
+const DISPATCH = new Set(["recurrence-line-edits.ts"]);
 
 /** Google, dateutil, rrule.js and Graph modules, and the dispatching modules. */
 const isDialect = (name: string) => /^(google|dateutil|rrule-js|graph)/.test(name) || DISPATCH.has(name);
 
-/** Dialect modules each shared module may still import. Remove entries as phase 2 moves them out. */
-const ALLOWED: Record<string, string[]> = {
-  "vtimezone.ts": ["series.ts"],
-};
+/** Dialect modules each shared module may still import. None: every shared module is free of them. */
+const ALLOWED: Record<string, string[]> = {};
 
 /** Dependencies as `deno info --json` reports them; `code` is absent for `import type`. */
 interface ModuleGraph {
@@ -120,4 +119,78 @@ Deno.test("the import scan sees each form a module can load through", async () =
   } finally {
     await Deno.remove(tmp, { recursive: true });
   }
+});
+
+/** Every sibling module an entry reaches: static and dynamic imports and re-exports, transitively. */
+async function reachedFrom(entry: URL): Promise<string[]> {
+  const out = await new Deno.Command(Deno.execPath(), {
+    args: ["info", "--json", entry.href],
+    stdout: "piped",
+    stderr: "piped",
+  }).output();
+  if (!out.success) throw new Error(new TextDecoder().decode(out.stderr));
+  const graph: ModuleGraph = JSON.parse(new TextDecoder().decode(out.stdout));
+  const reached = new Set<string>();
+  const stack = [entry.href];
+  while (stack.length > 0) {
+    const specifier = stack.pop()!;
+    if (reached.has(specifier)) continue;
+    reached.add(specifier);
+    const module = graph.modules.find((m) => m.specifier === specifier);
+    if (module == null || module.error != null) throw new Error(`${specifier} is not in the module graph`);
+    for (const d of module.dependencies ?? []) if (d.code != null) stack.push(d.code.specifier);
+  }
+  return [...reached].filter((s) => s.startsWith(dir.href)).map((s) => s.slice(dir.href.length));
+}
+
+// The per-module scan above sees one hop. The core entry is what a caller
+// loads for RFC 5545 alone, so its whole graph is walked: every module it
+// reaches through static imports, dynamic imports and re-exports.
+Deno.test("the core entry's whole module graph reaches no dialect module", async () => {
+  const local = await reachedFrom(new URL("core.ts", dir));
+  assertEquals(local.includes("rfc5545.ts"), true, "the walk did not reach the RFC engine");
+  assertEquals(local.filter(isDialect), []);
+});
+
+// The package root exports no reader class, and its graph reaches the RFC engine
+// through the core but no vendor reader entry. Of the dialect modules it reaches
+// only the line edits it exports and the Google zone names they use. A vendor
+// reader entry or another of its modules showing up here fails the test.
+Deno.test("mod.ts's whole module graph reaches no vendor reader entry", async () => {
+  const local = await reachedFrom(new URL("../mod.ts", dir));
+  assertEquals(local.includes("rfc5545.ts"), true, "the walk did not reach the RFC engine");
+  assertEquals(local.filter(isDialect).sort(), [
+    "google-timezones.ts",
+    "recurrence-line-edits.ts",
+  ]);
+});
+
+// A dialect entry may load the core and its own modules, never another dialect.
+Deno.test("the Google entry's whole module graph reaches the core and no other reader", async () => {
+  const local = await reachedFrom(new URL("google.ts", dir));
+  assertEquals(local.includes("core.ts"), true, "the walk did not reach the core");
+  assertEquals(local.includes("google-timezones.ts"), true, "the walk did not reach Google's zone names");
+  assertEquals(local.filter((name) => isDialect(name) && !name.startsWith("google")), []);
+});
+
+Deno.test("the rrule.js entry's whole module graph reaches the core and no other reader", async () => {
+  const local = await reachedFrom(new URL("rrule-js.ts", dir));
+  assertEquals(local.includes("core.ts"), true, "the walk did not reach the core");
+  assertEquals(local.includes("rrule-js-calendar.ts"), true, "the walk did not reach rrule.js's calendar");
+  assertEquals(local.filter((name) => isDialect(name) && !name.startsWith("rrule-js")), []);
+});
+
+Deno.test("the dateutil entry's whole module graph reaches the core and no other reader", async () => {
+  const local = await reachedFrom(new URL("dateutil.ts", dir));
+  assertEquals(local.includes("core.ts"), true, "the walk did not reach the core");
+  assertEquals(local.includes("dateutil-set.ts"), true, "the walk did not reach dateutil's set traversal");
+  assertEquals(local.includes("dateutil-tzif-data.ts"), true, "the walk did not reach dateutil's bundled TZif data");
+  assertEquals(local.filter((name) => isDialect(name) && !name.startsWith("dateutil")), []);
+});
+
+Deno.test("the Graph entry's whole module graph reaches the core and no other reader", async () => {
+  const local = await reachedFrom(new URL("graph.ts", dir));
+  assertEquals(local.includes("core.ts"), true, "the walk did not reach the core");
+  assertEquals(local.includes("graph-windows-zones.ts"), true, "the walk did not reach Graph's zone table");
+  assertEquals(local.filter((name) => isDialect(name) && !name.startsWith("graph")), []);
 });

@@ -1,4 +1,4 @@
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use std::ops::Range;
 
 /// Extension trait for `Range<NaiveDate>` to iterate through dates
@@ -16,6 +16,7 @@ pub struct DaysBetweenIter {
 impl Iterator for DaysBetweenIter {
   type Item = NaiveDate;
 
+  #[inline]
   fn next(&mut self) -> Option<Self::Item> {
     if let Some(current) = self.current {
       // If we've reached the end, stop iterating
@@ -33,6 +34,43 @@ impl Iterator for DaysBetweenIter {
     } else {
       None
     }
+  }
+
+  #[inline]
+  fn fold<B, F>(self, mut accumulator: B, mut f: F) -> B
+  where
+    F: FnMut(B, Self::Item) -> B,
+  {
+    let Some(mut anchor) = self.current else {
+      return accumulator;
+    };
+    while anchor < self.end {
+      let final_year = anchor.year() == self.end.year();
+      let limit = if final_year {
+        self.end.ordinal()
+      } else {
+        366 + u32::from(anchor.leap_year())
+      };
+      let mut ordinal = anchor.ordinal();
+      // Dates in this batch share the year. Each ordinal can be
+      // resolved independently while still passing dates to f in order.
+      while ordinal + 7 < limit {
+        for offset in 0..8 {
+          accumulator = f(accumulator, anchor.with_ordinal(ordinal + offset).unwrap());
+        }
+        ordinal += 8;
+      }
+      while ordinal < limit {
+        accumulator = f(accumulator, anchor.with_ordinal(ordinal).unwrap());
+        ordinal += 1;
+      }
+      if final_year {
+        break;
+      }
+      // The end is in a later year, so this January 1 is representable.
+      anchor = NaiveDate::from_yo_opt(anchor.year() + 1, 1).unwrap();
+    }
+    accumulator
   }
 }
 
@@ -67,6 +105,30 @@ mod tests {
     assert_eq!(dates[2], NaiveDate::from_ymd_opt(2023, 1, 3).unwrap());
     assert_eq!(dates[3], NaiveDate::from_ymd_opt(2023, 1, 4).unwrap());
     assert_eq!(dates[4], NaiveDate::from_ymd_opt(2023, 1, 5).unwrap());
+  }
+
+  #[test]
+  fn fold_matches_successive_dates_after_partial_consumption() {
+    let first = NaiveDate::from_ymd_opt(-200, 1, 1).unwrap();
+    let last = NaiveDate::from_ymd_opt(200, 1, 1).unwrap();
+    for range in [
+      first..last,
+      NaiveDate::MIN..NaiveDate::MIN + chrono::Days::new(820),
+      NaiveDate::MAX - chrono::Days::new(821)..NaiveDate::MAX,
+      first..first,
+      last..first,
+    ] {
+      let mut days = range.days_between_iter();
+      for _ in 0..7 {
+        days.next();
+      }
+      let mut expected = DaysBetweenIter {
+        current: days.current,
+        end: days.end,
+      };
+      days.fold((), |(), date| assert_eq!(expected.next(), Some(date)));
+      assert_eq!(expected.next(), None);
+    }
   }
 
   #[test]

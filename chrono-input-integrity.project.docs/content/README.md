@@ -18,4 +18,10 @@ Regression tests cover the five examples, and the full Deno suite checks calenda
 - CI-2 (agent-chosen, pending operator review). Naive timestamps accept one to three fractional digits and the legacy UTC marker used by formula callers. Numeric offsets are rejected because the type carries no timezone. Supporting finer precision would require a rounding policy and a midnight-carry fixture. The parser and its focused test contain the policy.
 - CI-3 (agent-chosen, pending operator review). The public clamp returns an empty range at a fragment boundary. That preserves its return type for callers that read endpoints directly. Windowed display retains its existing overnight extension when the fragment reaches next midnight and there is no explicit partial end. Returning an optional range instead would require migrating callers. The clipping helpers and focused tests contain both behaviors.
 
-The implementation commit uses Change-Id `I0095bcddb39f4e878e35e2d84b412809`. All six focused regressions pass. Deno type checking, 96 documentation tests, and 686 suite tests with 202 steps passed with seven existing ignores. The 69 targeted Calendar and formula tests passed against the owner checkout. The implementation is local and ready for publication review.
+The implementation commit uses Change-Id `I0095bcddb39f4e878e35e2d84b412809`. All six focused regressions pass. Deno type checking, 96 documentation tests, and 686 suite tests with 202 steps passed with seven existing ignores. The 69 targeted Calendar and formula tests passed against the owner checkout.
+
+## Publication
+
+GitHub `origin/master` was fast-forwarded and verified at `d0fb45ca417db32c7f01de6bb3959274bda545ec`. The two published commits are `fd5ea81` (plan, Change-Id `I91aa45c1b0054b28b93121770bc919ad`) and `d0fb45c` (fix, Change-Id `I0095bcddb39f4e878e35e2d84b412809`).
+
+An independent reviewer cleared the exact publication tree. Its clean export passed Deno type checking, 96 documentation tests and 686 suite tests. The five existing benchmark and record drafts remain local.

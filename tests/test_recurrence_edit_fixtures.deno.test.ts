@@ -1,5 +1,5 @@
 import { assertEquals } from "@std/assert";
-import { DateTime, Recurrence, TimezoneRegion, Tzname } from "../chrono/mod.ts";
+import { DateTime, TimezoneRegion, Tzname } from "../chrono/mod.ts";
 import { resolveGoogleDateTimezone } from "../chrono/recurrence/google-timezones.ts";
 import { ICalendar } from "../chrono/recurrence/ical.ts";
 import {
@@ -12,6 +12,7 @@ import { isExcludedInstance } from "../chrono/recurrence/recurrence.ts";
 import { RRule } from "../chrono/recurrence/rrule.ts";
 import { Fixtures } from "./fixture-runner.deno.ts";
 import { installTimezoneLoader } from "./utils.deno.ts";
+import { readGoogle } from "./recurrence-readers.deno.ts";
 
 type Edit =
   | {
@@ -67,7 +68,7 @@ Fixtures.load<
       }
       const raw = (await ICalendar.Raw.parse(edit.lines, false, regions)).exp();
       const written = raw.toString().split("\n");
-      (await Recurrence.fromICalendar(written, { profile: "google" })).exp();
+      (await readGoogle(written)).exp();
       return written;
     }
     const timezone = edit.timezone == null

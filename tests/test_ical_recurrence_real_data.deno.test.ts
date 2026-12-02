@@ -1,7 +1,7 @@
 import { DateTime } from "../chrono/datetime.ts";
 import { NaiveDate } from "../chrono/naive-date.ts";
 import { ICalendar } from "../chrono/recurrence/ical.ts";
-import { Recurrence } from "../chrono/recurrence/one-rule-recurrence.ts";
+import { RecurrenceRule } from "../chrono/recurrence/recurrence-rule.ts";
 import { TimezoneRegion } from "../chrono/timezone-region.ts";
 import { Tzname, Utc } from "../chrono/timezone.ts";
 import { installTimezoneLoader } from "./utils.deno.ts";
@@ -31,7 +31,7 @@ function parseUtc(s: string): DateTime<Utc> {
 
 class RecurrenceTestCase {
   constructor(
-    readonly recurr: Recurrence,
+    readonly recurr: RecurrenceRule,
     readonly queryStart: NaiveDate,
     readonly queryEnd: NaiveDate,
     readonly recordedInstances: DateTime<Utc>[],
@@ -45,7 +45,7 @@ class RecurrenceTestCase {
     const ical = await ICalendar.Raw.parse(raw.event.rules);
     if (ical.isErr) throw new Error("couldn't parse rules");
 
-    const recurr = new Recurrence(ical.asOk()!);
+    const recurr = new RecurrenceRule(ical.asOk()!);
 
     // Get timezone from RRULE or from event time_zone field
     let timezone = await recurr.timezone();

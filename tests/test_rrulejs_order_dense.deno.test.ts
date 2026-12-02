@@ -1,6 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
-import { NaiveDate, Recurrence } from "../chrono/mod.ts";
+import { NaiveDate } from "../chrono/mod.ts";
 import { Fixtures } from "./fixture-runner.deno.ts";
+import { RruleJsRecurrence } from "../chrono/recurrence/rrule-js.ts";
 
 const hours = Array.from({ length: 24 }, (_, i) => 23 - i).join(",");
 const minutes = Array.from({ length: 30 }, (_, i) => 2 * i).join(",");
@@ -13,7 +14,7 @@ Fixtures.load<
   { count: number; first?: string; last?: string; sha256: string }
 >(dir, "test_rrulejs_order_dense").run(
   async ({ start, through }) => {
-    const series = (await Recurrence.fromICalendar([`DTSTART:${start}`, rule], { profile: "rrule-js" })).exp();
+    const series = (await RruleJsRecurrence.make({ source: [`DTSTART:${start}`, rule] })).exp();
     const day = NaiveDate.parse(through);
     const began = performance.now();
     const events = series.occurrences({ through: day });
@@ -34,12 +35,15 @@ Fixtures.load<
 Deno.test("a resumed rrule.js cursor returns an early candidate after the read floor", async () => {
   // BYSETPOS visits noon on January 1 before 11:00. The first read returns noon
   // alone; 11:00 arrives after it and belongs to the next read.
-  const series = (await Recurrence.fromICalendar([
-    "DTSTART:20240101T000000Z",
-    "RRULE:FREQ=WEEKLY;BYDAY=MO,FR;BYHOUR=11,12;BYSETPOS=4,2,365,366,1;COUNT=3",
-    "EXDATE:20240105T120000Z",
-  ], { profile: "rrule-js", rruleJsHostTimeZone: "UTC" })).exp();
-  const generator = series.generator();
+  const series = (await RruleJsRecurrence.make({
+    source: [
+      "DTSTART:20240101T000000Z",
+      "RRULE:FREQ=WEEKLY;BYDAY=MO,FR;BYHOUR=11,12;BYSETPOS=4,2,365,366,1;COUNT=3",
+      "EXDATE:20240105T120000Z",
+    ],
+    hostTimeZone: "UTC",
+  })).exp();
+  const generator = series.cursor();
   const read = (day: string) => generator.generateUpToDate(NaiveDate.parse(day)).map(String);
   assertEquals(read("2024-01-01"), ["2024-01-01T12:00:00Z"]);
   assertEquals(read("2024-01-05"), ["2024-01-01T11:00:00Z"]);

@@ -4,7 +4,7 @@ import { NaiveDateTime } from "../naive-datetime.ts";
 import { Time } from "../time.ts";
 import { RecurrenceExpansionLimitError } from "./generation-limit.ts";
 import { ICalDateLine } from "./ical-date-line.ts";
-import type { RecurrenceOccurrence } from "./series.ts";
+import type { Recurrence } from "./core.ts";
 import { TimezoneRegion } from "../timezone-region.ts";
 import type { Tzname } from "../timezone.ts";
 import {
@@ -503,7 +503,7 @@ function explicitKind(line: ICalDateLine, index: number) {
 
 function* explicitStarts(
   lines: readonly ICalDateLine[],
-): Generator<RecurrenceOccurrence> {
+): Generator<Recurrence.Occurrence> {
   for (const line of lines) {
     for (const [i, value] of line.dates.entries()) {
       const kind = explicitKind(line, i);
@@ -544,7 +544,7 @@ export function filterDateLineValues(
   return result;
 }
 
-function occurrenceKey(value: RecurrenceOccurrence): string {
+function occurrenceKey(value: Recurrence.Occurrence): string {
   if (value instanceof DateTime) return "instant:" + value.mse;
   if (value instanceof NaiveDateTime) return "floating:" + value.mse;
   return "date:" + value.dse;
@@ -554,11 +554,11 @@ function occurrenceKey(value: RecurrenceOccurrence): string {
 export function rfcDateSetGenerator(
   rdates: readonly ICalDateLine[],
   exdates: readonly ICalDateLine[],
-  ruleStarts: (through: NaiveDate) => RecurrenceOccurrence[],
+  ruleStarts: (through: NaiveDate) => Recurrence.Occurrence[],
   generationLimit?: number,
 ) {
   const exclusions = new Set([...explicitStarts(exdates)].map(occurrenceKey));
-  const inclusions = new Map<string, RecurrenceOccurrence>();
+  const inclusions = new Map<string, Recurrence.Occurrence>();
   for (const value of explicitStarts(rdates)) {
     const key = occurrenceKey(value);
     if (!exclusions.has(key)) inclusions.set(key, value);
@@ -568,11 +568,11 @@ export function rfcDateSetGenerator(
   let total = 0;
   let failure: Error | undefined;
   return {
-    generateUpToDate(through: NaiveDate): RecurrenceOccurrence[] {
+    generateUpToDate(through: NaiveDate): Recurrence.Occurrence[] {
       if (failure != null) throw failure;
       try {
         const end = (through.dse + 1) * Time.MS_PER_DAY;
-        const starts = new Map<string, RecurrenceOccurrence>();
+        const starts = new Map<string, Recurrence.Occurrence>();
         for (const value of ruleStarts(through)) {
           starts.set(occurrenceKey(value), value);
         }

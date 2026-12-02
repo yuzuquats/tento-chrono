@@ -13,7 +13,7 @@
 import { assertEquals } from "@std/assert";
 import { NaiveDate } from "../chrono/naive-date.ts";
 import { ICalendar } from "../chrono/recurrence/ical.ts";
-import { Recurrence } from "../chrono/recurrence/one-rule-recurrence.ts";
+import { RecurrenceRule } from "../chrono/recurrence/recurrence-rule.ts";
 import { TimezoneRegion } from "../chrono/timezone-region.ts";
 import { Utc } from "../chrono/timezone.ts";
 import { installTimezoneLoader } from "./utils.deno.ts";
@@ -23,7 +23,7 @@ installTimezoneLoader();
 async function instants(rules: string[], start: string, zone: string, until = "2026-03-20"): Promise<string[]> {
   const parsed = await ICalendar.Raw.parse(rules);
   if (parsed.isErr) throw new Error(`rules do not parse: ${rules.join(" ")}`);
-  const recurr = new Recurrence(parsed.asOk()!);
+  const recurr = new RecurrenceRule(parsed.asOk()!);
   const tz = await TimezoneRegion.get(zone as never);
   if (tz == null) throw new Error(`no zone ${zone}`);
   const s = Utc.parse(start);
@@ -67,11 +67,11 @@ Deno.test("EXDATE;VALUE=DATE removes every instance of that local day, DTSTART's
 
 Deno.test("an EXDATE on DTSTART's day at another time keeps DTSTART", async () => {
   const parsed = await ICalendar.Raw.parse(["RRULE:FREQ=DAILY;COUNT=3", "EXDATE:20260309T200000Z"]);
-  const recurr = new Recurrence(parsed.asOk()!);
+  const recurr = new RecurrenceRule(parsed.asOk()!);
   const tz = (await TimezoneRegion.get(LA as never))!;
   const gen = await recurr.generateGoogleEvents(tz.toTz(Utc.parse(START)!), tz);
   assertEquals(gen.startDateExcluded, false);
-  const exact = await new Recurrence((await ICalendar.Raw.parse(["RRULE:FREQ=DAILY;COUNT=3", "EXDATE:20260309T160000Z"])).asOk()!)
+  const exact = await new RecurrenceRule((await ICalendar.Raw.parse(["RRULE:FREQ=DAILY;COUNT=3", "EXDATE:20260309T160000Z"])).asOk()!)
     .generateGoogleEvents(tz.toTz(Utc.parse(START)!), tz);
   assertEquals(exact.startDateExcluded, true);
 });

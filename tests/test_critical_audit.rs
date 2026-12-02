@@ -36,6 +36,34 @@ fn weeks_at_max_are_inclusive_and_exhausted() {
 }
 
 #[test]
+fn week_pairs_match_signed_day_steps_at_rollovers_and_date_limits() {
+  let week = |date: NaiveDate| {
+    let iso = date.iso_week();
+    PartialDate::Yw { yr: iso.year(), week: iso.week() }
+  };
+  for (start, end) in [
+    (NaiveDate::MIN, NaiveDate::MIN + Duration::days(14)),
+    (NaiveDate::from_ymd_opt(-200, 1, 1).unwrap(), NaiveDate::from_ymd_opt(200, 1, 1).unwrap()),
+    (NaiveDate::from_ymd_opt(2020, 12, 28).unwrap(), NaiveDate::from_ymd_opt(2021, 1, 4).unwrap()),
+    (NaiveDate::MAX - Duration::days(14), NaiveDate::MAX),
+  ] {
+    let mut cursor = start
+      .checked_sub_signed(Duration::days(start.weekday().num_days_from_monday().into()))
+      .unwrap_or(NaiveDate::MIN);
+    let mut actual = PartialDate::iter_weeks(start..end);
+    while cursor <= end {
+      let days = 7 - cursor.weekday().num_days_from_monday();
+      let next = cursor.checked_add_signed(Duration::days(days.into()));
+      assert_eq!(actual.next(), Some((week(cursor), week(next.unwrap_or(cursor)))));
+      let Some(next) = next else { break };
+      cursor = next;
+    }
+    assert_eq!(actual.next(), None);
+    assert_eq!(actual.next(), None);
+  }
+}
+
+#[test]
 fn civil_month_arithmetic_accepts_extreme_deltas() {
   use tento_chrono::date_unit::{DateUnit, DateUnitType};
   use tento_chrono::year_month_day::YearMonthDay;
@@ -65,4 +93,71 @@ fn checked_civil_month_arithmetic_rejects_unrepresentable_years() {
   let last = YearMonthDay { yr: i32::MAX, mth1: 12, day1: 1 };
   assert!(first.add(&DateUnit { ty: DateUnitType::Months, value: -1 }).is_none());
   assert!(last.add(&DateUnit { ty: DateUnitType::Months, value: 1 }).is_none());
+}
+
+#[test]
+fn signed_day_and_week_shifts_match_checked_dates() {
+  use tento_chrono::date_unit::{DateUnit, DateUnitType};
+  use tento_chrono::year_month_day::YearMonthDay;
+
+  let check = |yr, mth1, day1| {
+    let civil = YearMonthDay { yr, mth1, day1 };
+    let days = [
+      i32::MIN, -366, -31, -29, -28, -17, -7, -1, 0, 1, 7, 17, 28, 29, 31, 366, i32::MAX,
+    ];
+    let weeks = [i32::MIN, -4, -3, -1, 0, 1, 3, 4, i32::MAX];
+    let shifts = days.into_iter().map(|value| (DateUnitType::Days, value, i64::from(value)))
+      .chain(weeks.into_iter().map(|value| (DateUnitType::Weeks, value, i64::from(value) * 7)));
+    for (ty, value, days) in shifts {
+      let expected = NaiveDate::from_ymd_opt(yr, mth1, day1)
+        .and_then(|date| date.checked_add_signed(Duration::days(days)));
+      let actual = civil.add(&DateUnit { ty, value })
+        .map(|date| date.to_nd().expect("a day shift must return a valid date"));
+      assert_eq!(actual, expected, "{yr}-{mth1}-{day1} shifted by {days} days");
+    }
+  };
+
+  for year in -200..200 {
+    for month in 1..=12 {
+      for day in 0..=32 {
+        check(year, month, day);
+      }
+    }
+  }
+  for date in [NaiveDate::MIN, NaiveDate::MAX] {
+    check(date.year(), date.month(), date.day());
+  }
+  for (year, month, day) in [
+    (NaiveDate::MIN.year() - 1, 12, 31),
+    (NaiveDate::MAX.year() + 1, 1, 1),
+    (2024, 0, 1),
+    (2024, 13, 1),
+    (2024, u32::MAX, 1),
+    (2024, 1, u32::MAX),
+  ] {
+    check(year, month, day);
+  }
+}
+
+#[test]
+fn long_civil_shifts_reach_both_date_limits() {
+  use tento_chrono::date_unit::{DateUnit, DateUnitType};
+  use tento_chrono::year_month_day::YearMonthDay;
+
+  for start in [
+    NaiveDate::MIN,
+    NaiveDate::from_ymd_opt(-1, 12, 31).unwrap(),
+    NaiveDate::from_ymd_opt(0, 2, 29).unwrap(),
+    NaiveDate::from_ymd_opt(2000, 3, 1).unwrap(),
+    NaiveDate::MAX,
+  ] {
+    let fields = YearMonthDay { yr: start.year(), mth1: start.month(), day1: start.day() };
+    for limit in [NaiveDate::MIN, NaiveDate::MAX] {
+      let days = i32::try_from(limit.signed_duration_since(start).num_days()).unwrap();
+      let actual = fields.add(&DateUnit { ty: DateUnitType::Days, value: days });
+      assert_eq!(actual.and_then(|date| date.to_nd()), Some(limit));
+      let past = days + if limit == NaiveDate::MIN { -1 } else { 1 };
+      assert!(fields.add(&DateUnit { ty: DateUnitType::Days, value: past }).is_none());
+    }
+  }
 }

@@ -3,21 +3,26 @@
 // imports statically. Chunks reached only through `import()` are lazy and are
 // not counted.
 //
-// A deep import must not reach the recurrence series, the Graph Windows zone
-// table or the bundled dateutil TZif data. An import from mod.ts may still
-// reach the series (see the mod.ts case), but the two payloads that are loaded
-// through `import()` today must stay lazy. Every case has a byte budget, so a
-// new import from the barrel or from a dialect module fails here instead of
-// silently growing every consumer's bundle.
+// A deep import must not reach the Graph Windows zone table or the bundled
+// dateutil TZif data, and only the Google, rrule.js, dateutil and Graph
+// entries reach their readers. mod.ts bundles no reader at all, eager or
+// lazy. Every case has a byte budget, so a new import from the barrel or from
+// a dialect module fails here instead of silently growing every consumer's
+// bundle.
 import { assert, assertEquals } from "@std/assert";
 
 const chrono = new URL("../chrono/", import.meta.url).href;
 
 /** Strings that only the named module contains. */
 const MARKERS = {
-  series: ["recurrence/series.ts", "2099-12-31T23:59:59.999Z"],
-  graphWindowsZones: ["recurrence/graph-windows-zones.ts", "Afghanistan Standard Time"],
-  dateutilTzifData: ["recurrence/dateutil-tzif-data.ts", "Africa/Addis_Ababa"],
+  google: ["recurrence/google.ts", "2099-12-31T23:59:59.999Z"],
+  rruleJs: ["recurrence/rrule-js.ts", "Invalid time zone specified: "],
+  dateutil: ["recurrence/dateutil.ts", "Invalid dateutil replacement field: "],
+  // graph.ts names every Windows zone too, and timezone-links.ts every IANA
+  // name, so these markers are a zone-table pair and a TZif block.
+  graphWindowsZones: ["recurrence/graph-windows-zones.ts", '["Aus Central W. Standard Time","Australia/Eucla"]'],
+  dateutilTzifData: ["recurrence/dateutil-tzif-data.ts", "VFppZjIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAgAAA"],
+  core: ["recurrence/core.ts", "VTIMEZONE table does not cover DTSTART"],
 } as const;
 type Marker = keyof typeof MARKERS;
 
@@ -28,6 +33,8 @@ interface Case {
   forbidden: Marker[];
   /** Modules that must still be bundled, in lazy chunks. */
   lazy?: Marker[];
+  /** Modules no chunk may contain, eager or lazy. */
+  absent?: Marker[];
   /** Minified eager bytes allowed, set a little above the measured size. */
   budget: number;
 }
@@ -36,27 +43,81 @@ const CASES: Case[] = [
   {
     name: "NaiveDate from naive-date.ts",
     source: `import { NaiveDate } from "${chrono}naive-date.ts";\nconsole.log(NaiveDate.parse("2026-01-01"));\n`,
-    forbidden: ["series", "graphWindowsZones", "dateutilTzifData"],
+    forbidden: ["graphWindowsZones", "dateutilTzifData"],
     budget: 72_000,
   },
   {
     name: "RRule.parse from recurrence/rrule.ts",
     source: `import { RRule } from "${chrono}recurrence/rrule.ts";\nconsole.log(RRule.parse("RRULE:FREQ=DAILY;COUNT=3"));\n`,
-    forbidden: ["series", "graphWindowsZones", "dateutilTzifData"],
+    forbidden: ["graphWindowsZones", "dateutilTzifData"],
     budget: 100_000,
   },
   {
-    // Measured at 288,540 bytes. Three things each keep the series eager, and
-    // removing any one alone saves at most 100 KB: TS value namespaces, the
-    // symbol-keyed static method on RecurrenceSeries, and the core's
-    // `import("./graph.ts")`, whose dependencies are also statically reachable
-    // from mod.ts, so a splitting bundler puts their live code in chunks the
-    // entry imports. The budget tightens when mod.ts stops importing dialects.
+    // Measured at 160,936 bytes: the RFC 5545 reader through the core entry,
+    // with no dialect loaded.
+    name: "Rfc5545Recurrence from recurrence/core.ts",
+    source: `import { ContentLines, Rfc5545Recurrence } from "${chrono}recurrence/core.ts";
+const lines = ContentLines.make(["DTSTART:20260105T090000Z", "RRULE:FREQ=WEEKLY;COUNT=2"]).exp();
+console.log(await Rfc5545Recurrence.make({ lines }));\n`,
+    forbidden: ["google", "rruleJs", "dateutil", "graphWindowsZones", "dateutilTzifData"],
+    budget: 165_000,
+  },
+  {
+    // Measured at 204,782 bytes: the Graph reader with its Windows zone table
+    // and zone rules.
+    name: "GraphRecurrence from recurrence/graph.ts",
+    source: `import { GraphRecurrence } from "${chrono}recurrence/graph.ts";
+console.log(await GraphRecurrence.make({
+  start: { dateTime: "2026-01-05T09:00:00", timeZone: "UTC" },
+  recurrence: {
+    pattern: { type: "daily", interval: 1 },
+    range: { type: "numbered", startDate: "2026-01-05", numberOfOccurrences: 2 },
+  },
+}));\n`,
+    forbidden: ["google", "rruleJs", "dateutil", "dateutilTzifData"],
+    budget: 210_000,
+  },
+  {
+    // Measured at 189,169 bytes: the Google reader with its zone names and
+    // Julian calendar.
+    name: "GoogleRecurrence from recurrence/google.ts",
+    source: `import { ContentLines } from "${chrono}recurrence/core.ts";
+import { GoogleRecurrence } from "${chrono}recurrence/google.ts";
+const lines = ContentLines.make(["RRULE:FREQ=WEEKLY;COUNT=2"]).exp();
+console.log(await GoogleRecurrence.make({ lines, dtstart: { dateTime: "2026-01-05T09:00:00", timeZone: "UTC" } }));\n`,
+    forbidden: ["rruleJs", "dateutil", "graphWindowsZones", "dateutilTzifData"],
+    budget: 195_000,
+  },
+  {
+    // Measured at 189,785 bytes: the rrule.js reader with its calendar, its own
+    // content-line reader and the shared generator.
+    name: "RruleJsRecurrence from recurrence/rrule-js.ts",
+    source: `import { RruleJsRecurrence } from "${chrono}recurrence/rrule-js.ts";
+console.log(await RruleJsRecurrence.make({ source: ["DTSTART:20260105T090000Z", "RRULE:FREQ=WEEKLY;COUNT=2"] }));\n`,
+    forbidden: ["google", "dateutil", "graphWindowsZones", "dateutilTzifData"],
+    budget: 195_000,
+  },
+  {
+    // Measured at 210,747 bytes: the dateutil reader with its set traversal,
+    // clock, POSIX and TZif readers. Its date reader and bundled TZif data
+    // stay lazy.
+    name: "DateutilRecurrence from recurrence/dateutil.ts",
+    source: `import { DateutilRecurrence } from "${chrono}recurrence/dateutil.ts";
+console.log(await DateutilRecurrence.make({ source: ["DTSTART:20260105T090000Z", "RRULE:FREQ=WEEKLY;COUNT=2"] }));\n`,
+    forbidden: ["google", "rruleJs", "graphWindowsZones", "dateutilTzifData"],
+    lazy: ["dateutilTzifData"],
+    budget: 215_000,
+  },
+  {
+    // Measured at 144,923 bytes. mod.ts exports no reader, so no reader is
+    // bundled even lazily; its only lazy chunk is the IANA link table. While
+    // mod.ts still exported the series it was 179,020 bytes, and earlier, when
+    // the one-rule Recurrence imported the Graph reader, 295,891.
     name: "NaiveDate from mod.ts",
     source: `import { NaiveDate } from "${chrono}mod.ts";\nconsole.log(NaiveDate.parse("2026-01-01"));\n`,
-    forbidden: ["graphWindowsZones", "dateutilTzifData"],
-    lazy: ["graphWindowsZones", "dateutilTzifData"],
-    budget: 295_000,
+    forbidden: ["google", "rruleJs", "dateutil", "graphWindowsZones", "dateutilTzifData"],
+    absent: ["google", "rruleJs", "dateutil", "graphWindowsZones", "dateutilTzifData"],
+    budget: 150_000,
   },
 ];
 
@@ -111,6 +172,8 @@ for (const c of CASES) {
     assert(reached.length === 0, `${c.name} loads ${reached.join(", ")} up front`);
     const missing = (c.lazy ?? []).filter((m) => !lazy.includes(MARKERS[m][1])).map((m) => MARKERS[m][0]);
     assert(missing.length === 0, `${c.name} no longer bundles ${missing.join(", ")} in a lazy chunk`);
+    const bundled = (c.absent ?? []).filter((m) => lazy.includes(MARKERS[m][1])).map((m) => MARKERS[m][0]);
+    assert(bundled.length === 0, `${c.name} bundles ${bundled.join(", ")} in a lazy chunk`);
     assert(eagerBytes <= c.budget, `${c.name} is ${eagerBytes} eager bytes, over its ${c.budget}-byte budget`);
   });
 }
@@ -146,4 +209,30 @@ console.log(used);
   const kept = ["VALUE_NAMESPACE_CLASS", "VALUE_NAMESPACE_MEMBER", "TYPE_NAMESPACE_CLASS", "MODULE_NAMESPACE_MEMBER", "USED_EXPORT"]
     .filter((s) => eager.includes(s));
   assertEquals(kept, ["VALUE_NAMESPACE_CLASS", "VALUE_NAMESPACE_MEMBER", "USED_EXPORT"]);
+});
+
+// A side-effect-only import of the core entry keeps what its imports keep for
+// their own TS value namespaces (the CRL-4 cost), and nothing of the core
+// itself: no class in it has a computed member key or a static initializer
+// with effects. The comparison bundle imports each of the core's direct
+// imports for effect, read from Deno's module graph so it follows the core.
+Deno.test("eager bundle: a side-effect import of the core entry adds nothing of its own", async () => {
+  const core = new URL("recurrence/core.ts", chrono);
+  const out = await new Deno.Command(Deno.execPath(), {
+    args: ["info", "--json", core.href],
+    stdout: "piped",
+    stderr: "piped",
+  }).output();
+  if (!out.success) throw new Error(new TextDecoder().decode(out.stderr));
+  const graph: { modules: { specifier: string; dependencies?: { code?: { specifier: string } }[] }[] } =
+    JSON.parse(new TextDecoder().decode(out.stdout));
+  const imports = (graph.modules.find((m) => m.specifier === core.href)?.dependencies ?? [])
+    .map((d) => d.code?.specifier)
+    .filter((s): s is string => s != null);
+  assert(imports.length > 0, "the core's imports were not read");
+  const effect = (specifiers: string[]) => specifiers.map((s) => `import "${s}";\n`).join("");
+  const alone = await bundle({ "entry.ts": effect([core.href]) }, "entry.ts");
+  const deps = await bundle({ "entry.ts": effect(imports) }, "entry.ts");
+  assert(!alone.eager.includes(MARKERS.core[1]), "the core's classes survive a side-effect import");
+  assertEquals(alone.eagerBytes, deps.eagerBytes);
 });

@@ -7,7 +7,7 @@
 import { assertEquals } from "@std/assert";
 import { NaiveDate } from "../chrono/naive-date.ts";
 import { ICalendar } from "../chrono/recurrence/ical.ts";
-import { Recurrence } from "../chrono/recurrence/one-rule-recurrence.ts";
+import { RecurrenceRule } from "../chrono/recurrence/recurrence-rule.ts";
 import { shiftRecurrenceLines } from "../chrono/recurrence/recurrence-line-edits.ts";
 import { TimezoneRegion } from "../chrono/timezone-region.ts";
 import { Utc } from "../chrono/timezone.ts";
@@ -70,7 +70,7 @@ Deno.test("a deleted occurrence stays deleted when the whole series moves by an 
   const zone = await la();
   const lines = ["RRULE:FREQ=DAILY;COUNT=4", "EXDATE:20260310T090000"]; // 09:00 PDT on the 10th deleted
   const expand = async (rules: string[], start: string) => {
-    const recurr = new Recurrence((await ICalendar.Raw.parse(rules)).asOk()!);
+    const recurr = new RecurrenceRule((await ICalendar.Raw.parse(rules)).asOk()!);
     const gen = await recurr.generateGoogleEvents(zone.toTz(Utc.parse(start)!), zone);
     return gen.generateUpToDate(NaiveDate.parse("2026-03-20")).map((d) => d.mse);
   };

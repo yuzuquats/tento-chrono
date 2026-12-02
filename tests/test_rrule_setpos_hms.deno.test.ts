@@ -1,21 +1,21 @@
 /**
  * BYSETPOS and the time parts through the public generators: the date
- * generator (`Recurrence.generate`) and the instant generator
+ * generator (`RecurrenceRule.generate`) and the instant generator
  * (`generateGoogleEvents`), across a DST change. Plus BYDAY over a month,
  * which used to miss the 31st.
  */
 import { assertEquals } from "@std/assert";
 import { naivedate } from "../chrono/mod.ts";
 import { ICalendar } from "../chrono/recurrence/ical.ts";
-import { Recurrence } from "../chrono/recurrence/one-rule-recurrence.ts";
+import { RecurrenceRule } from "../chrono/recurrence/recurrence-rule.ts";
 import { TimezoneRegion } from "../chrono/timezone-region.ts";
 import { Utc } from "../chrono/timezone.ts";
 import { installTimezoneLoader } from "./utils.deno.ts";
 
 installTimezoneLoader();
 
-async function recurrence(lines: string[]): Promise<Recurrence> {
-  return new Recurrence((await ICalendar.Raw.parse(lines)).exp());
+async function recurrence(lines: string[]): Promise<RecurrenceRule> {
+  return new RecurrenceRule((await ICalendar.Raw.parse(lines)).exp());
 }
 
 Deno.test("MONTHLY;BYDAY includes the 31st", async () => {

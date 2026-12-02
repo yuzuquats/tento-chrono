@@ -13,7 +13,7 @@ import { assert, assertEquals } from "@std/assert";
 import { DateTime } from "../chrono/datetime.ts";
 import { NaiveDate } from "../chrono/naive-date.ts";
 import { ICalendar } from "../chrono/recurrence/ical.ts";
-import { Recurrence } from "../chrono/recurrence/one-rule-recurrence.ts";
+import { RecurrenceRule } from "../chrono/recurrence/recurrence-rule.ts";
 import { RecurrenceComposition } from "../chrono/recurrence/recurrence.ts";
 import { TimezoneRegion } from "../chrono/timezone-region.ts";
 import { Tzname, Utc } from "../chrono/timezone.ts";
@@ -46,7 +46,7 @@ async function fixture(name: string): Promise<Fixture> {
 
 /** The fixture's instances in its query range, generated with `composition` (the real-data runner's reading). */
 async function generated(f: Fixture, composition: RecurrenceComposition): Promise<string[]> {
-  const recurr = new Recurrence((await ICalendar.Raw.parse(f.event.rules)).asOk()!);
+  const recurr = new RecurrenceRule((await ICalendar.Raw.parse(f.event.rules)).asOk()!);
   const tz = (await recurr.timezone()) ?? (f.event.time_zone ? await TimezoneRegion.get(f.event.time_zone) : null);
   const start = DateTime.fromRfc3339(f.event.start).asOk()!;
   const gen = await recurr.generateEvents(start, tz, composition);
@@ -88,7 +88,7 @@ Deno.test("a DTSTART that matches the rule: both compositions give exactly COUNT
 });
 
 Deno.test("generateGoogleEvents is the GOOGLE composition; the old flag maps onto the two", async () => {
-  const recurr = new Recurrence((await ICalendar.Raw.parse(["RRULE:FREQ=DAILY;COUNT=2"])).asOk()!);
+  const recurr = new RecurrenceRule((await ICalendar.Raw.parse(["RRULE:FREQ=DAILY;COUNT=2"])).asOk()!);
   const gen = await recurr.generateGoogleEvents(TimezoneRegion.UTC.toTz(Utc.parse("2026-01-05T09:00:00Z")!), TimezoneRegion.UTC);
   assertEquals(gen.composition, RecurrenceComposition.GOOGLE);
   assertEquals(RecurrenceComposition.of(true), RecurrenceComposition.GOOGLE);
@@ -119,7 +119,7 @@ Deno.test("byweekno_with_exdate: an EXDATE uses up a COUNT slot on the BYWEEKNO 
 });
 
 Deno.test("Recurrence.generate(date, limit): COUNT still bounds the series; the limit only shortens it", async () => {
-  const recurr = new Recurrence((await ICalendar.Raw.parse(["RRULE:FREQ=WEEKLY;COUNT=3;BYDAY=FR"])).asOk()!);
+  const recurr = new RecurrenceRule((await ICalendar.Raw.parse(["RRULE:FREQ=WEEKLY;COUNT=3;BYDAY=FR"])).asOk()!);
   const from = NaiveDate.parse("2025-01-14");
   assertEquals([...recurr.generate(from, 10)].map(String), ["2025-01-17", "2025-01-24", "2025-01-31"], "COUNT=3 under a limit of 10");
   assertEquals([...recurr.generate(from, 2)].map(String), ["2025-01-17", "2025-01-24"], "a limit under COUNT");

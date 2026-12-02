@@ -1,7 +1,7 @@
 use std::fmt::{Debug, Display};
 
 use anyhow::{Context, anyhow};
-use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, Days, NaiveDate, Utc};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 pub use super::year_month::YearMonth;
@@ -98,6 +98,7 @@ impl PartialDate {
   /// The first day: `None` when the value names no real day (a month
   /// outside 1..=12, a week the ISO year does not have, a year outside
   /// chrono's range). `parse` and deserialization refuse those.
+  #[inline]
   pub fn start(&self) -> Option<NaiveDate> {
     match self {
       PartialDate::Y(yr) => NaiveDate::from_ymd_opt(*yr, 1, 1),
@@ -143,7 +144,7 @@ impl PartialDate {
     let start_date = range.start;
     let days_from_monday = start_date.weekday().num_days_from_monday();
     let start_monday = start_date
-      .checked_sub_signed(chrono::Duration::days(days_from_monday as i64))
+      .checked_sub_days(Days::new(u64::from(days_from_monday)))
       .unwrap_or(NaiveDate::MIN);
 
     // Create the iterator
@@ -172,13 +173,10 @@ impl PartialDate {
   /// Iterator that yields Year PartialDates (Y) for the given date range
   /// Each item is a tuple of (start_year_partial_date, end_year_partial_date)
   pub fn iter_years(range: std::ops::Range<NaiveDate>) -> impl Iterator<Item = (Self, Self)> {
-    // Get the year of the start date
-    let start_year = range.start.year();
-
-    // Create the iterator
     YearIterator {
-      current_year: start_year,
-      end_date: range.end,
+      current_year: range.start.year(),
+      // Include the year containing the end date when its successor exists.
+      last_year: range.end.year().min(NaiveDate::MAX.year() - 1),
     }
   }
 }
@@ -279,37 +277,30 @@ impl PartialDate {
   /// The partial date the fields name: a week when `week` is set, else a day
   /// when `day` is, else a month when `mth1` is, else the year. Refuses one
   /// that names no real day.
+  #[inline]
   pub fn from_ymdw(
     yr: i32,
     mth1: Option<i32>,
     week: Option<u32>,
     day: Option<i32>,
   ) -> anyhow::Result<PartialDate> {
-    Self::from_ymdw_fields(yr, mth1, week, day)?.checked()
-  }
-
-  fn from_ymdw_fields(
-    yr: i32,
-    mth1: Option<i32>,
-    week: Option<u32>,
-    day: Option<i32>,
-  ) -> anyhow::Result<PartialDate> {
     if let Some(week) = week {
-      return Ok(PartialDate::Yw { yr, week });
+      return PartialDate::Yw { yr, week }.checked();
     }
     if let Some(day) = day {
-      let mth1 = mth1.ok_or(anyhow!("no month"))?;
-      let nd =
-        NaiveDate::from_ymd_opt(yr, mth1 as u32, day as u32).ok_or(anyhow!("ymd not valid"))?;
+      let mth1 = mth1.ok_or_else(|| anyhow!("no month"))?;
+      let nd = NaiveDate::from_ymd_opt(yr, mth1 as u32, day as u32)
+        .ok_or_else(|| anyhow!("ymd not valid"))?;
       return Ok(PartialDate::Ymd(nd));
     }
     if let Some(mth1) = mth1 {
-      return Ok(PartialDate::Ym(YearMonth {
+      return PartialDate::Ym(YearMonth {
         yr,
         mth1: mth1 as u32,
-      }));
+      })
+      .checked();
     }
-    Ok(PartialDate::Y(yr))
+    PartialDate::Y(yr).checked()
   }
 
   pub fn as_ymdw(self) -> Ymdw {
@@ -371,6 +362,7 @@ pub struct WeekIterator {
 impl Iterator for WeekIterator {
   type Item = (PartialDate, PartialDate);
 
+  #[inline]
   fn next(&mut self) -> Option<Self::Item> {
     if self.exhausted || self.current_date > self.end_date {
       return None;
@@ -379,7 +371,7 @@ impl Iterator for WeekIterator {
     let current = PartialDate::Yw { yr: iso.year(), week: iso.week() };
     // MIN may cut off the first week's Monday; advance to the next Monday.
     let days = 7 - self.current_date.weekday().num_days_from_monday();
-    let Some(next_date) = self.current_date.checked_add_signed(chrono::Duration::days(days as i64)) else {
+    let Some(next_date) = self.current_date.checked_add_days(Days::new(u64::from(days))) else {
       self.exhausted = true;
       return Some((current.clone(), current));
     };
@@ -399,7 +391,7 @@ pub struct MonthIterator {
 /// Iterator struct for generating year PartialDates
 pub struct YearIterator {
   current_year: i32,
-  end_date: NaiveDate,
+  last_year: i32,
 }
 
 impl Iterator for MonthIterator {
@@ -473,50 +465,14 @@ impl Iterator for MonthIterator {
 impl Iterator for YearIterator {
   type Item = (PartialDate, PartialDate);
 
+  #[inline]
   fn next(&mut self) -> Option<Self::Item> {
-    // Get the first day of the current year
-    let current_date = match NaiveDate::from_ymd_opt(self.current_year, 1, 1) {
-      Some(date) => date,
-      None => return None, // Invalid date, stop iteration
-    };
-
-    // If we've gone past the end date, stop iteration
-    if current_date > self.end_date {
+    let year = self.current_year;
+    if year > self.last_year {
       return None;
     }
-
-    // Create the PartialDate for this year
-    let year_pd = PartialDate::Y(self.current_year);
-
-    // Calculate the next year
-    let next_year = self.current_year + 1;
-
-    // Get the PartialDate for the next year
-    let next_year_pd = PartialDate::Y(next_year);
-
-    // Check if the first day of the next year is after the end date
-    // If so, this is the last year we should include
-    let next_date = match NaiveDate::from_ymd_opt(next_year, 1, 1) {
-      Some(date) => date,
-      None => return None, // Invalid date, stop iteration
-    };
-
-    // Save the current value before moving iterator state
-    let result = Some((year_pd, next_year_pd));
-
-    // Update the iterator state
-    self.current_year = next_year;
-
-    // If the next year starts after our end date, this was our final year
-    // Update state to ensure we don't yield any more years
-    if next_date > self.end_date {
-      // Set the current year to something that will definitely be past the end date
-      // to stop iteration on the next call
-      self.current_year = self.end_date.year() + 2;
-    }
-
-    // Return current year and next year
-    result
+    self.current_year += 1;
+    Some((PartialDate::Y(year), PartialDate::Y(self.current_year)))
   }
 }
 
@@ -544,6 +500,34 @@ mod test {
       PartialDate::Ym(YearMonth { yr: 2024, mth1: 13 }).start(),
       None
     );
+  }
+
+  #[test]
+  fn year_iterator_includes_the_end_year_if_the_successor_exists() {
+    use chrono::Datelike;
+
+    let date = |year, month, day| NaiveDate::from_ymd_opt(year, month, day).unwrap();
+    let y = PartialDate::Y;
+    let mut years = PartialDate::iter_years(date(-1, 12, 31)..date(0, 1, 1));
+    assert_eq!(years.next(), Some((y(-1), y(0))));
+    assert_eq!(years.next(), Some((y(0), y(1))));
+    assert_eq!(years.next(), None);
+    assert_eq!(years.next(), None);
+    assert_eq!(
+      PartialDate::iter_years(date(0, 1, 2)..date(0, 1, 1)).next(),
+      Some((y(0), y(1))),
+    );
+    assert_eq!(PartialDate::iter_years(date(1, 1, 1)..date(0, 12, 31)).next(), None);
+
+    let min = NaiveDate::MIN.year();
+    assert_eq!(
+      PartialDate::iter_years(NaiveDate::MIN..NaiveDate::MIN).next(),
+      Some((y(min), y(min + 1))),
+    );
+    let max = NaiveDate::MAX.year();
+    let mut near_max = PartialDate::iter_years(date(max - 1, 12, 31)..NaiveDate::MAX);
+    assert_eq!(near_max.next(), Some((y(max - 1), y(max))));
+    assert_eq!(near_max.next(), None);
   }
 
   #[test]

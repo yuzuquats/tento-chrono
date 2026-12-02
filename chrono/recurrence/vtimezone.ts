@@ -18,7 +18,7 @@ import {
   validateRfcValueParameter,
 } from "./rfc5545.ts";
 import { IsoDate } from "./iso-date.ts";
-import { type ICalendarRecurrenceOptions, RecurrenceSeries } from "./series.ts";
+import { ContentLines, Rfc5545Recurrence } from "./core.ts";
 
 type Observance = NonNullable<ReturnType<typeof rfcObservance>>;
 
@@ -123,7 +123,7 @@ export async function readVTimeZone(
   { through, generationLimit, rfcTimeZone }: {
     through: NaiveDate;
     generationLimit?: number;
-    rfcTimeZone?: ICalendarRecurrenceOptions["rfcTimeZone"];
+    rfcTimeZone?: Rfc5545Recurrence.Props["timeZone"];
   },
 ): Promise<Result<TimezoneRegion>> {
   try {
@@ -135,9 +135,12 @@ export async function readVTimeZone(
     }
     const onsets = new Map<MsSinceEpoch, Observance>();
     for (const observance of observances) {
-      const parsed = await RecurrenceSeries.read(observance.lines, {
+      const lines = ContentLines.make(observance.lines);
+      if (lines.isErr) return lines.expeCast();
+      const parsed = await Rfc5545Recurrence.make({
+        lines: lines.exp(),
         rfcDateMode: "written",
-        rfcTimeZone: (tzid) =>
+        timeZone: (tzid) =>
           tzid === observance.zone.fullname
             ? observance.zone
             : rfcTimeZone?.(tzid),

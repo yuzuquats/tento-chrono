@@ -3,7 +3,7 @@
  *
  * Judge r14 C-N12 (rest): an iCal line's `TZID` parameter
  * (`ICalDateLine.Raw.resolve`) and a recurrence rule's zone
- * (`Recurrence.timezone`) read their zone through `TimezoneRegion.get`,
+ * (`RecurrenceRule.timezone`) read their zone through `TimezoneRegion.get`,
  * which answered UTC for a zone that does not load with a `console.error`
  * only. `get` records each fallback (`takeFallbacks`, as `takeRebuilt` hands
  * out each rebuild), for a host to report (the SDK's `ZoneLoad` traces each
@@ -13,15 +13,15 @@
  * - An EXDATE whose TZID does not load is read in UTC, and the fallback
  *   `{requested, used: "UTC"}` is recorded once while it is pending.
  * - A recurrence rule whose TZID does not load answers UTC from
- *   `Recurrence.timezone`, and the fallback is recorded.
+ *   `RecurrenceRule.timezone`, and the fallback is recorded.
  * - A zone that loads records nothing.
  */
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { TimezoneRegion } from "../chrono/timezone-region.ts";
 import type { Tzname } from "../chrono/timezone.ts";
 import { ICalDateLine } from "../chrono/recurrence/ical-date-line.ts";
-import { Recurrence } from "../chrono/recurrence/one-rule-recurrence.ts";
 import { installTimezoneLoader } from "./utils.deno.ts";
+import { RecurrenceRule } from "../chrono/recurrence/recurrence-rule.ts";
 
 // The checked-in 2024b fixtures: a name outside them does not load (and the platform does not know these).
 installTimezoneLoader();
@@ -76,7 +76,7 @@ Deno.test("an EXDATE whose TZID does not load is read in UTC, and the fallback i
 });
 
 Deno.test("a recurrence rule whose TZID does not load answers UTC, and the fallback is recorded", async () => {
-  const parsed = await quietly(() => Recurrence.parse(["RRULE:FREQ=DAILY;COUNT=3;TZID=Mars/Phobos"]));
+  const parsed = await quietly(() => RecurrenceRule.parse(["RRULE:FREQ=DAILY;COUNT=3;TZID=Mars/Phobos"]));
   const recurrence = parsed.asOk();
   assert(recurrence != null, String(parsed.asErr()));
   TimezoneRegion.takeFallbacks();

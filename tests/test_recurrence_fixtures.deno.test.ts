@@ -13,7 +13,6 @@ import {
   ICalendar,
   Month,
   NaiveDate,
-  Recurrence,
   RecurrenceComposition,
   RRule,
   TimezoneRegion,
@@ -21,6 +20,7 @@ import {
   Weekday,
 } from "../chrono/mod.ts";
 import { ICalDateLine } from "../chrono/recurrence/ical-date-line.ts";
+import { RecurrenceRule } from "../chrono/recurrence/recurrence-rule.ts";
 interface RRuleFixtureCase {
   name: string;
   category: string;
@@ -455,7 +455,7 @@ Deno.test("recurrence fixtures: RFC 5545 date-only RRULE expansion, entry-point 
         `DTSTART;VALUE=DATE:${dtstartCompact}`,
         `RRULE:${c.rrule}`,
       ])).exp();
-      const rec = new Recurrence(raw);
+      const rec = new RecurrenceRule(raw);
       const actual = [...rec.generate()].map(String);
       assertEquals(actual, c.expected, `${c.name}: ${c.dtstart} | ${c.rrule}`);
       assertStrictlyOrderedUnique(actual, c.name);
@@ -468,7 +468,7 @@ Deno.test("recurrence fixtures: RFC 5545 date-only RRULE expansion, entry-point 
         `DTSTART;VALUE=DATE:${dtstartCompact}`,
         serialized,
       ])).exp();
-      const actualRoundTrip = [...new Recurrence(roundTripped).generate()].map(String);
+      const actualRoundTrip = [...new RecurrenceRule(roundTripped).generate()].map(String);
       assertEquals(actualRoundTrip, c.expected, `${c.name} round-trip: ${serialized}`);
 
       // Verify cross-entry-point parity: generate() === generateToDate(..., false) === generateEvents(..., UTC, RULE_ONLY)
@@ -479,7 +479,7 @@ Deno.test("recurrence fixtures: RFC 5545 date-only RRULE expansion, entry-point 
       assertEquals(viaToDate, c.expected, `${c.name}: generateToDate parity`);
 
       const timedRaw = (await ICalendar.Raw.parse([`RRULE:${c.rrule}`])).exp();
-      const timedRec = new Recurrence(timedRaw);
+      const timedRec = new RecurrenceRule(timedRaw);
       const startDt = DateTime.fromRfc3339(`${c.dtstart}T09:00:00Z`).exp();
       const gen = await timedRec.generateEvents(startDt, TimezoneRegion.UTC, RecurrenceComposition.RULE_ONLY);
       const viaEvents = gen.generateUpToDate(horizon).map((d) => String(d).slice(0, 10));
@@ -496,7 +496,7 @@ Deno.test("recurrence fixtures: engine extensions, DATE time-part ignoring, & da
         `DTSTART;VALUE=DATE:${dtstartCompact}`,
         ...c.rules,
       ])).exp();
-      const rec = new Recurrence(raw);
+      const rec = new RecurrenceRule(raw);
       const actual = [...rec.generate()].map(String);
       assertEquals(actual, c.expected, `${c.name}: ${c.dtstart} | ${c.rules.join(" | ")}`);
       assertStrictlyOrderedUnique(actual, c.name);
@@ -513,7 +513,7 @@ Deno.test("recurrence fixtures: Recurrence sets, compositions, time parts, IANA 
   for (const c of setFixtures.cases) {
     await t.step(`[${c.category}] ${c.name}`, async () => {
       const raw = (await ICalendar.Raw.parse(c.rules)).exp();
-      const rec = new Recurrence(raw);
+      const rec = new RecurrenceRule(raw);
       const tz = c.timezone != null ? (await TimezoneRegion.get(c.timezone as Tzname))! : null;
       const start = DateTime.fromRfc3339(c.start).exp();
       const comp = resolveComposition(c.composition, c.name);
@@ -526,7 +526,7 @@ Deno.test("recurrence fixtures: Recurrence sets, compositions, time parts, IANA 
       // Verify ICalendar.Raw parse -> toString() -> parse round-trip preserves expansion
       const serializedLines = raw.toString().split("\n").filter((l) => l.length > 0);
       const raw2 = (await ICalendar.Raw.parse(serializedLines)).exp();
-      const gen2 = await new Recurrence(raw2).generateEvents(start, tz, comp);
+      const gen2 = await new RecurrenceRule(raw2).generateEvents(start, tz, comp);
       const actual2 = gen2.generateUpToDate(upTo).map(String);
       assertEquals(actual2, c.expected, `${c.name} round-trip: ${serializedLines.join(" | ")}`);
 
@@ -576,7 +576,7 @@ Deno.test("recurrence fixtures: COUNT > 1000 and canonical serialization invaria
     "DTSTART;VALUE=DATE:20240101",
     "RRULE:FREQ=DAILY;COUNT=1001",
   ])).exp();
-  const dates = [...new Recurrence(raw).generate()].map(String);
+  const dates = [...new RecurrenceRule(raw).generate()].map(String);
   assertEquals(dates.length, 1001);
   assertEquals(dates[0], "2024-01-01");
   assertEquals(dates[1000], "2026-09-27");
@@ -597,7 +597,7 @@ Deno.test("recurrence fixtures: COUNT > 1000 and canonical serialization invaria
     "RRULE:FREQ=DAILY;BYHOUR=9,17;COUNT=4",
     "RDATE:20260105T120000",
   ])).exp();
-  const timedRdateRec = new Recurrence(timedRdateRaw);
+  const timedRdateRec = new RecurrenceRule(timedRdateRaw);
   assertEquals([...timedRdateRec.generate()].map(String), ["2026-01-01", "2026-01-02", "2026-01-05"]);
   assertEquals(
     [...timedRdateRec.generateToDate(null, NaiveDate.parse("2026-01-10"), false)].map(String),
