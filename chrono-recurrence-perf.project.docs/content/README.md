@@ -248,3 +248,49 @@ the `81d9d9d` harness. The updated run leads the fastest measured peer
 on all 25 recurrence rows. The finding about calendar latency comes
 from the paired comparison against the previous Chrono build, whose
 interval spans equality. [Live benchmark table](https://tento.lona.so/#tento-chrono-benchmarks)
+
+## Calendar workloads: Google reads and day de-duplication (2026-11-29)
+
+[bench/calendar_workloads.ts](../../bench/calendar_workloads.ts) reads a
+240-series mixed calendar (weekly, daily with EXDATE and RDATE, monthly by
+position and by day, yearly all-day, UTC quarterly; five zones; starts six
+to zero years back) and times five workloads per reader: the read, a
+November month view, a 12-month scroll on one cursor, expansion through
+2027, and a Google timed-cursor workload (`GoogleRecurrence.timedCursor` from DTSTART
+through a horizon, then one extension). Every run prints an occurrence
+count and fingerprint, and the trees compared agree on both.
+[bench/calendar_retained.ts](../../bench/calendar_retained.ts) measures the
+heap retained by the timed cursors.
+
+The timed-cursor profile put 30% in `processAllEvents`, most of it
+formatting each candidate day to a string for its de-duplication set, and
+4% in `knownGoogleDateTimezoneName`, which built an `Intl.DateTimeFormat`
+for every series read: about 60 µs, most of a Google read. The change keys
+the set by the day number and keeps each name the platform accepted (only
+accepted names, so the map is bounded by the platform's zone list).
+
+Medians of three interleaved rounds of seven timed runs on the recording host,
+Deno 2.9.8, at load averages from 34 to 84, so single rows move by about
+15% between rounds:
+
+| Workload | public `3da92d2` | before | after | after/before |
+|---|---:|---:|---:|---:|
+| Google read | 31.8 ms | 29.3 ms | 9.7 ms | 0.33 |
+| Google month view | 360 | 356 | 276 | 0.77 |
+| Google 12-month scroll | 433 | 442 | 347 | 0.78 |
+| Google expansion to 2027 | 503 | 515 | 410 | 0.80 |
+| Google timed cursor | 467 | 490 | 405 | 0.83 |
+
+The RFC 5545 rows share the de-duplication change; their medians moved
+between 0.92 and 1.27 with the RFC read path unchanged, which is the run's
+noise. The full suite passes except the full-Date-range timing assertion
+in `test_timezone_resolution`, which also fails at this load on public
+master.
+
+The workload starts with 240 input series. It skips 24 all-day series,
+leaving 216 timed cursors holding 72,217 occurrences. Their median
+retained heap was 32,945,576 bytes (33.0 MB before, 32.9 MB after, 33.2 MB
+on public), about 460 bytes per occurrence. Each cursor holds every
+occurrence it has returned (`allGeneratedEvents`) and a key for each
+(`seenOccurrences`). A heap snapshot could measure the wrappers and keys
+in the returned prefix before evaluating whether cursors can release it.

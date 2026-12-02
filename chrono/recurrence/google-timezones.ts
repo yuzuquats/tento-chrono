@@ -117,8 +117,23 @@ export function googleRecurrenceTimezone(
 
 let googleTimezoneAliases: ReadonlySet<Tzname> | undefined;
 
+/**
+ * The names the platform accepted, so a calendar's repeated TZID builds one
+ * `Intl.DateTimeFormat`. Only accepted names are kept, which bounds the map
+ * by the platform's zone list.
+ */
+const acceptedGoogleDateNames = new Map<string, Tzname>();
+
 /** Validate spelling without starting a legacy timezone table load. */
 export function knownGoogleDateTimezoneName(name: string): Tzname | null | undefined {
+  const accepted = acceptedGoogleDateNames.get(name);
+  if (accepted !== undefined) return accepted;
+  const iana = platformGoogleDateTimezoneName(name);
+  if (iana != null) acceptedGoogleDateNames.set(name, iana);
+  return iana;
+}
+
+function platformGoogleDateTimezoneName(name: string): Tzname | null | undefined {
   const iana = Tzname.parseOpt(name);
   if (iana == null) return null;
   const platformName = new Intl.DateTimeFormat("en", { timeZone: name }).resolvedOptions().timeZone;

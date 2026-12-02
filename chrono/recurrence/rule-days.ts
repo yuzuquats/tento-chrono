@@ -189,7 +189,7 @@ export function* processAllEvents(
 ): Generator<YearMonthDay | null> {
   if (countLimit != null && countLimit <= 0) return;
   let emittedCount = 0;
-  const seenEvents = new Set<string>();
+  const seenEvents = new Set<number>();
   
   // Use the stateless function to determine if start date should be emitted separately
   const shouldEmitStartSeparately = inner && startDate &&
@@ -202,7 +202,7 @@ export function* processAllEvents(
       const matchesByday = startDateMatchesByday(startDate!, options.byday);
 
       if (matchesByday && !excl?.has(startDate!.dse)) {
-        const startDateKey = startDate!.toString();
+        const startDateKey = startDate!.dse;
         if (!seenEvents.has(startDateKey)) {
           seenEvents.add(startDateKey);
           yield startDate!;
@@ -226,7 +226,7 @@ export function* processAllEvents(
     if (excl?.has(event.dse)) continue;
     
     // Deduplicate events
-    const eventKey = event.toString();
+    const eventKey = event.dse;
     if (seenEvents.has(eventKey)) continue;
     seenEvents.add(eventKey);
     
