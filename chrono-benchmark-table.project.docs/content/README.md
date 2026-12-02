@@ -1,10 +1,16 @@
 # The benchmark page should show one row per workload, with TypeScript, Rust and memory side by side
 
-Status: r2, 2026-11-29. Phases 2 to 5 are implemented and committed
-locally; phase 6 (the baseline replay) waits for a quiet host and phase 7
-for BT-8. The calendar workloads family (BT-6) is deferred. BT-3 is an
-operator decision, and so is BT-10; BT-1, BT-2 and BT-4 to BT-9 are
-agent-chosen, pending operator review. No baseline has been measured: every number below comes
+Status: r3, 2026-12-02. Phases 2 to 5 are implemented, and the BT-10
+table is public on tento.lona.so with the previously published numbers,
+which have no filters or rrule-crate rows. The chrono benchmark work was
+published on 2026-12-01 in this repository's export `cf97062`. The page's
+replay importer is being rewritten to a reviewed specification kept in
+the private project record; that rewrite is not implemented. Phase 6 (the
+baseline replay) waits for a quiet host, and phase 7 for a baseline
+measured at a commit on chrono's public master (BT-8). The calendar
+workloads family (BT-6) is deferred. BT-3, BT-8 and BT-10 are operator
+decisions; BT-1, BT-2, BT-4 to BT-7 and BT-9 are agent-chosen, pending
+operator review. No baseline has been measured: every number below comes
 from validation runs on a loaded host.
 
 The operator asked for four things on the [tento.lona.so benchmark
@@ -99,8 +105,8 @@ Parse a date │ TS  Chrono 332 ns · 48 B   vs Date/Intl 710 ns · 96 B   2.14�
 | BT-4 | What does "memory" mean per engine? | Bytes allocated per call: V8 GC-trace allocation for TS, `tracemalloc` for Python, a counting global allocator for Rust. Recurrence and calendar rows also keep peak and retained heap in the row detail | Allocation is the only metric all three runtimes can report per call. Peak and retained heap need a single long run, which only expansion workloads have |
 | BT-5 | Where do the article's 11 workloads go? | A "Composable filters" family, timed by the catalog against rrule.js and the rrule crate; the row detail shows the rule and the source | The operator asked to fold them into the same UI. The article keeps its pinned figure |
 | BT-6 | Where do the calendar workloads go? | A "Calendar workloads" family (`bench/calendar_workloads.ts`), Chrono only, compared with the previous baseline | There is no matched peer for the full-calendar or timed-only fixture |
-| BT-7 | What does promotion change? | The new replay becomes `benchmarks.json` and `benchmark-profile.json` at one revision; `benchmark-update.json` is emptied, so rows have one time and one gap per side | A baseline with nothing to compare against has no "updated" column. The next candidate run refills the update file |
-| BT-8 | Which revision may the public page name? | A revision on chrono's public master only | The page is public. Published results point to a publicly reachable Chrono revision |
+| BT-7 | What does promotion change? | The new replay becomes `benchmarks.json` and `benchmark-profile.json` at one revision; `benchmark-update.json` is left as it is, and the new profile's input key keeps the page from applying a candidate measured against the old baseline, so rows have one time and one gap per side (revised 2026-12-02; promotion previously emptied the file) | A baseline with nothing to compare against has no "updated" column. The next candidate run replaces the update file. Emptying it broke the page model's test, and the model already ignores a candidate whose input key differs from the profile's |
+| BT-8 | Which revision may the public page name? | A revision on chrono's public master only. **Operator decision, 2026-12-02** | The page is public. Published results point to a publicly reachable Chrono revision |
 ```
 
 ## What the implementation found
@@ -150,7 +156,8 @@ axis fade at the clipped end while Δ carries the real figure.
 5. External benchmark-site revisions `59d142c78f` and `5df20959f6` cover the catalog model, the
    table, the replay importer and a headless check, verified against the
    committed data and a smoke replay. The public replay is
-   `bench/baseline_replay.py`.
+   `bench/baseline_replay.py`. The importer's install is being
+   rewritten, tests first, to the specification in the private record.
 6. Tooling done (archival Chrono revision `f4bae00`, public harness
    `bench/baseline_replay.py`). The run itself
    waits for a quiet host: five rounds, every partition, one revision.
