@@ -22,6 +22,7 @@ import { Weekday } from "../units/weekday.ts";
 import { weekYearOf } from "../units/year-month-day-filter.ts";
 import type { Option } from "../option.ts";
 import type { RRule } from "./rrule.ts";
+import { seekRulePeriod } from "./rule-days.ts";
 import type { TimezoneRegion } from "../timezone-region.ts";
 import type { RruleJsCalendar } from "./rrule-js-calendar.ts";
 import type { ContinuousCalendar } from "./rule-calendar.ts";
@@ -94,6 +95,7 @@ export namespace RRuleInstances {
     clipFirstWeek: boolean = false,
     countRepeatedSetPositions = false,
     referenceCalendar?: RruleJsCalendar,
+    firstRuleDay?: NaiveDate,
   ): Generator<NaiveDateTime | null> {
     if (generationLimit != null && (!Number.isSafeInteger(generationLimit) || generationLimit < 0)) throw new RangeError("generationLimit must be a nonnegative safe integer");
     const options = rule.inner.options;
@@ -118,7 +120,7 @@ export namespace RRuleInstances {
     for (const candidate of candidates(
       rule, dtstart, useGoogleCalendarBehavior, generationLimit, ignoreTimeParts, cutoff,
       useGoogleYearlyWeeks, clipFirstWeek && rule.inner.freq === "weekly", countRepeatedSetPositions, referenceCalendar,
-      window,
+      window, firstRuleDay,
     )) {
       if (candidate == null) {
         yield null;
@@ -192,6 +194,7 @@ export namespace RRuleInstances {
     countRepeatedSetPositions = false,
     referenceCalendar?: RruleJsCalendar,
     window?: Window,
+    firstRuleDay?: NaiveDate,
   ): Generator<NaiveDateTime | null> {
     switch (rule.inner.freq) {
       case "hourly":
@@ -200,7 +203,7 @@ export namespace RRuleInstances {
         return subDaily(rule, dtstart, google, generationLimit, ignoreTimeParts, horizonMs, countRepeatedSetPositions, referenceCalendar, window);
       default:
         if (referenceCalendar != null) return rruleJsByDay(rule, dtstart, referenceCalendar, horizonMs, generationLimit, ignoreTimeParts);
-        return byDay(rule, dtstart, google, generationLimit, ignoreTimeParts, horizonMs, useGoogleYearlyWeeks, clipFirstWeek, countRepeatedSetPositions, window);
+        return byDay(rule, dtstart, google, generationLimit, ignoreTimeParts, horizonMs, useGoogleYearlyWeeks, clipFirstWeek, countRepeatedSetPositions, window, firstRuleDay);
     }
   }
 
@@ -564,6 +567,7 @@ export namespace RRuleInstances {
     clipFirstWeek: boolean = false,
     countRepeatedSetPositions = false,
     window?: Window,
+    firstRuleDay?: NaiveDate,
   ): Generator<NaiveDateTime | null> {
     const options = rule.inner.options;
     const positiveWeeklyPositions = options?.googlePositiveWeeklyPositions === true;
@@ -616,6 +620,7 @@ export namespace RRuleInstances {
       !Number.isFinite(horizonMs) && !boundedCalendar;
     let firstPeriod = true;
     let priorWeekNumber: number | undefined;
+    if (firstRuleDay != null) start = seekRulePeriod(start, step, firstRuleDay);
     const periods = props.options?.periods?.(start) ?? NaiveDate.ndsucc(start, step, Number.MAX_SAFE_INTEGER);
     for (const period of periods) {
       if (options?.dateutilSinglePeriod && !firstPeriod) return;

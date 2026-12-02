@@ -11,6 +11,7 @@ import {
   createExcludedDatesSet,
   detectCountPattern,
   processAllEvents,
+  seekRulePeriod,
 } from "./rule-days.ts";
 import { ICalDateLine } from "./ical-date-line.ts";
 import { ICalendar } from "./ical.ts";
@@ -401,6 +402,11 @@ export function isExcludedInstance(ex: Exclusions, local: NaiveDateTime, at: Dat
 function isExcluded(ex: Exclusions, local: NaiveDateTime, at: DateTime<Utc>): boolean {
   return ex.instants.has(at.mse) || ex.localTimes.has(local.mse) || ex.localDays.has(local.date.dse);
 }
+/** @internal The built-in wall resolver has the same offset bound as its zone. */
+export function resolveRfc5545WallTime(zone: TimezoneRegion, local: NaiveDateTime): DateTime<FixedOffset> {
+  return zone.toRfc5545WallClock(local);
+}
+
 function resolveSeriesWall(
   composition: RecurrenceComposition,
   timezone: Option<TimezoneRegion>,
@@ -410,7 +416,7 @@ function resolveSeriesWall(
   if (timezone == null) return local.withTz(startDateTime.tz).toUtc();
   if (composition.resolveWallTime != null) return composition.resolveWallTime(timezone, local, startDateTime).toUtc();
   return composition.name === "rule-only"
-    ? timezone.toRfc5545WallClock(local).toUtc()
+    ? resolveRfc5545WallTime(timezone, local).toUtc()
     : timezone.googleDatetimeResolved(local, startDateTime).toUtc();
 }
 function appendGenerated(
@@ -747,6 +753,65 @@ function generateEventsUpToDate(
   return events.slice(start, end);
 }
 /**
+ * The rule options a period seek leaves intact: each selects within one
+ * period, from that period and DTSTART alone. Any other option (COUNT,
+ * Google's weekly cadence, positive weekly positions and ordinal rewind,
+ * wrapped yearly periods, the library profiles' clocks and cursors) can
+ * carry state from one period to the next or walk another axis, so it
+ * keeps the full walk. A calendar qualifies only with a bound on its shift.
+ */
+const SEEKABLE_RULE_OPTIONS: ReadonlySet<string> = new Set([
+  "wkst", "interval", "bysetpos", "byday", "bynthday", "ordinalWeekdayPeriod",
+  "calendar", "bymonth", "implicitYearlyMonth",
+  "bymonthday", "byweekno", "byyearday", "byhour", "byminute", "bysecond",
+  "until", "tzid",
+]);
+
+/** Whether a rule's periods are independent of the periods before them, so
+ * a generator can begin at a later period and emit the same instances from
+ * there. */
+export function canSeekRulePeriods(raw: ICalendar.Raw): boolean {
+  const rule = raw.rrule?.inner;
+  if (rule == null) return true;
+  const options = rule.options ?? {};
+  const interval = options.interval ?? 1;
+  const maxShiftDays = options.calendar?.maxShiftDays;
+  const boundedCalendar = options.calendar == null ||
+    (maxShiftDays != null && maxShiftDays >= 0 && Number.isFinite(maxShiftDays));
+  const stateless = Object.entries(options).every(([key, value]) =>
+    value == null || value === false || SEEKABLE_RULE_OPTIONS.has(key)
+  );
+  return boundedCalendar && stateless && (rule.freq === "daily" || rule.freq === "weekly" || rule.freq === "monthly" ||
+    (rule.freq === "yearly" && interval < 20_000));
+}
+
+/** Whether every offset of the series stays under a day, the bound the
+ * seek's lookbehind assumes; a custom timezone can exceed it. */
+export function canSeekZone(master: DateTime, zone: Option<TimezoneRegion>): boolean {
+  const fits = (at: DateTime) => Math.abs(at.tz.info.offset.toMs) < MS_PER_DAY;
+  return fits(master) && (zone?.transitions.every(({ before, after }) => fits(before.time) && fits(after.time)) ?? true);
+}
+
+/** How far before the first requested day a seek begins its rule. A UTC
+ * offset under a day moves a date by one day, and a skipped wall span
+ * between two such offsets by under two more. Numbered weeks can start a
+ * week earlier, and a rule written in another calendar can sit up to that
+ * calendar's shift from its true day. */
+function seekLookbehindDays(raw: ICalendar.Raw): number {
+  const options = raw.rrule?.inner.options;
+  return 3 + (options?.byweekno?.length ? 7 : 0) + Math.ceil(options?.calendar?.maxShiftDays ?? 0);
+}
+
+function canSeekComposition(composition: RecurrenceComposition): boolean {
+  // A custom resolver can exceed the zone's offsets, and an exclusion
+  // callback or query stop can depend on trials before the seek.
+  return (composition.resolveWallTime == null || composition.resolveWallTime === resolveRfc5545WallTime) &&
+    composition.wallOffsetBound == null && composition.googleExcludedByRule == null &&
+    composition.googleQueryStopAfter == null &&
+    composition.clipFirstWeek !== true && composition.countRepeatedSetPositions !== true;
+}
+
+/**
  * Google Calendar-specific event generator that handles recurrence rules
  * with Google Calendar's specific behavior for DST and UNTIL dates.
  *
@@ -790,6 +855,15 @@ export class GoogleEventGenerator {
     generationLimit?: number,
     startWall?: NaiveDateTime,
     preserveRuleWallTime = false,
+    /**
+     * A hint that the caller reads only instances whose UTC date is on or
+     * after this day. The rule may then begin a few days before it (see
+     * `seekLookbehindDays`). Every instance from this day on is the one the
+     * full walk emits; earlier ones may be missing. The hint is ignored
+     * for stateful rules, custom wall resolvers and exclusion callbacks,
+     * or calendars without a finite shift bound.
+     */
+    firstRuleDay?: NaiveDate,
   ) {
     if (generationLimit != null && (!Number.isSafeInteger(generationLimit) || generationLimit < 0)) {
       throw new RangeError("recurrence generation limit must be a nonnegative safe integer");
@@ -800,6 +874,13 @@ export class GoogleEventGenerator {
       ? startUtc.toTz(timezone.tzAtMse(startDateTime.mse)).ndt
       : startDateTime.ndt);
     const startDateParsed = startLocal.date;
+    if (firstRuleDay != null) {
+      const lookbehind = seekLookbehindDays(raw);
+      firstRuleDay = firstRuleDay.dse - startDateParsed.dse > lookbehind && startDateParsed.yr >= 0 &&
+          canSeekComposition(composition) && canSeekRulePeriods(raw) && canSeekZone(startDateTime, timezone ?? null)
+        ? firstRuleDay.addDays(-lookbehind)
+        : undefined;
+    }
 
     // Check if RRULE has an UNTIL date
     const rrule = raw.rrule;
@@ -865,6 +946,7 @@ export class GoogleEventGenerator {
         dateWindow,
         composition.useGoogleYearlyWeeks,
         false, // This generator handles the master separately from rule COUNT.
+        firstRuleDay,
       )
       : (function* () {})();
 
@@ -894,6 +976,7 @@ export class GoogleEventGenerator {
         clipFirstWeek,
         countRepeatedSetPositions,
         referenceCalendar,
+        firstRuleDay,
       )
       : null;
 
@@ -1112,6 +1195,7 @@ export function* generateUntilExcl(
   window?: YearMonthDay.RangeWindow,
   useGoogleYearlyWeeks: boolean = false,
   useLegacyStartDate: boolean = true,
+  firstRuleDay?: NaiveDate,
 ) {
   const originalStartDate = date ?? inner.dtstart?.dates[0]?.date;
   const excl = excludeDates ? createExcludedDatesSet(inner) : new Set<number>();
@@ -1155,6 +1239,16 @@ export function* generateUntilExcl(
     props.options ??= {};
     props.options.recurLimit = generationLimit;
     props.options.onExhausted = () => { throw new RecurrenceExpansionLimitError(generationLimit); };
+  }
+  if (firstRuleDay != null) {
+    props.options ??= {};
+    // The scan aligns weekly periods before calling periods. Its DTSTART
+    // bound and filters still use the original dates.
+    props.options.periods = (start) => YearMonthDay.ndsucc(
+      seekRulePeriod(start, props.step, firstRuleDay),
+      props.step,
+      Number.MAX_SAFE_INTEGER,
+    );
   }
   const rawGenerator = window == null
     ? generatorStartDate.rangeProps(props)

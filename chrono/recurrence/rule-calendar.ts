@@ -28,6 +28,9 @@ export interface ContinuousCalendar extends CalendarFilters {
   fromAxisOnOrBefore(date: NaiveDate): NaiveDate;
   /** Apply BYMONTH, BYMONTHDAY and BYDAY to written dates. */
   dayFilter(options: Selectors): NaiveDate.Filter;
+  /** A finite, nonnegative bound in days on the shift to the true day.
+   * Without such a bound a generator never skips this calendar's periods. */
+  readonly maxShiftDays?: number;
 }
 
 /**
@@ -40,7 +43,7 @@ export interface NominalCalendar extends CalendarFilters {
   toAxis(date: NaiveDate): NaiveDate;
   /** The written label at an axis position. */
   fromAxis(date: NaiveDate): NaiveDate;
-  /** The most days a label can sit from its axis position. */
+  /** A finite, nonnegative bound in days on the shift to the axis position. */
   readonly maxShiftDays: number;
 }
 

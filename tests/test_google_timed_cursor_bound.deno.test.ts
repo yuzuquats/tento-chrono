@@ -1,0 +1,319 @@
+import { assertEquals, assertThrows } from "@std/assert";
+import { NaiveDate } from "../chrono/naive-date.ts";
+import { RecurrenceExpansionLimitError } from "../chrono/recurrence/generation-limit.ts";
+import { ICalendar } from "../chrono/recurrence/ical.ts";
+import { GoogleEventGenerator, RecurrenceComposition } from "../chrono/recurrence/recurrence.ts";
+import { TimezoneRegion } from "../chrono/timezone-region.ts";
+import { type Tzname, Utc } from "../chrono/timezone.ts";
+import { RRule } from "../chrono/recurrence/rrule.ts";
+import { readGoogle } from "./recurrence-readers.deno.ts";
+import { GOOGLE_CONTINUOUS_CALENDAR } from "../chrono/recurrence/google-julian-calendar.ts";
+import { installTimezoneLoader } from "./utils.deno.ts";
+
+installTimezoneLoader();
+
+const cases = [
+  ["daily interval", ["RRULE:FREQ=DAILY;INTERVAL=3"]],
+  ["daily selectors and UNTIL", ["RRULE:FREQ=DAILY;BYDAY=MO,WE;BYHOUR=23;UNTIL=20241112T233000Z"]],
+  ["weekly WKST and interval", ["RRULE:FREQ=WEEKLY;INTERVAL=3;WKST=SU;BYDAY=SU,TU,TH"]],
+  ["weekly negative position", ["RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE,FR;BYSETPOS=-2"]],
+  ["weekly positive positions", ["RRULE:FREQ=WEEKLY;INTERVAL=52;BYDAY=TU,WE;BYSETPOS=1"]],
+  ["monthly invalid 31st", ["RRULE:FREQ=MONTHLY;INTERVAL=2"]],
+  ["monthly wall-time positions", ["RRULE:FREQ=MONTHLY;INTERVAL=2;BYDAY=MO,TU,WE;BYSETPOS=-1;BYMINUTE=55"]],
+  ["yearly numbered weeks", ["RRULE:FREQ=YEARLY;INTERVAL=2;BYWEEKNO=1,-1;BYDAY=MO,FR;WKST=SU"]],
+  ["yearly wall-time numbered weeks", ["RRULE:FREQ=YEARLY;INTERVAL=2;BYWEEKNO=1,-1;BYDAY=MO,FR;BYHOUR=2"]],
+  ["yearly and a separate monthly rule", ["RRULE:FREQ=YEARLY;INTERVAL=2;BYYEARDAY=110,-1", "RRULE:FREQ=MONTHLY;BYDAY=2SU"]],
+  ["explicit dates and exclusion rules", [
+    "RRULE:FREQ=DAILY",
+    "EXRULE:FREQ=WEEKLY;INTERVAL=3;BYDAY=WE",
+    "EXDATE:20240310T103000Z",
+    "RDATE:20180101T103000Z,20241103T100000Z",
+    "RDATE;VALUE=DATE:20241224",
+  ]],
+  ["counted inclusion", ["RRULE:FREQ=MONTHLY;COUNT=20;BYDAY=TU,TH;BYSETPOS=-1"]],
+  ["counted exclusion", ["RRULE:FREQ=DAILY", "EXRULE:FREQ=DAILY;COUNT=45"]],
+] as const;
+
+async function compare(
+  start: string,
+  zone: string,
+  lines: readonly string[],
+  bounds: readonly string[],
+  horizons: readonly string[],
+) {
+  const series = (await readGoogle([...lines], {
+    dtstart: { dateTime: start, timeZone: zone },
+    startMode: "stored",
+  })).exp();
+  for (const bound of bounds) {
+    const first = NaiveDate.parse(bound);
+    const baseline = series.timedCursor();
+    const bounded = series.timedCursor(undefined, first);
+    assertEquals(bounded.startDateExcluded, baseline.startDateExcluded, bound);
+    for (const horizon of horizons) {
+      const through = NaiveDate.parse(horizon);
+      const expected = baseline.generateUpToDate(through).filter((at) => at.date.dse >= first.dse);
+      const actual = bounded.generateUpToDate(through);
+      assertEquals(actual.map(String), expected.map(String), [bound, horizon].join(" through "));
+      assertEquals(bounded.startDateExcluded, baseline.startDateExcluded, [bound, horizon].join(" through "));
+    }
+  }
+}
+
+for (const [name, lines] of cases) {
+  Deno.test("bounded Google timed cursor matches the full cursor: " + name, async () => {
+    await compare(
+      "2018-01-31T02:30:00", "America/Los_Angeles", lines,
+      ["2018-01-01", "2018-02-01", "2023-12-30", "2024-03-10", "2024-11-03", "2024-12-24"],
+      ["2018-01-30", "2018-01-31", "2024-01-09", "2024-03-12", "2024-11-11", "2025-01-08"],
+    );
+  });
+}
+
+const historical = [
+  ["daily continuous calendar", "RRULE:FREQ=DAILY;INTERVAL=3;BYDAY=MO,WE,FR"],
+  ["daily nominal calendar", "RRULE:FREQ=DAILY;BYMONTHDAY=-1,1,15"],
+  ["weekly continuous calendar", "RRULE:FREQ=WEEKLY;INTERVAL=3;BYDAY=TU,TH"],
+  ["monthly nominal calendar", "RRULE:FREQ=MONTHLY;INTERVAL=3;BYMONTHDAY=1,-1;BYSETPOS=-1"],
+  ["yearly nominal calendar", "RRULE:FREQ=YEARLY;INTERVAL=2;BYWEEKNO=1,-1;BYDAY=TU,TH"],
+  ["yearly wrapping periods", "RRULE:FREQ=YEARLY;INTERVAL=1639174492"],
+] as const;
+for (const [name, line] of historical) {
+  Deno.test("bounded Google timed cursor matches the historical full cursor: " + name, async () => {
+    await compare(
+      "1579-01-31T09:00:00Z", "UTC", [line],
+      ["1582-10-04", "1582-10-15", "1582-10-23", "1583-01-01", "1650-07-18", "1746-01-01"],
+      ["1582-10-15", "1582-11-01", "1584-01-11", "1660-01-01", "1892-01-06"],
+    );
+  });
+}
+
+Deno.test("bounded Google timed cursor crosses the skipped day in Apia", async () => {
+  await compare(
+    "2008-01-31T00:30:00", "Pacific/Apia",
+    ["RRULE:FREQ=DAILY;INTERVAL=2;BYHOUR=0", "EXRULE:FREQ=DAILY;INTERVAL=3;BYHOUR=0"],
+    ["2011-12-29", "2011-12-30", "2011-12-31", "2012-01-01"],
+    ["2011-12-30", "2011-12-31", "2012-01-01", "2012-01-10"],
+  );
+});
+
+Deno.test("bounded Google timed cursor checks the master's UTC day", async () => {
+  await compare(
+    "2018-01-31T23:30:00", "America/Los_Angeles",
+    ["RRULE:FREQ=DAILY", "EXRULE:FREQ=DAILY;INTERVAL=3"],
+    ["2024-01-01"],
+    ["2018-01-31", "2018-02-01", "2024-01-08"],
+  );
+});
+
+Deno.test("bounded Google timed cursor preserves the late selection and master-slot decision", async () => {
+  const bounds = ["2099-12-30", "2100-01-02", "2100-01-04"];
+  const horizons = ["2099-12-30", "2099-12-31", "2100-01-04", "2100-01-11"];
+  await compare("2099-12-24T09:00:00Z", "UTC", [
+    "RRULE:FREQ=DAILY",
+    "EXRULE:FREQ=DAILY;UNTIL=21000101T235959Z",
+    "RDATE:21000103T110000Z",
+  ], bounds, horizons);
+  await compare("2099-12-24T09:00:00Z", "UTC", [
+    "RRULE:FREQ=DAILY;UNTIL=20991225T235959Z",
+    "EXDATE:20991224T090000Z",
+    "RDATE:21000103T110000Z",
+  ], bounds, horizons);
+  await compare("2100-01-03T09:00:00Z", "UTC", [
+    "RRULE:FREQ=DAILY",
+    "RDATE:21000102T120000Z",
+  ], bounds, horizons);
+});
+
+Deno.test("bounded Google timed cursor budgets suffix periods and checks EXRULE at DTSTART", async () => {
+  const series = (await readGoogle([
+    "RRULE:FREQ=DAILY",
+    "EXRULE:FREQ=DAILY;INTERVAL=3",
+  ], { dtstart: { dateTime: "1600-01-01T08:00:00Z" } })).exp();
+  const first = NaiveDate.parse("2026-03-10");
+  const through = first.addDays(5);
+  assertThrows(() => series.timedCursor(12).generateUpToDate(through), RecurrenceExpansionLimitError);
+  const suffix = series.timedCursor(12, first);
+  const expected = series.timedCursor().generateUpToDate(through).filter((at) => at.date.dse >= first.dse);
+  assertEquals(suffix.generateUpToDate(through).map(String), expected.map(String));
+  assertEquals(suffix.startDateExcluded, true);
+});
+
+Deno.test("a surviving explicit date settles the late fallback without the prefix", async () => {
+  // The master is excluded, but the 2000 date survives before Google's
+  // ceiling, so a read after 2099 has no late fallback. Proving that
+  // must not need the walk from 1600.
+  const series = (await readGoogle([
+    "RRULE:FREQ=DAILY;UNTIL=20991230T235959Z",
+    "EXDATE:16000101T080000Z",
+    "RDATE:20000101T120000Z",
+  ], { dtstart: { dateTime: "1600-01-01T08:00:00Z" } })).exp();
+  const first = NaiveDate.parse("2101-01-01");
+  const expected = series.timedCursor().generateUpToDate(first).filter((at) => at.date.dse >= first.dse);
+  const bounded = series.timedCursor(1 << 17, first);
+  assertEquals(bounded.generateUpToDate(first).map(String), expected.map(String));
+  assertEquals(expected, []);
+});
+
+Deno.test("the generator ignores a first rule day where skipping periods changes later ones", async () => {
+  const start = TimezoneRegion.UTC.toTz(Utc.parse("2020-01-01T08:00:00Z")!);
+  const first = NaiveDate.parse("2026-01-01");
+  const through = NaiveDate.parse("2026-01-03");
+  const read = async (line: string, firstRuleDay?: NaiveDate) => {
+    const raw = (await ICalendar.Raw.parse([line])).exp();
+    const generator = new GoogleEventGenerator(
+      raw, start, TimezoneRegion.UTC, undefined, undefined, undefined, false, firstRuleDay,
+    );
+    return generator.generateUpToDate(through).map(String);
+  };
+  // COUNT counts from DTSTART: a seek would restart it in 2026.
+  const counted = "RRULE:FREQ=DAILY;COUNT=2";
+  assertEquals(await read(counted, first), await read(counted));
+  assertEquals(await read(counted), ["2020-01-01T08:00:00Z", "2020-01-02T08:00:00Z"]);
+  // An uncounted rule may skip its early periods, and keeps every later one.
+  const daily = "RRULE:FREQ=DAILY";
+  const bounded = (await read(daily, first)).filter((at) => at >= "2026-01-01");
+  const full = (await read(daily)).filter((at) => at >= "2026-01-01");
+  assertEquals(bounded, full);
+});
+
+/** A generator's instances from `first` on, with and without the hint. */
+async function hinted(
+  raw: ICalendar.Raw,
+  start: string,
+  zone: TimezoneRegion,
+  first: string,
+  through: string,
+  composition?: RecurrenceComposition,
+) {
+  const firstDay = NaiveDate.parse(first);
+  const at = zone.toTz(Utc.parse(start)!);
+  const read = (hint?: NaiveDate) =>
+    new GoogleEventGenerator(raw, at, zone, composition, undefined, undefined, false, hint)
+      .generateUpToDate(NaiveDate.parse(through))
+      .filter((instance) => instance.toUtc().date.dse >= firstDay.dse)
+      .map(String);
+  return { full: read(), bounded: read(firstDay) };
+}
+
+Deno.test("the generator's hint keeps an instance a skipped wall day moves onto the first day", async () => {
+  // Apia skipped Friday 30 December 2011. That Friday's 23:00 slot lands on
+  // the 31st's 09:00 UTC, so the hint must reach back past the skipped day.
+  const apia = await TimezoneRegion.get("Pacific/Apia" as Tzname);
+  const raw = (await ICalendar.Raw.parse(["RRULE:FREQ=DAILY;BYDAY=FR"])).exp();
+  const { full, bounded } = await hinted(raw, "2011-12-02T09:00:00Z", apia, "2011-12-31", "2011-12-31");
+  assertEquals(full, ["2011-12-31T09:00:00Z"]);
+  assertEquals(bounded, full);
+});
+
+/** `lines` parsed, with `options` added to the rule as a reader would set them. */
+async function withOptions(lines: string[], options: Record<string, unknown>): Promise<ICalendar.Raw> {
+  const parsed = (await ICalendar.Raw.parse(lines)).exp();
+  const rule = parsed.rrule!;
+  return new ICalendar.Raw({
+    ...parsed.lines,
+    rrule: new RRule({ ...rule.inner, options: { ...rule.inner.options, ...options } }, rule.parameterOrder),
+  }, parsed.order);
+}
+
+Deno.test("the generator ignores the hint for a rule option outside the stateless set", async () => {
+  // dateutil's single period makes the first period the only one: a seek
+  // would move that period's 09:00 slot from 2020 into 2026.
+  const raw = await withOptions(["RRULE:FREQ=DAILY;BYHOUR=9"], { dateutilSinglePeriod: true });
+  const { full, bounded } = await hinted(raw, "2020-01-01T08:00:00Z", TimezoneRegion.UTC, "2026-01-01", "2026-01-03");
+  assertEquals(bounded, full);
+});
+
+Deno.test("the generator ignores the hint for Google's ordinal rewind", async () => {
+  // The ceiling decision reads the first instance the walk emitted, which
+  // a seek never sees: the full walk shows nothing after 2099 here.
+  const raw = await withOptions(["RRULE:FREQ=YEARLY", "EXDATE:20000601T080000Z"], { googleYearlyOrdinalRewind: true });
+  const composition = {
+    ...RecurrenceComposition.GOOGLE,
+    lastRecurrenceInstant: Utc.parse("2099-12-31T23:59:59Z")!,
+  };
+  const { full, bounded } = await hinted(
+    raw, "2000-06-01T08:00:00Z", TimezoneRegion.UTC, "2105-03-10", "2107-01-01", composition,
+  );
+  assertEquals(full, []);
+  assertEquals(bounded, full);
+});
+
+Deno.test("the generator ignores the hint under Google's query stop", async () => {
+  // The walk meets the stop in 2001 and ends there, before the 2026 RDATE.
+  const raw = (await ICalendar.Raw.parse([
+    "RRULE:FREQ=YEARLY;UNTIL=20021231T235959Z",
+    "RDATE:20260601T080000Z",
+  ])).exp();
+  const composition = {
+    ...RecurrenceComposition.GOOGLE,
+    googleQueryStopAfter: Utc.parse("2000-12-31T23:59:59Z")!.mse,
+  };
+  const { full, bounded } = await hinted(
+    raw, "2000-06-01T08:00:00Z", TimezoneRegion.UTC, "2026-04-10", "2026-07-01", composition,
+  );
+  assertEquals(full, []);
+  assertEquals(bounded, full);
+});
+
+
+Deno.test("the hint preserves occurrences moved forward by a custom wall resolver", async () => {
+  const raw = (await ICalendar.Raw.parse(["RRULE:FREQ=WEEKLY;BYDAY=FR"])).exp();
+  const zone = TimezoneRegion.UTC;
+  const composition: RecurrenceComposition = {
+    ...RecurrenceComposition.RULE_ONLY,
+    resolveWallTime: (zone, local) => zone.toTz(local.date.addDays(10).withTime(local.time).asUtc()),
+  };
+  const { full, bounded } = await hinted(
+    raw, "2020-01-01T09:00:00Z", zone, "2026-01-12", "2026-01-12", composition,
+  );
+  assertEquals(full, ["2026-01-12T09:00:00Z"]);
+  assertEquals(bounded, full);
+});
+
+Deno.test("the hint preserves the trials observed by a custom exclusion callback", async () => {
+  const raw = (await ICalendar.Raw.parse(["RRULE:FREQ=WEEKLY;BYDAY=FR"])).exp();
+  const zone = TimezoneRegion.UTC;
+  const start = zone.toTz(Utc.parse("2020-01-01T09:00:00Z")!);
+  const january = NaiveDate.parse("2026-01-01");
+  const first = NaiveDate.parse("2026-01-09");
+  const read = (hint?: NaiveDate) => {
+    let skippedFirstTrial = false;
+    const composition: RecurrenceComposition = {
+      ...RecurrenceComposition.RULE_ONLY,
+      googleExcludedByRule: (at) => {
+        if (at.date.dse < january.dse || skippedFirstTrial) return false;
+        skippedFirstTrial = true;
+        return true;
+      },
+    };
+    return new GoogleEventGenerator(raw, start, zone, composition, undefined, undefined, false, hint)
+      .generateUpToDate(first).filter((at) => at.date.dse >= first.dse).map(String);
+  };
+  assertEquals(read(), ["2026-01-09T09:00:00Z"]);
+  assertEquals(read(first), read());
+});
+
+for (const maxShiftDays of [10.5, Infinity]) {
+  Deno.test("the hint handles a calendar shift bound of " + maxShiftDays, async () => {
+    const raw = await withOptions(["RRULE:FREQ=WEEKLY;BYDAY=FR"], {
+      calendar: { ...GOOGLE_CONTINUOUS_CALENDAR, maxShiftDays },
+    });
+    const { full, bounded } = await hinted(
+      raw, "2020-01-01T09:00:00Z", TimezoneRegion.UTC, "2026-01-09", "2026-01-09",
+    );
+    assertEquals(full, ["2026-01-09T09:00:00Z"]);
+    assertEquals(bounded, full);
+  });
+}
+
+Deno.test("the hint ignores a calendar shift bound on a counted rule", async () => {
+  const raw = await withOptions(["RRULE:FREQ=WEEKLY;BYDAY=FR;COUNT=2"], {
+    calendar: { ...GOOGLE_CONTINUOUS_CALENDAR, maxShiftDays: Infinity },
+  });
+  const { full, bounded } = await hinted(
+    raw, "2020-01-01T09:00:00Z", TimezoneRegion.UTC, "2020-01-04", "2020-01-10",
+  );
+  assertEquals(full, ["2020-01-10T09:00:00Z"]);
+  assertEquals(bounded, full);
+});

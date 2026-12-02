@@ -240,6 +240,7 @@ export const GOOGLE_CONTINUOUS_CALENDAR: ContinuousCalendar = {
   fromAxis: gregorianToGoogleDate,
   fromAxisOnOrBefore: gregorianToGoogleDateOnOrBefore,
   dayFilter: googleJulianDayFilter,
+  maxShiftDays: GOOGLE_REFORM_GAP_DAYS,
   periodFilter: googleJulianPeriodFilter,
   weekFilter: googleJulianWeekFilter,
 };

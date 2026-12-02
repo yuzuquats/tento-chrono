@@ -1,5 +1,23 @@
+import type { DateUnit } from "../units/date-unit.ts";
 import { YearMonthDay } from "../units/year-month-day.ts";
-import { ICalendar } from "./ical.ts";
+import type { ICalendar } from "./ical.ts";
+
+/**
+ * Advance along the original period grid, preserving its day even when a
+ * month or year on that grid cannot represent it.
+ */
+export function seekRulePeriod(
+  start: YearMonthDay.MaybeValid,
+  step: DateUnit,
+  firstDay: YearMonthDay,
+): YearMonthDay.MaybeValid {
+  const years = firstDay.yr - start.yr;
+  const distance = step.type === "year" ? years
+    : step.type === "month" ? 12 * years + firstDay.month1 - start.month1
+    : (firstDay.dse - start.dse) / (step.type === "week" ? 7 : 1);
+  const steps = Math.floor(distance / step.value);
+  return steps > 0 ? start.addOpt(step.mult(steps)) : start;
+}
 
 /**
  * Utilities for Google Calendar-specific recurrence behavior
