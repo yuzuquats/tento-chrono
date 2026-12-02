@@ -8,9 +8,9 @@ replay importer is being rewritten to a reviewed specification kept in
 the private project record; that rewrite is not implemented. Phase 6 (the
 baseline replay) waits for a quiet host, and phase 7 for a baseline
 measured at a commit on chrono's public master (BT-8). The calendar
-workloads family (BT-6) is deferred. BT-3, BT-8 and BT-10 are operator
-decisions; BT-1, BT-2, BT-4 to BT-7 and BT-9 are agent-chosen, pending
-operator review. No baseline has been measured: every number below comes
+workloads family (BT-6) is deferred. Every BT decision is the
+operator's: BT-3 and BT-10 from 2026-11-29, the rest from 2026-12-02,
+BT-6's deferral included. No baseline has been measured: every number below comes
 from validation runs on a loaded host.
 
 The operator asked for four things on the [tento.lona.so benchmark
@@ -99,13 +99,13 @@ Parse a date │ TS  Chrono 332 ns · 48 B   vs Date/Intl 710 ns · 96 B   2.14�
 ```review-table
 | Id | Question | Answer | Why |
 | --- | --- | --- | --- |
-| BT-1 | What is a row? | A workload with a TypeScript side and a Rust side; either side may be absent | The operator asked for Rust alongside TypeScript per workload. A row per partition cannot express that |
-| BT-2 | How are TS and Rust ids paired? | `bench/pairing.json`, and a pair counts only when both sides give the same output for the same fixture | Ids differ (`civil.parse`, `native.parse-date`). Pairing by name alone would join workloads that do different things |
+| BT-1 | What is a row? | A workload with a TypeScript side and a Rust side; either side may be absent. **Operator decision, 2026-12-02** | The operator asked for Rust alongside TypeScript per workload. A row per partition cannot express that |
+| BT-2 | How are TS and Rust ids paired? | `bench/pairing.json`, and a pair counts only when both sides give the same output for the same fixture. **Operator decision, 2026-12-02** | Ids differ (`civil.parse`, `native.parse-date`). Pairing by name alone would join workloads that do different things |
 | BT-3 | What fills Rust on recurrence rows? | The Rust `rrule` crate as a peer, pinned, output-checked against Chrono; tento-chrono's Rust column stays empty there | **Operator decision, 2026-11-29.** chrono's Rust crate has no recurrence |
-| BT-4 | What does "memory" mean per engine? | Bytes allocated per call: V8 GC-trace allocation for TS, `tracemalloc` for Python, a counting global allocator for Rust. Recurrence and calendar rows also keep peak and retained heap in the row detail | Allocation is the only metric all three runtimes can report per call. Peak and retained heap need a single long run, which only expansion workloads have |
-| BT-5 | Where do the article's 11 workloads go? | A "Composable filters" family, timed by the catalog against rrule.js and the rrule crate; the row detail shows the rule and the source | The operator asked to fold them into the same UI. The article keeps its pinned figure |
-| BT-6 | Where do the calendar workloads go? | A "Calendar workloads" family (`bench/calendar_workloads.ts`), Chrono only, compared with the previous baseline | There is no matched peer for the full-calendar or timed-only fixture |
-| BT-7 | What does promotion change? | The new replay becomes `benchmarks.json` and `benchmark-profile.json` at one revision; `benchmark-update.json` is left as it is, and the new profile's input key keeps the page from applying a candidate measured against the old baseline, so rows have one time and one gap per side (revised 2026-12-02; promotion previously emptied the file) | A baseline with nothing to compare against has no "updated" column. The next candidate run replaces the update file. Emptying it broke the page model's test, and the model already ignores a candidate whose input key differs from the profile's |
+| BT-4 | What does "memory" mean per engine? | Bytes allocated per call: V8 GC-trace allocation for TS, `tracemalloc` for Python, a counting global allocator for Rust. Recurrence and calendar rows also keep peak and retained heap in the row detail. **Operator decision, 2026-12-02** | Allocation is the only metric all three runtimes can report per call. Peak and retained heap need a single long run, which only expansion workloads have |
+| BT-5 | Where do the article's 11 workloads go? | A "Composable filters" family, timed by the catalog against rrule.js and the rrule crate; the row detail shows the rule and the source. **Operator decision, 2026-12-02** | The operator asked to fold them into the same UI. The article keeps its pinned figure |
+| BT-6 | Where do the calendar workloads go? | A "Calendar workloads" family (`bench/calendar_workloads.ts`), Chrono only, compared with the previous baseline. Deferred: the family is not built before the first public baseline. **Operator decision, 2026-12-02** | There is no matched peer for the full-calendar or timed-only fixture |
+| BT-7 | What does promotion change? | The new replay becomes `benchmarks.json` and `benchmark-profile.json` at one revision; `benchmark-update.json` is left as it is, and the new profile's input key keeps the page from applying a candidate measured against the old baseline, so rows have one time and one gap per side (revised 2026-12-02; promotion previously emptied the file). **Operator decision, 2026-12-02** | A baseline with nothing to compare against has no "updated" column. The next candidate run replaces the update file. Emptying it broke the page model's test, and the model already ignores a candidate whose input key differs from the profile's |
 | BT-8 | Which revision may the public page name? | A revision on chrono's public master only. **Operator decision, 2026-12-02** | The page is public. Published results point to a publicly reachable Chrono revision |
 ```
 
@@ -122,7 +122,7 @@ Parse a date │ TS  Chrono 332 ns · 48 B   vs Date/Intl 710 ns · 96 B   2.14�
 | One replay of every partition takes about 21 minutes per round | one-round smoke at archival Chrono revision `27fadec`, load 33 to 69, 706 MiB peak disk | five rounds need a quiet window of about two hours |
 ```
 
-BT-9 (agent-chosen, pending review): a memory gap compares Chrono with
+BT-9 (**operator decision, 2026-12-02**): a memory gap compares Chrono with
 the fastest peer only when both report the same metric, and a
 cross-language time gap (Chrono's TypeScript against the rrule crate) is
 drawn in neutral grey and never ranks a row. Dividing a V8 allocation
@@ -137,9 +137,9 @@ it, and a Δ column in place of the multiplier: Chrono against the peer in
 percent, green when lower and red when higher. Implemented in the
 benchmark page source with Change-Id on the commit "Draw each chrono benchmark
 gap as the article's doubling-scale graph, with the change in percent".
-Within it, two details are agent-chosen, pending review: the grey
-cross-language bar keeps an uncoloured Δ (BT-9), and values beyond the
-axis fade at the clipped end while Δ carries the real figure.
+Its two details, the grey cross-language bar's uncoloured Δ (BT-9) and
+values beyond the axis fading at the clipped end while Δ carries the
+real figure, are operator decisions of 2026-12-02 as well.
 
 ## Phases
 
