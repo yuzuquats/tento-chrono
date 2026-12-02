@@ -20,7 +20,8 @@ The series imports the dateutil reader statically (CRL-9, moot since phase 5).
 Chrono's phase-5 changes are in locally: the series, `fromICalendar`, the `profile` string and
 the one-rule `Recurrence` are gone, and `mod.ts` exports no reader class.
 CRL-10 to CRL-13 record the API shapes the removal needed (answered). Phase 6 measured the TS namespaces; they stay (CRL-4,
-operator-confirmed). r3 adds two rrule.js
+operator-confirmed). `GoogleEventGenerator.fromLines()` parses the lines, looks up the
+zone and constructs the generator in one call. r3 adds two rrule.js
 fixture cases. Sizes
 come from an export of the development tree before phase 1, and line
 references are to that tree; r3's own sections use a slightly later one. The class naming is operator-chosen
@@ -1013,6 +1014,7 @@ not published these entries.
      title: CRL-10, Google expansion without the one-rule `Recurrence`
      Before: `Recurrence.parse(lines)`, then `generateGoogleEvents(start, zone, limit)` on the one-rule `Recurrence`.
      Interim, phase 5: `ICalendar.Raw.parse(lines)`, then `new GoogleEventGenerator(raw, start, zone ?? await raw.timezone(), RecurrenceComposition.GOOGLE, limit)`. Its output is unchanged.
+     `GoogleEventGenerator.fromLines(lines, start, { timezone, composition, generationLimit })` (operator-requested, same review) does the parse, the zone lookup and the construction, and returns the parse error.
      ```
 
      ```review-callout
@@ -1111,6 +1113,14 @@ runs second stores the value. The alias is always a plain data property, as
 before, and holds its value as soon as both modules have evaluated, so a
 module that imports the cycle can read, redefine or freeze it at its top
 level. The aliases keep their types and key positions (`test_cycle_aliases`).
+
+### The master slot after 2099
+
+After 2099 Google emits only the earliest surviving start. In 7 of the
+31 captured series with a master after 2099, that start omits the master
+slot. The timed cursor's `startDateExcluded` now reports the master excluded
+once generation passes its day without emitting
+it (`test_google_late_master_slot`, over all 31).
 
 ## Findings carried as tests
 

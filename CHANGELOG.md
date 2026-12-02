@@ -42,8 +42,10 @@ The one-rule reader's callers move to the primitives it wrapped:
 const recurrence = (await Recurrence.parse(lines)).exp();
 const events = await recurrence.generateGoogleEvents(start, timezone, limit);
 // After
+const events = (await GoogleEventGenerator.fromLines(lines, start, { timezone, generationLimit: limit })).exp();
+// which is
 const raw = (await ICalendar.Raw.parse(lines)).exp();
-const events = new GoogleEventGenerator(raw, start, timezone ?? await raw.timezone(), RecurrenceComposition.GOOGLE, limit);
+const same = new GoogleEventGenerator(raw, start, timezone ?? await raw.timezone(), RecurrenceComposition.GOOGLE, limit);
 ```
 
 `GoogleEventGenerator` and `exclusionsOf` take the `ICalendar.Raw` itself

@@ -14,6 +14,7 @@ import {
 } from "./rule-days.ts";
 import { ICalDateLine } from "./ical-date-line.ts";
 import { ICalendar } from "./ical.ts";
+import { Result } from "../result.ts";
 import { RRuleInstances } from "./instances.ts";
 import type { RruleJsCalendar } from "./rrule-js-calendar.ts";
 import type { RRule } from "./rrule.ts";
@@ -965,6 +966,50 @@ export class GoogleEventGenerator {
       generationLimit,
       candidates: 0,
     };
+  }
+
+  /**
+   * Parses recurrence lines and builds a generator over them: the parse, the
+   * zone lookup and the constructor that every caller holding raw lines
+   * repeats. The zone defaults to the lines' own TZID
+   * (`ICalendar.Raw.timezone()`), and the composition to Google's.
+   *
+   * ```ts
+   * import { assertEquals } from "@std/assert";
+   * import { GoogleEventGenerator, naivedate, TimezoneRegion, Utc } from "@tento/chrono";
+   *
+   * const start = TimezoneRegion.UTC.toTz(Utc.parse("2026-01-05T09:00:00Z")!);
+   * const lines = ["RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=2"];
+   * const generator = (await GoogleEventGenerator.fromLines(lines, start)).exp();
+   * assertEquals(generator.generateUpToDate(naivedate(2026, 1, 31)).map(String), [
+   *   "2026-01-05T09:00:00Z",
+   *   "2026-01-12T09:00:00Z",
+   * ]);
+   * ```
+   *
+   * @returns the parse error when the lines do not parse.
+   */
+  static async fromLines(
+    lines: readonly string[],
+    startDateTime: DateTime<FixedOffset>,
+    options: {
+      readonly timezone?: Option<TimezoneRegion>;
+      readonly composition?: RecurrenceComposition;
+      readonly generationLimit?: number;
+    } = {},
+  ): Promise<Result<GoogleEventGenerator>> {
+    const parsed = await ICalendar.Raw.parse([...lines]);
+    const raw = parsed.asOk();
+    if (raw == null) return Result.err(parsed.asErr()!);
+    return Result.ok(
+      new GoogleEventGenerator(
+        raw,
+        startDateTime,
+        options.timezone ?? await raw.timezone(),
+        options.composition,
+        options.generationLimit,
+      ),
+    );
   }
 
   /**

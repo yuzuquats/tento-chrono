@@ -1306,12 +1306,16 @@ unknown TZID.
 `RRule.toReadableDisplay()` provides summaries such as “Monthly on the 2nd
 Tuesday, 6 times.”
 
-`GoogleEventGenerator` is the existing low-level expansion API. It takes
-an `ICalendar.Raw`, a start, a timezone and a `RecurrenceComposition`:
+`GoogleEventGenerator` is the existing low-level expansion API. Its
+constructor takes an `ICalendar.Raw`, a start, a timezone and a
+`RecurrenceComposition`. `fromLines` does the parse and the zone lookup
+first, and returns the parse error when the lines do not parse:
 
 ```ts
+const generator = (await GoogleEventGenerator.fromLines(lines, start)).exp();
+// The same as:
 const raw = (await ICalendar.Raw.parse(lines)).exp();
-const events = new GoogleEventGenerator(raw, start, await raw.timezone(), RecurrenceComposition.GOOGLE);
+const same = new GoogleEventGenerator(raw, start, await raw.timezone(), RecurrenceComposition.GOOGLE);
 ```
 
 Use the readers for new imports and fixture replay. They include the

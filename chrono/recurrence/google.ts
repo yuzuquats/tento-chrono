@@ -389,19 +389,31 @@ export class GoogleRecurrence extends Recurrence {
 
   /**
    * Successive windows of a timed series, with Google's decision on the
-   * master slot: `startDateExcluded` is true once an exclusion removed it.
+   * master slot: `startDateExcluded` is true once an exclusion removed it,
+   * or once generation passes a master after 2099 that Google did not emit
+   * (after 2099 Google emits only the earliest surviving start).
    */
   timedCursor(generationLimit?: number): GoogleRecurrence.TimedCursor {
     if (this.start.kind !== "instant") {
       throw new Error("timedCursor requires a timed Google series");
     }
     const cursor = this.createCursor(generationLimit);
+    const master = this.start.instant;
+    const late = GOOGLE_LAST_RECURRENCE.isBefore(master);
+    let lateMasterPassed = false;
+    let lateMasterEmitted = false;
     return {
       get startDateExcluded() {
-        return cursor.startDateExcluded === true;
+        return cursor.startDateExcluded === true || (lateMasterPassed && !lateMasterEmitted);
       },
-      generateUpToDate: (through: NaiveDate): DateTime<Utc>[] =>
-        cursor.generateUpToDate(through) as DateTime<Utc>[],
+      generateUpToDate: (through: NaiveDate): DateTime<Utc>[] => {
+        const occurrences = cursor.generateUpToDate(through) as DateTime<Utc>[];
+        if (late) {
+          lateMasterEmitted ||= occurrences.some((occurrence) => occurrence.mse === master.mse);
+          lateMasterPassed ||= through.dse >= master.ndt.date.dse;
+        }
+        return occurrences;
+      },
     };
   }
 
