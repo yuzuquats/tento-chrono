@@ -3423,3 +3423,103 @@ python3 "$study/paired.py" "$study" focused calendar
 python3 "$study/matrix.py" "$study" calendar catalog-calendar 12 18,19
 python3 "$study/wire-controls.py" "$study" calendar
 ~~~
+
+## Bytes allocated per call for every catalog row
+
+The benchmark page gives every row a memory figure (BT-4 in
+chrono-benchmark-table). Each runner gains a memory mode that runs in a
+process of its own, so no timing process carries its flags or its
+allocator.
+
+| Runner | Mode | Metric | Calibration on the recording host, 2026-11-29 |
+| --- | --- | --- | --- |
+| `peer_profile.ts`, `peer_profile_dateutil.ts` | `memory` argument, via `allocation.ts` | bytes allocated per call: the heap's growth across a window of calls after two full collections | 0 B for no work, 8,171 B for a 1000-double array |
+| `peer_profile_dateutil.py` | `--worker N --memory` | peak traced bytes above the start during one call | 48 B floor, 3.99 MB for a 100,000-int list |
+| `peer_coverage_native.py` | `--memory`, a `count-alloc` build in its own target | bytes requested from the global allocator per call; a realloc counts its new size | 0 B for no work, exactly 1,000 B for a 1000-byte vector |
+
+~~~sh
+TZ=UTC deno run --frozen --lock=bench/peer.lock --allow-read=tests/timezones \
+  --allow-env=CHRONO_OPERATION_ROTATION \
+  --v8-flags=--expose-gc,--min-semi-space-size=64,--max-semi-space-size=64 \
+  bench/peer_profile.ts recurrence 0 memory
+python3 bench/peer_coverage_native.py --build-dir "$scratch/native" \
+  --output "$scratch/native-memory.json" --memory --revision HEAD
+~~~
+
+A 64 MB semi-space holds a window of up to 16 MB without a scavenge.
+A larger window reports V8's `total_allocated_bytes` instead, which
+counts whole allocation buffers (150 to 250 B of noise per window).
+Of the 70 recurrence adapters only ical.js on `expand.utc-5000`
+(25 MB per call) needed it. On `expand.last-weekday` the mode gives
+Chrono 357.6 KiB per call; the GC-trace heap capture recorded 356 KiB
+for the same 120-date expansion.
+
+CPython frees by reference count and tracemalloc keeps only current
+and peak totals, so dateutil's figure is a working set, not an
+allocation volume. Chrono allocates 86 KB on `query.dateutil-at` where
+dateutil's peak is 11 KB; the two are different quantities and the page
+must not divide one by the other.
+
+The native rows found one allocation Chrono need not make: rejecting
+`2024-02-30` allocates 116 B in two calls, where Rust chrono allocates
+nothing.
+
+At `a5ab09a` the recurrence partition stops before measuring:
+`operations_bench.ts` now names 30 APIs differently from the recorded
+`operations-results.json` (for example `Rfc5545Recurrence.make` for
+`Recurrence.fromICalendar`), although all 111 output hashes still
+match. The memory check above ran on an export of `6b50c34`, the last
+revision whose labels match. A full replay re-records the labels first.
+
+## Composable filters and the Rust rrule peer
+
+Run the article's 11 published rule windows with
+`bench/peer_profile.ts filters 0 matrix` using the frozen peer lockfile
+and UTC. The partition shares the article benchmark functions and
+checks all dates against rrule.js 2.8.1 before measuring. Each call
+expands a prepared rule into epoch days. The `steady` and `memory`
+modes use the same adapters and sampling as the other TS partitions.
+
+`bench/peer_coverage_rrule.py` exports live Chrono observations and builds
+rrule 0.14.0 in a standalone Cargo package. The driver defaults to
+parity. Add `--timing --rounds 1 --cpu 12` for a pinned timing run or
+`--memory` for the separate counting allocator build. Each measured
+call materializes the observation. Parse workloads include parsing,
+while expansions and queries use prepared rules and bounds. Lunch
+selects the last eligible Friday after applying the exception. Fixture
+setup and JSON encoding run outside measurement.
+
+On the loaded recording host at `770ca3b` with the benchmark draft, Rust matched
+27 of 49 fixtures, including every filters row. Two wire serializations
+added default time fields and the all-day expansion repeated December
+30. The 19 unavailable rows require standalone wire parsing or
+provider and Python dateutil APIs. Both Rust measurement modes emitted
+only the 27 matching rows. Allocation controls read 0 B and exactly
+1,000 B in Rust, and about 0 B and 8,174 B in V8. All 22 TS adapters
+matched. For example, `filters.daily` took 25.52 ms for Chrono and
+12.04 ms for Rust rrule, with 32,403,272 B and 1,341,595 B allocated per
+call respectively. These runs validate the harness on the shared host.
+
+## Recording a baseline replay
+
+`bench/baseline_replay.py --output DIR --revision REV` records every
+catalog partition at one committed revision into one evidence directory:
+the operations run (which re-records `operations-results.json` at that
+revision, so drifted labels never fail the peer checks), the datetime,
+recurrence and filters TypeScript partitions, python-dateutil, native
+Rust, the Rust rrule peer and the batch/heap capture. Each partition
+records time over `--rounds` (default 5) on its pinned CPU and one memory
+pass. The script refuses to start above `--max-load` (default 4) and
+records the load before and after each partition. Build output stays
+under the evidence directory or `--build-dir`.
+
+the benchmark page’s importer with `--replay DIR`
+turns the directory into the page's `benchmark-profile.json` and
+`benchmarks.json`, and rejects a replay whose recorded load exceeded its
+own `--max-load` (default 4) around any partition.
+
+A one-round smoke at `27fadec` under load 33–69 took 21 minutes and
+peaked at about 706 MiB of disk; it imported 461, 70, 22, 26, 116 and 27
+timings for datetime, recurrence, filters, dateutil, native and rrule,
+each with a memory row, and refreshed 30 drifted labels without changing
+any of the 111 recorded output hashes. It validates the tooling only.

@@ -3,64 +3,10 @@
  * deno bench --lock=bench/deno.lock --frozen bench/monthly_permutations.ts
  */
 import { assertEquals } from "@std/assert";
-import rrule from "npm:rrule@2.8.1";
-import { DateUnit, NaiveDate, naivedate, Weekday } from "../chrono/mod.ts";
+import { naivedate } from "../chrono/mod.ts";
+import { monthly, weekdays, type WeekdaySelection } from "./filter_workloads.ts";
 
-const { RRule, datetime } = rrule;
-const { Filter } = NaiveDate;
-const dayMs = 86_400_000;
-const rruleWeekdays = [
-  RRule.SU,
-  RRule.MO,
-  RRule.TU,
-  RRule.WE,
-  RRule.TH,
-  RRule.FR,
-  RRule.SA,
-];
-const weekdays = {
-  friday: [5],
-  "tue-thu": [2, 4],
-  weekend: [0, 6],
-  weekdays: [1, 2, 3, 4, 5],
-  "all-days": [0, 1, 2, 3, 4, 5, 6],
-};
-type WeekdaySelection = keyof typeof weekdays;
-
-export function monthly(
-  start: NaiveDate,
-  end: NaiveDate,
-  interval: number,
-  selection: WeekdaySelection,
-  positions: number[] | undefined,
-) {
-  const selected = weekdays[selection];
-  const byWeekday = Filter.byWeekday(
-    selected.map((index) => Weekday.DOW1[index]),
-  );
-  const filter = positions == null
-    ? byWeekday
-    : Filter.bySetPos(byWeekday, positions);
-  const options = { end, filter, recurLimit: end.dse - start.dse + 1 };
-  const rule = new RRule({
-    freq: RRule.MONTHLY,
-    dtstart: datetime(start.yr, start.mth, start.day),
-    until: datetime(end.yr, end.mth, end.day),
-    interval,
-    byweekday: selected.map((index) => rruleWeekdays[index]),
-    bysetpos: positions,
-  }, true);
-  const dates = () => start.range(DateUnit.months(interval), options);
-  return {
-    dates,
-    chrono: () => Array.from(dates(), (day) => day.dse),
-    rrule: () => rule.all().map((day) => day.getTime() / dayMs),
-    raw: {
-      chrono: () => Array.from(dates()),
-      rrule: () => rule.all(),
-    },
-  };
-}
+export { monthly };
 
 Deno.test("Monthly selector permutations match the distinct dates from rrule 2.8.1", () => {
   const starts = [

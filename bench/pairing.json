@@ -1,0 +1,23 @@
+{
+  "contract": "A TypeScript catalog workload and a native Rust workload share a row only when they read the same input and their recorded outputs are equal after the named normalization. catalog.py checks every pair against operations-results.json and the native fixtures before it joins them.",
+  "normalizations": {
+    "ymd-tuple": "The native [year, month, day] record, which can hold the anchor day 31 in February, written as YYYY-MM-DD"
+  },
+  "pairs": [
+    { "typescript": "civil.parse", "rust": "native.parse-date" },
+    { "typescript": "civil.reject", "rust": "native.reject-date" },
+    {
+      "typescript": "civil.epoch-day",
+      "rust": "native.epoch-day",
+      "note": "TypeScript reads a prepared date; the Rust fixture parses the text first"
+    },
+    { "typescript": "civil.add-days", "rust": "native.day-add" },
+    {
+      "typescript": "civil.step-month",
+      "rust": "native.month-add",
+      "normalize": "ymd-tuple"
+    },
+    { "typescript": "partial.range", "rust": "native.month-range" },
+    { "typescript": "partial.parse-iso-week", "rust": "native.partial-parse-week" }
+  ]
+}

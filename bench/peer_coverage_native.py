@@ -32,6 +32,11 @@ jiff = "={VERSIONS['jiff']}"
 time = {{ version = "={VERSIONS['time']}", features = ["parsing", "formatting"] }}
 serde_json = "=1.0.145"
 """
+# After the path dependency the caller appends, so it ends the dependency table.
+FEATURES = """
+[features]
+count-alloc = []
+"""
 # Normalize dates to YYYY-MM-DD, instants to Unix seconds, and ranges to
 # [start, end]. Partial dates and range rounding use explicit adapters.
 EXPECTED = {
@@ -74,7 +79,10 @@ def collect_timing(args, binary, fixtures, revision, env):
                              check=True, capture_output=True, text=True, env=env)
         rows = [json.loads(line) for line in run.stdout.splitlines()]
         (args.build_dir / f"round-{r}.json").write_text(json.dumps(rows, indent=2)+"\n")
-        all_runs.append({(row["id"],row["engine"]):row for row in rows})
+        indexed = {(row["id"], row["engine"]): row for row in rows}
+        if len(indexed) != len(rows):
+            raise ValueError("Duplicate native timing rows")
+        all_runs.append(indexed)
     keys = set(all_runs[0])
     if any(set(run) != keys for run in all_runs):
         raise ValueError("inconsistent run matrix")
@@ -101,6 +109,34 @@ def collect_timing(args, binary, fixtures, revision, env):
     args.output.write_text(json.dumps(report,indent=2)+"\n")
     print(json.dumps({"timing":len(timing),"rounds":args.rounds}))
 
+def collect_memory(args, build_dir, fixtures, revision, env):
+    """Build the counting-allocator variant in its own target, so the timing
+    binary is never the instrumented one, and record one pass per engine."""
+    target = build_dir / "target-count-alloc"
+    subprocess.run(
+        ["cargo", "+nightly-2026-06-24", "build", "--release", "--locked",
+         "--features", "count-alloc", "--target-dir", str(target)],
+        cwd=build_dir, env=env, check=True,
+    )
+    run = subprocess.run([str(target / "release" / PACKAGE), str(fixtures), "--memory"],
+                         check=True, capture_output=True, text=True, env=env)
+    lines = [json.loads(line) for line in run.stdout.splitlines()]
+    calibration, rows = lines[0]["calibration"], lines[1:]
+    keys = {(row["id"], row["engine"]) for row in rows}
+    if len(keys) != len(rows):
+        raise ValueError("Duplicate native memory rows")
+    report = {
+        "revision": revision, "rounds": args.rounds, "kind": "rust-allocation", "metric": "allocated",
+        "contract": "Bytes requested from the global allocator per full fixture query, "
+                    "including serde_json::Value materialization; a realloc counts its new size.",
+        "calibration": calibration, "versions": VERSIONS, "host": platform.node(),
+        "memory": rows,
+    }
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(report, indent=2) + "\n")
+    print(json.dumps({"memory": len(rows)}))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-dir", type=Path, required=True,
@@ -110,6 +146,8 @@ def main():
     parser.add_argument("--revision", default="HEAD")
     parser.add_argument("--rounds", type=int, default=5)
     parser.add_argument("--cpu", type=int, default=12)
+    parser.add_argument("--memory", action="store_true",
+                        help="build with the counting allocator and record bytes allocated per call")
     args = parser.parse_args()
 
     baseline = json.loads((BENCH / "operations-results.json").read_text())
@@ -131,7 +169,7 @@ def main():
     snapshot.mkdir(exist_ok=True)
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
         tar.extractall(snapshot, filter="data")
-    manifest = MANIFEST + '\ntento-chrono = { path = ' + json.dumps(str(snapshot)) + ' }\n'
+    manifest = MANIFEST + '\ntento-chrono = { path = ' + json.dumps(str(snapshot)) + ' }\n' + FEATURES
     (build_dir / "Cargo.toml").write_text(manifest)
     shutil.copyfile(BENCH / "peer_coverage_native.rs", source / "main.rs")
     shutil.copyfile(BENCH / LOCK, build_dir / "Cargo.lock")
@@ -141,6 +179,8 @@ def main():
         **os.environ,
         "PATH": str(Path.home() / ".cargo" / "bin") + os.pathsep + os.environ.get("PATH", ""),
     }
+    if args.memory:
+        return collect_memory(args, build_dir, fixtures, revision, tool_env)
     target = build_dir / "target"
     subprocess.run(
         ["cargo", "+nightly-2026-06-24", "build", "--release", "--locked", "--target-dir", str(target)],

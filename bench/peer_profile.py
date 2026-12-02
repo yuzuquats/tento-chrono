@@ -16,6 +16,8 @@ from profile import export_source
 
 ROOT = Path(__file__).resolve().parents[1]
 INPUTS = (
+    "allocation.ts",
+    "filter_workloads.ts",
     "operations_bench.ts",
     "operations-results.json",
     "peer.lock",
@@ -38,7 +40,7 @@ def hashes(source):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--partition", choices=["datetime", "recurrence"], required=True)
+    parser.add_argument("--partition", choices=["datetime", "recurrence", "filters"], required=True)
     parser.add_argument("--output", type=Path, required=True, help="new evidence directory")
     parser.add_argument("--cpu", type=int, required=True, help="Linux logical CPU to pin")
     parser.add_argument("--revision", default="HEAD")
@@ -77,11 +79,33 @@ def main():
         if skipped is not None and current != skipped:
             raise ValueError("Peer eligibility changed across rounds")
         skipped = current
-        for row in report["timing"]:
-            trial_means[row["id"], row["engine"]].append(statistics.mean(row["samples"]))
+        current_means = {
+            (row["id"], row["engine"]): statistics.mean(row["samples"]) for row in report["timing"]
+        }
+        if len(current_means) != len(report["timing"]) or (trial and current_means.keys() != trial_means.keys()):
+            raise ValueError("Timing matrix changed across rounds or contains duplicate rows")
+        for key, mean in current_means.items():
+            trial_means[key].append(mean)
 
-    if any(len(samples) != args.rounds for samples in trial_means.values()):
-        raise ValueError("Timing matrix changed across rounds")
+    print(f"{args.partition} memory", flush=True)
+    name = output / "memory.json"
+    with name.open("x") as capture:
+        subprocess.run(
+            [*command, "run", *flags,
+             "--v8-flags=--expose-gc,--min-semi-space-size=64,--max-semi-space-size=64",
+             "bench/peer_profile.ts", args.partition, "0", "memory"],
+            check=True, stdout=capture, cwd=source, env=environment,
+        )
+    memory_report = json.loads(name.read_text())
+    memory = [
+        {key: row[key] for key in ("id", "engine", "bytesPerCall")} | {"metric": "allocated"}
+        for row in memory_report["memory"]
+    ]
+    memory_keys = {(row["id"], row["engine"]) for row in memory}
+    memory_skipped = {(row["id"], row["engine"]): row for row in memory_report["skipped"]}
+    if (memory_keys != trial_means.keys() or len(memory_keys) != len(memory)
+            or memory_skipped != skipped):
+        raise ValueError("Timing and memory matrices differ")
     if inputs != hashes(source):
         raise ValueError("A measured harness input changed during the profile")
 
@@ -100,6 +124,9 @@ def main():
         "harnessSha256": inputs,
         "timing": timing,
         "skipped": list(skipped.values()),
+        "memory": memory,
+        "memoryCalibration": memory_report["calibration"],
+        "memoryLogicalCpu": args.cpu,
     }
     (output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(f"{len(timing)} equal-output timings")

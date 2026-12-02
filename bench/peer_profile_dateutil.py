@@ -15,6 +15,8 @@ import subprocess
 import sys
 import tarfile
 import time
+import gc
+import tracemalloc
 
 import dateutil
 from dateutil.rrule import rruleset, rrulestr
@@ -30,7 +32,7 @@ HIGH = datetime(2026, 3, 8, 9, tzinfo=timezone.utc)
 EXCEPTION = datetime(2026, 1, 2, 9, tzinfo=timezone.utc)
 INPUTS = (
     "peer_profile_dateutil.py", "peer_profile_dateutil.ts", "operations_bench.ts",
-    "operations-results.json",
+    "operations-results.json", "allocation.ts",
 )
 
 
@@ -112,6 +114,60 @@ def warm_count():
     return {"iterations": iterations, "samples": samples}
 
 
+def peak_block(workload, run):
+    """Peak traced bytes above the starting level during one call.
+
+    CPython frees by reference count as it goes and tracemalloc keeps only the
+    current and peak totals, so this is the call's working set, not the bytes
+    it allocated in total. The catalog labels it as a peak (BT-4)."""
+    rule = uncached_rule() if workload == COUNT else None
+    gc.collect()
+    tracemalloc.reset_peak()
+    start, _ = tracemalloc.get_traced_memory()
+    if rule is None:
+        result = run()
+    else:
+        result = rule.count()
+    _, peak = tracemalloc.get_traced_memory()
+    del result
+    return peak - start
+
+
+def calibrate_peak():
+    """No call has no peak, and a 100,000-int list has at least its 800 KB of slots."""
+    tracemalloc.reset_peak()
+    start, _ = tracemalloc.get_traced_memory()
+    _, none = tracemalloc.get_traced_memory()
+    tracemalloc.reset_peak()
+    start, _ = tracemalloc.get_traced_memory()
+    held = list(range(100_000))
+    _, peak = tracemalloc.get_traced_memory()
+    del held
+    result = {"none": none - start if none > start else 0, "list100000": peak - start}
+    if result["list100000"] < 800_000:
+        raise ValueError(f"tracemalloc calibration failed: {result}")
+    return result
+
+
+def memory_worker(expected):
+    tracemalloc.start()
+    calibration = calibrate_peak()
+    memory = []
+    for workload, run in cases().items():
+        result = run()
+        if result != expected[workload]["result"]:
+            raise ValueError(f"Different output on {workload}")
+        for _ in range(64):
+            run()
+        samples = sorted(peak_block(workload, run) for _ in range(15))
+        memory.append({
+            "id": workload, "engine": ENGINE, "metric": "peak",
+            "bytesPerCall": samples[len(samples) // 2], "samples": samples,
+        })
+    tracemalloc.stop()
+    return {"mode": "memory", "calibration": calibration, "memory": memory}
+
+
 def worker(trial, expected):
     entries = list(cases().items())
     offset = trial % len(entries)
@@ -145,6 +201,8 @@ def main():
     parser.add_argument("--worker", type=int)
     parser.add_argument("--warm-count", action="store_true", help="run only the isolated warm count")
     parser.add_argument("--expected", type=Path)
+    parser.add_argument("--memory", action="store_true",
+                        help="also record V8 allocated bytes and CPython peak traced bytes")
     args = parser.parse_args()
     if dateutil.__version__ != VERSION:
         raise SystemExit(f"Expected {ENGINE} {VERSION}, found {dateutil.__version__}")
@@ -153,7 +211,8 @@ def main():
         return
     if args.worker is not None:
         report = json.loads(args.expected.read_text())
-        print(json.dumps(worker(args.worker, {row["id"]: row for row in report["timing"]})))
+        expected = {row["id"]: row for row in report["timing"]}
+        print(json.dumps(memory_worker(expected) if args.memory else worker(args.worker, expected)))
         return
     if args.output is None or args.rounds < 1:
         parser.error("Provide a new --output directory and positive --rounds")
@@ -226,6 +285,34 @@ def main():
             for (workload, engine), samples in sorted(means.items())
         ],
     }
+    if args.memory:
+        memory = []
+        calibration = {}
+        commands = (
+            ("Chrono", [
+                args.deno, "run", "--lock=bench/deno.lock", "--frozen",
+                "--allow-read=tests/timezones", "--allow-env=CHRONO_OPERATION_ROTATION",
+                "--v8-flags=--expose-gc,--min-semi-space-size=64,--max-semi-space-size=64",
+                "bench/peer_profile_dateutil.ts", "0", "memory",
+            ]),
+            (ENGINE, [
+                sys.executable, "bench/peer_profile_dateutil.py", "--worker", "0",
+                "--expected", str(output / "chrono-0.json"), "--memory",
+            ]),
+        )
+        for index, (engine, command) in enumerate(commands):
+            path = output / f"memory-{index}.json"
+            with path.open("x") as capture:
+                subprocess.run(command, cwd=source, env=env, stdout=capture, check=True)
+            result = json.loads(path.read_text())
+            calibration[engine] = result["calibration"]
+            memory.extend(
+                {"metric": "allocated", **row} if engine == "Chrono" else row
+                for row in result["memory"]
+            )
+        if len(memory) != len(means) or {(row["id"], row["engine"]) for row in memory} != means.keys():
+            raise ValueError("Dateutil timing and memory matrices differ")
+        report.update(memory=memory, memoryCalibration=calibration)
     (output / "summary.json").write_text(json.dumps(report, indent=2) + "\n")
     print(f"{len(means)} equal-output timing rows: {output / 'summary.json'}")
 

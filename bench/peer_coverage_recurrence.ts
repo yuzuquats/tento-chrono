@@ -462,3 +462,17 @@ for (const [id, peers] of Object.entries(composedPeers)) {
     peers: { ...profiledRecurrenceCases[id].peers, ...peers },
   };
 }
+
+/** Wire inputs shared with the Rust recurrence fixture exporter. */
+export const recurrenceInputs = {
+  dailyRule,
+  daily: lines,
+  raw,
+  short,
+  allDay,
+  losAngeles: laLines,
+  ranked,
+  seconds,
+  hourly,
+  graph: graphPreparedLines,
+};

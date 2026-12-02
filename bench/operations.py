@@ -25,7 +25,7 @@ def sha256(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def build_native(source, output, cargo, env):
+def build_native(source, output, cargo, env, target):
     native = output / "native"
     (native / "src").mkdir(parents=True)
     shutil.copyfile(ROOT / "bench/operations_native.rs", native / "src/main.rs")
@@ -38,9 +38,9 @@ def build_native(source, output, cargo, env):
     toolchain = tomllib.loads((source / "rust-toolchain.toml").read_text())["toolchain"]["channel"]
     suffix = ".exe" if os.name == "nt" else ""
     subprocess.run([cargo, "+" + toolchain, "build", "--release", "--locked",
-                    "--target-dir", str(native / "target")],
+                    "--target-dir", str(target)],
                    cwd=native, env=env, check=True)
-    return native / "target/release" / ("chrono-native-profile" + suffix), toolchain
+    return target / "release" / ("chrono-native-profile" + suffix), toolchain
 
 
 def stats(samples, columns):
@@ -141,6 +141,7 @@ def main():
     parser.add_argument("--deno", default="deno")
     parser.add_argument("--cargo", default="cargo")
     parser.add_argument("--rustc", default="rustc")
+    parser.add_argument("--build-dir", type=Path, help="Cargo target directory")
     parser.add_argument("--with-peers", action="store_true",
                         help="also run matched JavaScript library timings and heap probes")
     args = parser.parse_args()
@@ -171,7 +172,8 @@ def main():
                 stdout=capture, check=True,
             )
 
-    binary, toolchain = build_native(source, output, args.cargo, env)
+    target = args.build_dir.resolve() if args.build_dir else output / "native/target"
+    binary, toolchain = build_native(source, output, args.cargo, env, target)
     for i in range(args.rounds):
         print(f"Rust timing round {i + 1}/{args.rounds}", flush=True)
         with (output / f"native-{i}.jsonl").open("x") as capture:

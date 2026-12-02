@@ -4,6 +4,105 @@ use chrono::Datelike;
 use serde_json::{Value, json};
 use std::hint::black_box;
 
+/// Bytes and calls through the global allocator, for `--memory` (BT-4 in
+/// chrono-benchmark-table). Only the `count-alloc` build installs it, so the
+/// timing binary allocates exactly as before.
+#[cfg(feature = "count-alloc")]
+mod counting {
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+    pub static BYTES: AtomicU64 = AtomicU64::new(0);
+    pub static CALLS: AtomicU64 = AtomicU64::new(0);
+
+    pub struct Counting;
+
+    fn count(bytes: usize) {
+        BYTES.fetch_add(bytes as u64, Relaxed);
+        CALLS.fetch_add(1, Relaxed);
+    }
+
+    // A realloc counts its new size: like a grown V8 backing store, it is a
+    // fresh block as far as the caller's allocation volume goes.
+    unsafe impl GlobalAlloc for Counting {
+        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+            count(layout.size());
+            unsafe { System.alloc(layout) }
+        }
+        unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+            count(layout.size());
+            unsafe { System.alloc_zeroed(layout) }
+        }
+        unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+            count(new_size);
+            unsafe { System.realloc(ptr, layout, new_size) }
+        }
+        unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+            unsafe { System.dealloc(ptr, layout) }
+        }
+    }
+
+    #[global_allocator]
+    static GLOBAL: Counting = Counting;
+
+    pub fn read() -> (u64, u64) {
+        (BYTES.load(Relaxed), CALLS.load(Relaxed))
+    }
+}
+
+/// Allocation per call over one batch, after warming it once.
+#[cfg(feature = "count-alloc")]
+fn allocation(batch: usize, run: impl Fn() -> Value) -> (f64, f64) {
+    for _ in 0..batch {
+        black_box(run());
+    }
+    let (bytes, calls) = counting::read();
+    for _ in 0..batch {
+        black_box(run());
+    }
+    let (after_bytes, after_calls) = counting::read();
+    (
+        (after_bytes - bytes) as f64 / batch as f64,
+        (after_calls - calls) as f64 / batch as f64,
+    )
+}
+
+/// The counter must read nothing for no allocation and exactly 1000 bytes for
+/// one 1000-byte vector; otherwise no row from this process is usable.
+#[cfg(feature = "count-alloc")]
+fn calibrate() -> Value {
+    let none = allocation(64, || Value::Null);
+    let vector = allocation(64, || {
+        black_box(vec![0u8; 1000]);
+        Value::Null
+    });
+    assert_eq!(none, (0.0, 0.0), "allocation calibration: nothing");
+    assert_eq!(vector, (1000.0, 1.0), "allocation calibration: 1000 bytes");
+    json!({"none": none.0, "bytes1000": vector.0})
+}
+
+#[cfg(feature = "count-alloc")]
+fn memory(fixtures: &[Value]) {
+    println!("{}", json!({"calibration": calibrate()}));
+    for f in fixtures {
+        let id = f["id"].as_str().unwrap();
+        for engine in ["Chrono", "Rust chrono", "Jiff", "time"] {
+            let run = || match engine {
+                "Chrono" => evaluate_tento(black_box(id)),
+                "Rust chrono" => timing_peer::<Chrono>(black_box(id)),
+                "Jiff" => timing_peer::<Jiff>(black_box(id)),
+                _ => timing_peer::<Time>(black_box(id)),
+            };
+            assert_eq!(run(), f["expected"], "parity {id} {engine}");
+            let (bytes, allocations) = allocation(256, run);
+            println!(
+                "{}",
+                json!({"id":id,"engine":engine,"metric":"allocated","bytesPerCall":bytes,"allocationsPerCall":allocations,"batch":256})
+            );
+        }
+    }
+}
+
 const DAY_WALK_END: (i32, u32, u32) = (2025, 1, 1);
 const MONTH_NEXT_INPUT: &str = "2024-01";
 const MONTH_INPUT: &str = "2024-02";
@@ -1036,6 +1135,11 @@ fn main() {
         verify_day_walk::<Chrono>();
         verify_day_walk::<Jiff>();
         verify_day_walk::<Time>();
+    }
+    #[cfg(feature = "count-alloc")]
+    if args.iter().any(|arg| arg == "--memory") {
+        memory(&fixtures);
+        return;
     }
     if let Some(index) = args.iter().position(|arg| arg == "--timing") {
         let rotation = args.get(index + 1).map(|trial| {
