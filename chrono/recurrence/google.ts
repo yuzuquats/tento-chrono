@@ -407,14 +407,7 @@ export class GoogleRecurrence extends Recurrence {
     }
     const master = this.start.instant;
     const late = GOOGLE_LAST_RECURRENCE.isBefore(master);
-    const seek = firstDay != null && !late && firstDay.dse > master.toUtc().date.dse &&
-      this.start.local.date.yr >= 0 && canSeekZone(master, this.start.zone) &&
-      this.rules.every(canSeekRulePeriods) && this.exclusionRules.every(canSeekRulePeriods);
-    // A window past 2099 can still use the ceiling's last day to prove
-    // that a capped start survived and no late fallback is needed.
-    const ceilingDay = GOOGLE_LAST_RECURRENCE.date;
-    const seekDay = !seek ? undefined : firstDay.dse > ceilingDay.dse ? ceilingDay : firstDay;
-    const cursor = this.createCursor(generationLimit, undefined, undefined, seekDay);
+    const cursor = this.windowCursor(generationLimit, firstDay);
     let lateMasterPassed = false;
     let lateMasterEmitted = false;
     return {
@@ -430,6 +423,47 @@ export class GoogleRecurrence extends Recurrence {
         return firstDay == null ? occurrences : occurrences.filter((occurrence) => occurrence.date.dse >= firstDay.dse);
       },
     };
+  }
+
+  /**
+   * Successive civil dates of an all-day Google series. `firstDay` is
+   * inclusive. It limits the returned starts, even for rules such as COUNT
+   * that must still run from DTSTART. The master-slot decision is made
+   * before filtering, so hiding an earlier date never counts as excluding it.
+   */
+  allDayCursor(generationLimit?: number, firstDay?: NaiveDate): GoogleRecurrence.AllDayCursor {
+    if (this.start.kind !== "date") {
+      throw new Error("allDayCursor requires an all-day Google series");
+    }
+    const cursor = this.windowCursor(generationLimit, firstDay);
+    const masterDay = this.start.local.date.dse;
+    let passed = false;
+    let emitted = false;
+    return {
+      get startDateExcluded() {
+        return cursor.startDateExcluded === true || (passed && !emitted);
+      },
+      generateUpToDate: (through: NaiveDate): NaiveDate[] => {
+        // createCursor projects every kind of RDATE onto the series' date axis.
+        const days = cursor.generateUpToDate(through) as NaiveDate[];
+        emitted ||= days.some(day => day.dse === masterDay);
+        passed ||= through.dse > masterDay;
+        return firstDay == null ? days : days.filter(day => day.dse >= firstDay.dse);
+      },
+    };
+  }
+
+  /** Keep DTSTART and explicit dates in the merge even when skipping rule periods. */
+  private windowCursor(generationLimit?: number, firstDay?: NaiveDate): GoogleCursor {
+    const master = this.start.instant;
+    const seek = firstDay != null && !GOOGLE_LAST_RECURRENCE.isBefore(master) && firstDay.dse > master.toUtc().date.dse &&
+      this.start.local.date.yr >= 0 && canSeekZone(master, this.start.zone) &&
+      this.rules.every(canSeekRulePeriods) && this.exclusionRules.every(canSeekRulePeriods);
+    // A window past 2099 can still use the ceiling's last day to prove
+    // that a capped start survived and no late fallback is needed.
+    const ceilingDay = GOOGLE_LAST_RECURRENCE.date;
+    const seekDay = !seek ? undefined : firstDay.dse > ceilingDay.dse ? ceilingDay : firstDay;
+    return this.createCursor(generationLimit, undefined, undefined, seekDay);
   }
 
   protected override fastOccurrences({ through }: Recurrence.Query): Recurrence.Occurrence[] | undefined {
@@ -815,6 +849,11 @@ export namespace GoogleRecurrence {
     calendarTimeZone?: string;
     edits?: readonly GoogleCalendarInstanceEdit[];
     generationLimit?: number;
+  }
+  /** An all-day series' cursor, with Google's master-slot decision. */
+  export interface AllDayCursor {
+    readonly startDateExcluded: boolean;
+    generateUpToDate(through: NaiveDate): NaiveDate[];
   }
   /** A timed series' cursor, with Google's master-slot decision. */
   export interface TimedCursor {
