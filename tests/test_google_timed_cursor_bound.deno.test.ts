@@ -2,17 +2,13 @@ import { assertEquals, assertThrows } from "@std/assert";
 import { NaiveDate } from "../chrono/naive-date.ts";
 import { RecurrenceExpansionLimitError } from "../chrono/recurrence/generation-limit.ts";
 import { ICalendar } from "../chrono/recurrence/ical.ts";
-import {
-  GoogleEventGenerator,
-  RecurrenceComposition,
-  type UnclassifiedSeekComposition,
-  type UnownedDialectOption,
-} from "../chrono/recurrence/recurrence.ts";
+import { GoogleEventGenerator, RecurrenceComposition, type UnclassifiedSeekComposition, type UnownedDialectOption } from "../chrono/recurrence/recurrence.ts";
 import { TimezoneRegion } from "../chrono/timezone-region.ts";
 import { type Tzname, Utc } from "../chrono/timezone.ts";
 import { RRule } from "../chrono/recurrence/rrule.ts";
 import { readGoogle } from "./recurrence-readers.deno.ts";
 import { GOOGLE_CONTINUOUS_CALENDAR } from "../chrono/recurrence/google-julian-calendar.ts";
+import { random32 } from "./fuzz/random.deno.ts";
 import { installTimezoneLoader } from "./utils.deno.ts";
 
 installTimezoneLoader();
@@ -124,6 +120,15 @@ Deno.test("bounded Google timed cursor preserves the late selection and master-s
     "EXDATE:20991224T090000Z",
     "RDATE:21000103T110000Z",
   ], bounds, horizons);
+  // With one slot the exclusion empties the prefix and the late RDATE
+  // wins. With two, the skipped second slot prevents that fallback.
+  for (const count of [1, 2]) {
+    await compare("2099-12-24T09:00:00Z", "UTC", [
+      `RRULE:FREQ=DAILY;COUNT=${count}`,
+      "EXDATE:20991224T090000Z",
+      "RDATE:21000103T110000Z",
+    ], bounds, horizons);
+  }
   await compare("2100-01-03T09:00:00Z", "UTC", [
     "RRULE:FREQ=DAILY",
     "RDATE:21000102T120000Z",
@@ -142,6 +147,60 @@ Deno.test("bounded Google timed cursor budgets suffix periods and checks EXRULE 
   const expected = series.timedCursor().generateUpToDate(through).filter((at) => at.date.dse >= first.dse);
   assertEquals(suffix.generateUpToDate(through).map(String), expected.map(String));
   assertEquals(suffix.startDateExcluded, true);
+});
+
+Deno.test("counted timed windows count local slots across a gap, fold and UTC date boundary", async () => {
+  for (const [start, lower, zone] of [
+    ["2024-01-01T02:30:00", "2024-03-10", "America/Los_Angeles"],
+    ["2024-09-01T01:30:00", "2024-11-03", "America/Los_Angeles"],
+    ["2024-01-01T00:30:00", "2024-03-10", "Pacific/Kiritimati"],
+  ]) {
+    const first = NaiveDate.parse(lower);
+    const through = first.addDays(14);
+    const days = first.dse - NaiveDate.parse(start.slice(0, 10)).dse;
+    for (const frequency of ["DAILY", "WEEKLY"]) {
+      const slots = Math.floor(days / (frequency === "DAILY" ? 1 : 7));
+      for (const count of [slots - 1, slots, slots + 1, slots + 2]) {
+        const lines = [`RRULE:FREQ=${frequency};COUNT=${count}`];
+        await compare(start, zone, lines, [lower], [String(first.addDays(-1)), lower, lower, String(through)]);
+      }
+    }
+  }
+});
+
+Deno.test("seeded counted cursor reads agree with full walks near the last local slot", async () => {
+  const draw = random32(0x20261218);
+  const zones = ["America/Los_Angeles", "Pacific/Apia", "Australia/Lord_Howe", "Asia/Kathmandu", "Europe/Berlin"];
+  for (let i = 0; i < 240; i++) {
+    const zone = zones[draw(zones.length)];
+    const start = NaiveDate.parse("2009-01-01").addDays(draw(6000));
+    const time = ["00:15:00", "01:30:00", "02:30:00", "23:45:00"][draw(4)];
+    const weekly = draw(2) === 1;
+    const interval = 1 + draw(5);
+    const count = 10 + draw(100);
+    const last = start.addDays((count - 1) * interval * (weekly ? 7 : 1));
+    const first = last.addDays(draw(15) - 12);
+    const lines = [`RRULE:FREQ=${weekly ? "WEEKLY" : "DAILY"};INTERVAL=${interval};COUNT=${count}`];
+    if (draw(2)) lines.push(`EXRULE:FREQ=DAILY;INTERVAL=2;COUNT=${count}`);
+    if (draw(2)) lines.push(`EXDATE;TZID=${zone}:${last.ical()}T${time.replaceAll(":", "")}`);
+    if (draw(2)) lines.push(`RDATE:${last.addDays(3).ical()}T120000Z`);
+    await compare(`${start}T${time}`, zone, lines, [String(first)], [
+      String(start), String(first.addDays(-1)), String(first), String(last.addDays(5)), String(last.addDays(40)),
+    ]);
+  }
+});
+
+Deno.test("an old counted Google series needs only the suffix budget", async () => {
+  const first = NaiveDate.parse("2026-10-29");
+  const series = (await readGoogle(["RRULE:FREQ=DAILY;COUNT=18000"], {
+    dtstart: { dateTime: "1980-10-22T09:30:00", timeZone: "America/Los_Angeles" }, startMode: "stored",
+  })).exp();
+  const cursor = series.timedCursor({ generationLimit: 16, fromUtcDate: first });
+  assertEquals(cursor.generateUpToDate(first.addDays(6)).map(String), [
+    "2026-10-29T16:30:00Z", "2026-10-30T16:30:00Z", "2026-10-31T16:30:00Z",
+    "2026-11-01T17:30:00Z", "2026-11-02T17:30:00Z", "2026-11-03T17:30:00Z", "2026-11-04T17:30:00Z",
+  ]);
+  assertThrows(() => cursor.generateUpToDate(first.addDays(30)), RecurrenceExpansionLimitError);
 });
 
 Deno.test("a surviving explicit date settles the late fallback without the prefix", async () => {

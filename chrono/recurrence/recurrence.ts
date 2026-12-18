@@ -715,7 +715,7 @@ function generateEventsUpToDate(
 }
 /**
  * The rule options a period seek leaves intact: each selects within one
- * period, from that period and DTSTART alone. Any other option (COUNT,
+ * period, from that period and DTSTART alone. Other options (selectors with COUNT,
  * Google's weekly cadence, positive weekly positions and ordinal rewind,
  * wrapped yearly periods, the library profiles' clocks and cursors) can
  * carry state from one period to the next or walk another axis, so it
@@ -789,32 +789,39 @@ export function stickyRecurrenceRead<T>(read: (through: NaiveDate) => T): (throu
   };
 }
 
-/** @internal A failed window calculation leaves the cursor on its full walk. */
-export function tryWindow<T>(calculate: () => T | undefined): T | undefined {
+/** @internal The seek's first rule day, or undefined to keep the full walk
+ * when deciding it reads a field or does arithmetic that throws. */
+export function seekHint<T>(decide: () => Option<T>): T | undefined {
   try {
-    return calculate();
+    return decide() ?? undefined;
   } catch {
     return undefined;
   }
 }
 
-/** Whether a rule's periods are independent of the periods before them, so
- * a generator can begin at a later period and emit the same instances from
- * there. */
+
+/** Whether the generator can skip whole periods and still reproduce the
+ * suffix, including the number of COUNT slots left at the new period. */
 export function canSeekRulePeriods(raw: ICalendar.Raw): boolean {
   const rule = raw.rrule?.inner;
   if (rule == null) return true;
   const options = rule.options ?? {};
   const interval = options.interval ?? 1;
+  if (options.count != null) {
+    // A bound daily or weekly rule without selectors consumes exactly one
+    // slot per period, before EXDATE, EXRULE or timezone conversion. Keep
+    // bare rules with an external anchor on the legacy generator path.
+    const { count, interval: _interval, wkst: _weekStart, ...selectors } = options;
+    return raw.dtstart != null && (rule.freq === "daily" || rule.freq === "weekly") &&
+      Number.isSafeInteger(count) && count > 0 && Number.isSafeInteger(interval) && interval > 0 &&
+      Object.values(selectors).every(value => value == null);
+  }
   const maxShiftDays = options.calendar?.maxShiftDays;
   const boundedCalendar = options.calendar == null ||
     (maxShiftDays != null && maxShiftDays >= 0 && Number.isFinite(maxShiftDays));
   const stateless = Object.entries(options).every(([key, value]) =>
     value == null || value === false || (SEEKABLE_RULE_OPTIONS as readonly string[]).includes(key)
-  ) && ORDERED_RULE_OPTIONS.every((key) => {
-    const value = options[key];
-    return value == null || value === false;
-  });
+  );
   return boundedCalendar && stateless && (rule.freq === "daily" || rule.freq === "weekly" || rule.freq === "monthly" ||
     (rule.freq === "yearly" && interval < 20_000));
 }
@@ -895,7 +902,7 @@ export function prepareRuleSeek(
   hint: Option<NaiveDate>,
   groups: readonly (readonly [readonly ICalendar.Raw[], RecurrenceComposition])[],
 ) {
-  return hint == null ? undefined : tryWindow(() => {
+  return hint == null ? undefined : seekHint(() => {
     if (!seekWindow(master, local, zone, hint)) return;
     const starts = new Map<ICalendar.Raw, object>();
     for (const [rules, composition] of groups) {
@@ -986,7 +993,7 @@ export class RecurrenceGenerator {
       ? startUtc.toTz(timezone.tzAtMse(startDateTime.mse)).ndt
       : startDateTime.ndt);
     const startDateParsed = startLocal.date;
-    const firstRuleDay = hint == null ? undefined : tryWindow(() =>
+    const firstRuleDay = hint == null ? undefined : seekHint(() =>
       checkedRuleStarts.get(hint) ??
         (seekWindow(startDateTime, startDateParsed, timezone, hint) && canSeekComposition(composition)
           ? seekRuleStart(raw, startDateParsed, hint)
@@ -1356,11 +1363,14 @@ export function* generateUntilExcl(
     props.options ??= {};
     // The scan aligns weekly periods before calling periods. Its DTSTART
     // bound and filters still use the original dates.
-    props.options.periods = (start) => YearMonthDay.ndsucc(
-      seekRulePeriod(start, props.step, firstRuleDay),
-      props.step,
-      Number.MAX_SAFE_INTEGER,
-    );
+    const count = inner.rrule.inner.options?.count;
+    props.options.periods = (start) => {
+      const { period, skipped } = seekRulePeriod(start, props.step, firstRuleDay);
+      // Each skipped period consumed one slot before exclusions or DST
+      // conversion. Exhaustion stops this rule, leaving RDATE independent.
+      const remaining = count == null ? Number.MAX_SAFE_INTEGER : Math.max(0, count - skipped);
+      return YearMonthDay.ndsucc(period, props.step, remaining);
+    };
   }
   const rawGenerator = window == null
     ? generatorStartDate.rangeProps(props)

@@ -620,7 +620,7 @@ export namespace RRuleInstances {
       !Number.isFinite(horizonMs) && !boundedCalendar;
     let firstPeriod = true;
     let priorWeekNumber: number | undefined;
-    if (firstRuleDay != null) start = seekRulePeriod(start, step, firstRuleDay);
+    if (firstRuleDay != null) start = seekRulePeriod(start, step, firstRuleDay).period;
     const periods = props.options?.periods?.(start) ?? NaiveDate.ndsucc(start, step, Number.MAX_SAFE_INTEGER);
     for (const period of periods) {
       if (options?.dateutilSinglePeriod && !firstPeriod) return;

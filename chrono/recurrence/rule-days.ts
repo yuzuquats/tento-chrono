@@ -10,13 +10,13 @@ export function seekRulePeriod(
   start: YearMonthDay.MaybeValid,
   step: DateUnit,
   firstDay: YearMonthDay,
-): YearMonthDay.MaybeValid {
+): { period: YearMonthDay.MaybeValid; skipped: number } {
   const years = firstDay.yr - start.yr;
   const distance = step.type === "year" ? years
     : step.type === "month" ? 12 * years + firstDay.month1 - start.month1
     : (firstDay.dse - start.dse) / (step.type === "week" ? 7 : 1);
-  const steps = Math.floor(distance / step.value);
-  return steps > 0 ? start.addOpt(step.mult(steps)) : start;
+  const skipped = Math.max(0, Math.floor(distance / step.value));
+  return { period: skipped > 0 ? start.addOpt(step.mult(skipped)) : start, skipped };
 }
 
 /**

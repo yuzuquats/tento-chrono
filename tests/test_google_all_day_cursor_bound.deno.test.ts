@@ -66,10 +66,46 @@ Deno.test("all-day Google daily and weekly cursors budget the suffix and preserv
     assertEquals(cursor.startDateExcluded, false);
   }
   const counted = await allDay("2016-01-05", ["RRULE:FREQ=DAILY;COUNT=100"]);
-  assertThrows(() => counted.allDayCursor(64, first).generateUpToDate(through), RecurrenceExpansionLimitError);
-  assertEquals(counted.allDayCursor(undefined, first).generateUpToDate(through), []);
+  assertThrows(() => counted.allDayCursor(64).generateUpToDate(through), RecurrenceExpansionLimitError);
+  assertEquals(counted.allDayCursor(64, first).generateUpToDate(through), []);
+  const filtered = await allDay("2016-01-05", ["RRULE:FREQ=DAILY;BYDAY=MO,WE;COUNT=100"]);
+  assertThrows(() => filtered.allDayCursor(64, first).generateUpToDate(through), RecurrenceExpansionLimitError);
   const timed = (await readGoogle(["RRULE:FREQ=DAILY"], { dtstart: { dateTime: "2026-01-05T09:00:00Z" } })).exp();
   assertThrows(() => timed.allDayCursor(), Error, "requires an all-day Google series");
+});
+
+Deno.test("counted all-day windows keep the original interval grid and stop at the last slot", async () => {
+  const start = NaiveDate.parse("2016-01-05");
+  for (const [frequency, stride] of [["DAILY", 3], ["WEEKLY", 21]] as const) {
+    const first = start.addDays(100 * stride);
+    for (const count of [99, 100, 101, 102]) {
+      const series = await allDay(String(start), [`RRULE:FREQ=${frequency};INTERVAL=3;WKST=SU;COUNT=${count}`]);
+      const cursor = series.allDayCursor({ generationLimit: 16, fromDate: first });
+      assertEquals(cursor.generateUpToDate(first.addDays(-1)), []);
+      assertEquals(cursor.generateUpToDate(first).map(String), count > 100 ? [String(first)] : []);
+      assertEquals(cursor.generateUpToDate(first), []);
+      assertEquals(cursor.generateUpToDate(first.addDays(3 * stride)).map(String),
+        count > 101 ? [String(first.addDays(stride))] : []);
+      assertEquals(cursor.startDateExcluded, false);
+    }
+  }
+});
+
+Deno.test("counted rules consume excluded slots and leave RDATE outside COUNT", async () => {
+  const lines = [
+    "RRULE:FREQ=DAILY;COUNT=105",
+    "EXRULE:FREQ=DAILY;INTERVAL=2;COUNT=51",
+    "EXDATE;VALUE=DATE:20260412",
+    "RDATE;VALUE=DATE:20260420",
+  ];
+  const series = await allDay("2026-01-01", lines);
+  const first = NaiveDate.parse("2026-04-11");
+  const cursor = series.allDayCursor({ generationLimit: 20, fromDate: first });
+  assertEquals(cursor.generateUpToDate(first.addDays(10)).map(String), [
+    "2026-04-13", "2026-04-14", "2026-04-15", "2026-04-20",
+  ]);
+  assertEquals(cursor.startDateExcluded, true);
+  await compare("2026-01-01", lines, String(first), ["2026-01-01", "2026-04-11", "2026-04-15", "2026-04-21"]);
 });
 
 Deno.test("named Google bounds select UTC instants and civil dates across successive reads", async () => {

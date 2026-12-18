@@ -44,7 +44,7 @@ import {
   RecurrenceGenerator,
   RecurrenceComposition,
   resolveRfc5545WallTime,
-  tryWindow,
+  seekHint,
   generatorWithRuleStart,
   prepareRuleSeek,
   stickyRecurrenceRead,
@@ -393,8 +393,9 @@ export class GoogleRecurrence extends Recurrence {
    * master slot: `startDateExcluded` is true once an exclusion removed it,
    * or once generation passes a master after 2099 that Google did not emit
    * (after 2099 Google emits only the earliest surviving start).
-   * An inclusive `fromUtcDate` filters the output and lets stateless rules
-   * start near that date. COUNT and order-dependent rules still read from DTSTART.
+   * An inclusive `fromUtcDate` filters the output. Plain daily and weekly
+   * rules can skip whole periods even with COUNT. Counted rules with
+   * selectors and order-dependent rules still read from DTSTART.
    */
   timedCursor(options: GoogleRecurrence.TimedCursorOptions): GoogleRecurrence.TimedCursor;
   timedCursor(generationLimit?: number, firstDay?: NaiveDate): GoogleRecurrence.TimedCursor;
@@ -430,8 +431,8 @@ export class GoogleRecurrence extends Recurrence {
 
   /**
    * Successive civil dates of an all-day Google series. `fromDate` is
-   * inclusive. It limits the returned starts, even for rules such as COUNT
-   * that must still run from DTSTART. The master-slot decision is made
+   * inclusive. Plain counted daily and weekly rules skip whole periods.
+   * Counted rules with selectors run from DTSTART. The master-slot decision is made
    * before filtering, so hiding an earlier date never counts as excluding it.
    */
   allDayCursor(options: GoogleRecurrence.AllDayCursorOptions): GoogleRecurrence.AllDayCursor;
@@ -600,7 +601,7 @@ export class GoogleRecurrence extends Recurrence {
     // A window after the ceiling may still prove a start survived before it.
     if (firstDay != null) {
       const requested = firstDay;
-      firstDay = tryWindow(() =>
+      firstDay = seekHint(() =>
         hasWrappedRule || GOOGLE_LAST_RECURRENCE.isBefore(instant) ? undefined
           : requested.dse > GOOGLE_LAST_RECURRENCE.date.dse ? GOOGLE_LAST_RECURRENCE.date : requested
       );
