@@ -17,12 +17,12 @@ import { NaiveDate } from "../naive-date.ts";
 import { NaiveDateTime } from "../naive-datetime.ts";
 import { err, ok, type Result } from "../result.ts";
 import { Time } from "../time.ts";
+import type { MsSinceEpoch } from "../units/units.ts";
 import { TimezoneRegion } from "../timezone-region.ts";
 import { type FixedOffset, Tzname, type Utc } from "../timezone.ts";
 import { ContentLines } from "./content-lines.ts";
 import { ICalendar, readCalendarLines } from "./ical.ts";
 import { ICalAttributes, icalPropertyName, splitICalProperty } from "./ical-attributes.ts";
-import { RRuleInstances } from "./instances.ts";
 import {
   GoogleEventGenerator,
   plainDailyUtcRule,
@@ -450,10 +450,16 @@ function plainUtcRule(rrule: RRule, local: NaiveDateTime, through: NaiveDate): D
   if (freq === "secondly") {
     const { count, ...selectors } = options ?? {};
     if (count == null || count <= 0 || Object.values(selectors).some((value) => value != null)) return;
+    const start = local.mse;
     const end = (through.dse + 1) * Time.MS_PER_DAY - 1;
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) return;
+    // No selectors or zone changes can move a slot. Include the written
+    // millisecond and stop at whichever comes first, COUNT or the UTC day.
     const dates: DateTime<Utc>[] = [];
-    for (const wall of RRuleInstances.expand(rrule, local, false, undefined, undefined, false, end)) {
-      dates.push(wall.asUtc());
+    for (let i = 0; i < count; ++i) {
+      const mse = start + i * Time.MS_PER_SEC;
+      if (mse > end) break;
+      dates.push(NaiveDateTime.fromMse(mse as MsSinceEpoch).asUtc());
     }
     return dates;
   }
