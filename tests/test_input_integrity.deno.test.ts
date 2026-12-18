@@ -1,4 +1,4 @@
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import {
   DateFragment,
   ExDate,
@@ -31,7 +31,11 @@ Deno.test("checked civil date parsing distinguishes syntax and calendar bounds",
     ["2024-00-29", "month/bounds"],
     ["1900-02-29", "day/bounds"],
   ]) {
-    assertEquals(NaiveDate.fromRfc3339(text).expe().message, message);
+    const failure = NaiveDate.fromRfc3339(text).expe();
+    assertEquals(failure.message, message);
+    assert(failure !== NaiveDate.fromRfc3339(text).expe());
+    const error = assertThrows(() => NaiveDate.parse(text), Error);
+    assertEquals(error.message, `expected an ok value, got 'Error: ${message}'`);
     assertEquals(NaiveDate.parseOpt(text), null);
   }
 });

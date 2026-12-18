@@ -579,26 +579,28 @@ export namespace YearMonthDay {
     return { yr, mth: mth as Month1, day: day as DayOfMonth1 };
   }
 
-  export function fromRfc3339(s: string): Result<YearMonthDay> {
+  function checkedDate(s: string): YearMonthDay | string {
     const fields = rfc3339Fields(s);
-    if (fields == null) return erm("invalid date format");
-    if (fields.mth < 1 || fields.mth > 12) return erm("month/bounds");
-    if (!YearMonth.isDayValid(fields, fields.day)) return erm("day/bounds");
-    return ok(new _YearMonthDay(fields, { isValid: true }).castValid());
+    if (fields == null) return "invalid date format";
+    if (fields.mth < 1 || fields.mth > 12) return "month/bounds";
+    if (!YearMonth.isDayValid(fields, fields.day)) return "day/bounds";
+    return new _YearMonthDay(fields, { isValid: true }).castValid();
+  }
+
+  export function fromRfc3339(s: string): Result<YearMonthDay> {
+    const date = checkedDate(s);
+    return typeof date === "string" ? erm(date) : ok(date);
   }
 
   export function parse(s: string): YearMonthDay {
-    return YearMonthDay.fromRfc3339(s).exp();
+    const date = checkedDate(s);
+    return typeof date === "string" ? erm<YearMonthDay>(date).exp() : date;
   }
 
   export function parseOpt(s: Option<string>): Option<YearMonthDay> {
     if (!s) return null;
-    const fields = rfc3339Fields(s);
-    // The matched fields are already decimal integers.
-    if (fields == null || fields.mth < 1 || fields.mth > 12 || !YearMonth.isDayValid(fields, fields.day)) {
-      return null;
-    }
-    return new _YearMonthDay(fields, { isValid: true }).castValid();
+    const date = checkedDate(s);
+    return typeof date === "string" ? null : date;
   }
 
   /**
