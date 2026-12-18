@@ -78,3 +78,11 @@ Deno.test("a single clock agrees with ranking the sole candidate in each period"
     }
   }
 });
+
+Deno.test("productive single-clock periods reset the unbudgeted idle limit", () => {
+  const count = RRuleInstances.IDLE_LIMIT + 1;
+  const rule = RRule.parse(`FREQ=SECONDLY;COUNT=${count}`).exp();
+  let seen = 0;
+  for (const _ of RRuleInstances.expand(rule, wall("2024-02-28T23:59:59"))) ++seen;
+  assertEquals(seen, count);
+});

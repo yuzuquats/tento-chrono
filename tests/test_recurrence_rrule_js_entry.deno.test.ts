@@ -141,13 +141,3 @@ Deno.test("plain UTC daily queries agree with the budgeted traversal at each bou
     }
   }
 });
-
-Deno.test("indexed daily results own independent clocks across dates and queries", async () => {
-  const series = (await RruleJsRecurrence.make({
-    source: ["DTSTART:19691231T090000Z", "RRULE:FREQ=DAILY;COUNT=2"],
-    hostTimeZone: "UTC",
-  })).exp();
-  const [first, second] = series.all();
-  assertEquals(first!.time === second!.time, false);
-  assertEquals(first!.time === series.all()[0]!.time, false);
-});

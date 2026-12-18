@@ -358,3 +358,31 @@ Deno.test("BYEASTER offsets remain numeric for rule consumers", () => {
     [2, 6],
   );
 });
+
+Deno.test("indexed daily queries return independent dates and clocks", async () => {
+  const source = ["DTSTART:19691231T090000Z", "RRULE:FREQ=DAILY;COUNT=2"];
+  const first = DateTime.fromRfc3339("1969-12-31T09:00:00Z").exp();
+  const second = DateTime.fromRfc3339("1970-01-01T09:00:00Z").exp();
+  const js = (await RruleJsRecurrence.make({ source, hostTimeZone: "UTC" })).exp();
+  const python = (await DateutilRecurrence.make({ source })).exp();
+  for (const series of [js, python]) {
+    const read = () => series instanceof RruleJsRecurrence ? series.all() : series.slice();
+    const results = [
+      ...read(),
+      ...read(),
+      series.before({ at: second }),
+      series.after({ at: first }),
+      ...series.between({ after: first, before: second, inclusive: true }),
+    ];
+    assertEquals(results.map(String), Array(4).fill([String(first), String(second)]).flat());
+    const dates = new Set();
+    const clocks = new Set();
+    for (const result of results) {
+      assertInstanceOf(result, DateTime);
+      dates.add(result.date);
+      clocks.add(result.time);
+    }
+    assertEquals(dates.size, results.length);
+    assertEquals(clocks.size, results.length);
+  }
+});
