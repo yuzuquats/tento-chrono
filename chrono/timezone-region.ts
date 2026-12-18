@@ -2,7 +2,7 @@ import { DateRegion } from "./date-region.ts";
 import { DateTimeRegion } from "./date-time-region.ts";
 import { DateTime } from "./datetime.ts";
 import type { NaiveDate } from "./naive-date.ts";
-import { NaiveDateTime } from "./naive-datetime.ts";
+import type { NaiveDateTime } from "./naive-datetime.ts";
 import {
   FixedOffset,
   FixedTimezone,
@@ -16,7 +16,6 @@ import { Time } from "./time.ts";
 import { PlatformZone } from "./timezone-platform.ts";
 import { Epoch } from "./units/epoch.ts";
 import { Duration } from "./units/duration.ts";
-import { TimeOfDay } from "./units/time-of-day.ts";
 import { MsSinceEpoch } from "./units/units.ts";
 import type { Option } from "./option.ts";
 
@@ -558,17 +557,10 @@ export class TimezoneRegion {
     const originalDate = originalDateTime.ndt.date;
     const currentDate = ndt.date;
 
-    // Find any DST transitions between the original date and current date
-    const transitionStart = new NaiveDateTime(originalDate);
-    const transitionEnd = new NaiveDateTime(currentDate).add({
-      hrs: 23,
-      mins: 59,
-      secs: 59,
-    });
-
+    // The Google window ends at the last whole second of the current date.
     const transitions = this.transitionsBetween({
-      start: transitionStart.mse,
-      end: transitionEnd.mse,
+      start: originalDate.mse,
+      end: (currentDate.mse + (Time.MS_PER_DAY - Time.MS_PER_SEC)) as MsSinceEpoch,
     });
 
     // No DST transitions found - use original timezone
@@ -666,9 +658,9 @@ export class TimezoneRegion {
     const cached = this._rfc5545WallClockTzCache.get(dse);
     if (cached) return ndt.withTz(cached);
 
-    const dayStartMse = ndt.date.withTime(TimeOfDay.fromHms({ hrs: 0 })).mse;
-    const dayEndMse = dayStartMse + 24 * 60 * 60 * 1000;
-    const windowMs = 36 * 60 * 60 * 1000;
+    const dayStartMse = dse * Time.MS_PER_DAY;
+    const dayEndMse = dayStartMse + Time.MS_PER_DAY;
+    const windowMs = 36 * Time.MS_PER_HR;
     const extended = this.#recurrenceWindow(dayStartMse - windowMs, dayEndMse + windowMs);
     if (extended != null) return extended.#recurrenceWallClock(ndt, useDateutilCutoffs, notBeforeMse);
     const transitions = this.transitionsBetween({
@@ -1124,12 +1116,26 @@ export namespace TimezoneRegion {
    * `fallbackTz` to try a different timezone when the requested one fails.
    * A successful fallback is recorded with the caller's `source`.
    */
-  export async function get(
-    tzname: Tzname = TimezoneInfo.local().tzname!,
+  export function get(
+    tzname: Tzname | undefined = undefined,
     fallbackTz?: Tzname,
     source: FallbackSource = "other",
   ): Promise<TimezoneRegion> {
-    const region = answerCachedRegion(tzname) ?? await loadUncachedRegion(tzname);
+    try {
+      if (tzname === undefined) tzname = TimezoneInfo.local().tzname!;
+      const region = answerCachedRegion(tzname);
+      return region == null ? loadWithFallback(tzname, fallbackTz, source) : Promise.resolve(region);
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  }
+
+  async function loadWithFallback(
+    tzname: Tzname,
+    fallbackTz: Tzname | undefined,
+    source: FallbackSource,
+  ): Promise<TimezoneRegion> {
+    const region = await loadUncachedRegion(tzname);
     if (region != null) return region;
     if (fallbackTz == null) throw new RangeError(`Unable to load timezone "${tzname}"`);
 

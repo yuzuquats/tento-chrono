@@ -1,4 +1,4 @@
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertRejects } from "@std/assert";
 
 import { DateRegion } from "../chrono/date-region.ts";
 import { DateTime } from "../chrono/datetime.ts";
@@ -8,9 +8,20 @@ import { Result } from "../chrono/result.ts";
 import { TimezoneRegion } from "../chrono/timezone-region.ts";
 import { DurationTime } from "../chrono/units/duration-time.ts";
 import { installTimezoneLoader } from "./utils.deno.ts";
-import { Tzname } from "../chrono/timezone.ts";
+import { TimezoneInfo, Tzname } from "../chrono/timezone.ts";
 
 installTimezoneLoader();
+
+Deno.test("zone lookup rejects its promise if detecting the local zone fails", async () => {
+  const original = TimezoneInfo.local;
+  try {
+    Reflect.set(TimezoneInfo, "local", () => { throw new Error("local zone unavailable"); });
+    const pending = TimezoneRegion.get();
+    await assertRejects(() => pending, Error, "local zone unavailable");
+  } finally {
+    Reflect.set(TimezoneInfo, "local", original);
+  }
+});
 
 Deno.test("11-03/resolved", async () => {
   const dr = new DateRegion(
