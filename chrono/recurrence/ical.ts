@@ -97,7 +97,7 @@ export namespace ICalendar {
 
 /** @internal Read content lines, including rules already normalized by a profile. */
 export async function readCalendarLines(
-  lines: readonly (string | RRule.Raw)[],
+  lines: readonly (string | RRule.Raw | RRule)[],
   deterministic: boolean,
   regions?: ReadonlyMap<string, TimezoneRegion>,
   parseDate?: typeof IsoDate.parse,
@@ -110,8 +110,12 @@ export async function readCalendarLines(
   for (const line of lines) {
     const property = typeof line === "string" ? icalPropertyName(line) : "RRULE";
     if (property === "RRULE") {
-      const rrule = typeof line === "string" ? RRule.parse(line, parseUntil) : line.resolve(parseUntil);
       order?.push("RRULE");
+      if (line instanceof RRule) {
+        inner.rrule = line;
+        continue;
+      }
+      const rrule = typeof line === "string" ? RRule.parse(line, parseUntil) : line.resolve(parseUntil);
       if (rrule.asErr()) {
         return err(Error("failed to parse rrule", rrule.asErr()!));
       }

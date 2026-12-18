@@ -13,6 +13,7 @@ import {
   splitICalProperty,
 } from "./ical-attributes.ts";
 import { IsoDate } from "./iso-date.ts";
+import { parseScalarRule, RRule } from "./rrule.ts";
 
 type Form = "date" | "floating" | "utc" | "zoned";
 
@@ -288,7 +289,7 @@ export async function validateRfc5545(
   startLine: string,
   loadZone: (name: string) => Promise<TimezoneRegion>,
   preserveDateForms: boolean,
-): Promise<{ rule?: Map<string, string>; dtstart?: ICalDateLine }> {
+): Promise<{ rule?: RRule | RRule.Raw; dtstart?: ICalDateLine }> {
   const start = property(startLine);
   check(start.values.length === 1, "DTSTART requires one value");
   const date = readDateValue(start.values[0]);
@@ -409,7 +410,13 @@ export function ruleNumbersInRange(
   });
 }
 
-function validateRule(line: string, start: Form): Map<string, string> {
+function validateRule(line: string, start: Form): RRule | RRule.Raw {
+  // A canonical frequency with positive COUNT and INTERVAL is independent
+  // of DTSTART. Other spellings and larger integers use full RFC validation.
+  if (line.startsWith("RRULE:")) {
+    const scalar = parseScalarRule(line, true);
+    if (scalar != null) return scalar;
+  }
   const content = splitICalProperty(line);
   check(
     content?.attributes[0].toUpperCase() === "RRULE",
@@ -489,7 +496,16 @@ function validateRule(line: string, start: Form): Map<string, string> {
       ),
     "BYSETPOS requires another BY selector",
   );
-  return parts;
+  const seconds = parts.get("BYSECOND");
+  if (seconds != null) {
+    parts.set("BYSECOND", seconds.split(",").map((second) => Number(second) === 60 ? "59" : second).join(","));
+  }
+  // A safe integer exceeds the number of periods in the supported calendar.
+  for (const key of ["COUNT", "INTERVAL"]) {
+    const value = parts.get(key);
+    if (value != null) parts.set(key, String(Math.min(Number(value), Number.MAX_SAFE_INTEGER)));
+  }
+  return new RRule.Raw(new ICalAttributes(parts, [...parts.keys()]));
 }
 
 // RFC 5545 §3.3.4–5 and §3.8.5.1–2. DATE, floating DATE-TIME,

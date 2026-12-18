@@ -22,7 +22,7 @@ import { TimezoneRegion } from "../timezone-region.ts";
 import { type FixedOffset, Tzname, type Utc } from "../timezone.ts";
 import { ContentLines } from "./content-lines.ts";
 import { ICalendar, readCalendarLines } from "./ical.ts";
-import { ICalAttributes, icalPropertyName, splitICalProperty } from "./ical-attributes.ts";
+import { icalPropertyName, splitICalProperty } from "./ical-attributes.ts";
 import {
   GoogleEventGenerator,
   plainDailyUtcRule,
@@ -216,19 +216,14 @@ export class Rfc5545Recurrence extends Recurrence {
         lines.unshift(parsed.line);
       }
       if (startLines.length !== 1) throw new Error("Expected one DTSTART");
-      const validated = await validateRfc5545(lines, startLines[0], loadZone, preserveDateForms);
+      const { rule, dtstart: resolvedStart } = await validateRfc5545(lines, startLines[0], loadZone, preserveDateForms);
 
-      const properties: string[] = [];
+      const properties: (string | RRule.Raw | RRule)[] = [];
       // Keep the wire spelling separate from decoded resolver keys.
       const writtenRegions = new Map<string, TimezoneRegion>();
-      let rule: RRule.Raw | undefined;
       for (const line of lines) {
         const name = icalPropertyName(line);
-        if (name === "RRULE") {
-          rule = rfcRule(line, validated.rule);
-          continue;
-        }
-        if (name === "DTSTART" && validated.dtstart != null) continue;
+        if (name === "RRULE" || (name === "DTSTART" && resolvedStart != null)) continue;
         if (name === "DTSTART" || name === "RDATE" || name === "EXDATE") {
           const property = splitICalProperty(line);
           if (property != null) {
@@ -243,13 +238,14 @@ export class Rfc5545Recurrence extends Recurrence {
         }
         properties.push(line);
       }
+      if (rule != null) properties.push(rule);
       const read = await readCalendarLines(
-        rule == null ? properties : [...properties, rule],
+        properties,
         false,
         writtenRegions,
         undefined,
         undefined,
-        validated.dtstart,
+        resolvedStart,
       );
       if (read.isErr) return err(read.asErr()!);
       let raw = read.exp();
@@ -425,20 +421,6 @@ async function bindExternalStart(
     line,
     start: { local, instant, zone, kind: zone != null || explicit != null ? "instant" : "floating" },
   };
-}
-
-function rfcRule(line: string, validated: Map<string, string> | undefined): RRule.Raw {
-  if (validated == null) throw new Error("Invalid recurrence rule property: " + line);
-  const seconds = validated.get("BYSECOND");
-  if (seconds != null) {
-    validated.set("BYSECOND", seconds.split(",").map((second) => Number(second) === 60 ? "59" : second).join(","));
-  }
-  // A safe integer exceeds the number of periods in the supported calendar.
-  for (const key of ["COUNT", "INTERVAL"]) {
-    const value = validated.get(key);
-    if (value != null) validated.set(key, String(Math.min(Number(value), Number.MAX_SAFE_INTEGER)));
-  }
-  return new RRule.Raw(new ICalAttributes(validated, [...validated.keys()]));
 }
 
 /**

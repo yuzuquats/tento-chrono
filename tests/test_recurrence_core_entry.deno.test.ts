@@ -110,6 +110,42 @@ Deno.test("Rfc5545Recurrence.make reports the RFC reader's errors as results", a
   );
 });
 
+Deno.test("RFC scalar rules preserve field order and date exceptions after validation", async () => {
+  for (const fields of ["COUNT=003;INTERVAL=2", "INTERVAL=2;COUNT=003"]) {
+    const read = async (header: string) => {
+      const lines = ContentLines.makeRaw([
+        "DTSTART:20260105T090000Z",
+        `${header}:FREQ=DAILY;${fields}`,
+        "EXDATE:20260107T090000Z",
+        "RDATE:20260108T090000Z",
+      ]);
+      return (await Rfc5545Recurrence.make({ lines })).exp();
+    };
+    const series = await read("RRULE");
+    const general = await read("RRULE;VALUE=RECUR");
+    assertEquals(series.parts.raw, general.parts.raw);
+    assertEquals(series.parts.raw.rrule?.toString(), `RRULE:FREQ=DAILY;${fields.replace("003", "3")}`);
+    assertEquals(series.occurrences({ through }).map(String), [
+      "2026-01-05T09:00:00Z", "2026-01-08T09:00:00Z", "2026-01-09T09:00:00Z",
+    ]);
+  }
+});
+
+Deno.test("RFC scalar fallback keeps validation errors and normalizes large integers and leap seconds", async () => {
+  for (const [value, expected] of [
+    ["DAILY;COUNT=0", "COUNT must be a positive integer"],
+    ["DAILY;INTERVAL=+1", "INTERVAL must be a positive integer"],
+    ["DAILY;COUNT=1;COUNT=2", "Duplicate RRULE part: COUNT"],
+    ["UNKNOWN", "Missing or invalid FREQ"],
+    ["DAILY;COUNT=9007199254740992", "RRULE:FREQ=DAILY;COUNT=9007199254740991"],
+    ["daily;BYSECOND=60", "RRULE:FREQ=DAILY;BYSECOND=59"],
+  ]) {
+    const lines = ContentLines.makeRaw(["DTSTART:20260105T090000Z", `RRULE:FREQ=${value}`]);
+    const series = await Rfc5545Recurrence.make({ lines });
+    assertEquals(series.isErr ? series.asErr()!.message : series.exp().parts.raw.rrule?.toString(), expected);
+  }
+});
+
 Deno.test("Recurrence.cursor reads successive windows of one expansion", async () => {
   const source = [
     "DTSTART;TZID=Europe/Berlin:20260325T020000",
