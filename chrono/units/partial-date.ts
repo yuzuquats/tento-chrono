@@ -14,6 +14,8 @@ import { YearMonthDay } from "./year-month-day.ts";
 import type { Option, Optional } from "../option.ts";
 import { linkCycleAlias } from "../cycle-alias.ts";
 
+let dayWithStart: (date: NaiveDate) => PartialDate;
+
 export class PartialDate {
   /**
    * `start`, `end` and `index`, filled on first read. Private, so a partial
@@ -47,13 +49,14 @@ export class PartialDate {
     }
   }
 
-  // Seed the known start directly, keeping the factory enumerable like the
-  // other namespace exports and the computed bounds private on the instance.
-  static fromDate = function fromDate(d: NaiveDate): PartialDate {
-    const partial = new PartialDate("day", d.yr, d.month1, d.dayOfMonth);
-    partial.#start = d;
-    return partial;
-  };
+  // The namespace factory can seed the private cache without a temporary options object.
+  static {
+    dayWithStart = (date) => {
+      const partial = new PartialDate("day", date.yr, date.month1, date.dayOfMonth);
+      partial.#start = date;
+      return partial;
+    };
+  }
 
   // biome-ignore lint/suspicious/useGetterReturn: is correct
   get #index(): number {
@@ -400,6 +403,10 @@ export namespace PartialDate {
         return PartialDate.fromStr("week", yr, null, null, mw);
     }
     return null;
+  }
+
+  export function fromDate(d: NaiveDate): PartialDate {
+    return dayWithStart(d);
   }
 
   export function fromWeek(yr: number, week1: number, weekStart: Weekday = Weekday.MON): PartialDate {
