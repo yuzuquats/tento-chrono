@@ -338,3 +338,23 @@ Deno.test("RFC3339 offset memo preserves spelling, metadata, and shared zones", 
     mutable.info.offset = writtenOffset;
   }
 });
+
+Deno.test("RFC 3339 syntax errors carry a fresh stack at each public reader", () => {
+  for (const read of [DateTime.fromRfc3339, DateTime.epochFromRfc3339]) {
+    for (const [input, reason] of [
+      ["bad", "format"],
+      ["2026-05-01T24:01:00Z", "time"],
+      ["2026-05-01T00:00:00.Z", "fraction"],
+      ["2026-05-01T00:00:00+24:00", "offset"],
+    ]) {
+      const first = read(input).expe();
+      const second = read(input).expe();
+      assertNotStrictEquals(first, second);
+      assertEquals(first.message, `DateTime.fromRfc3339: Invalid ${reason}`);
+      assertEquals(second.message, first.message);
+      for (const error of [first, second]) {
+        assertEquals(error.stack?.split("\n")[1].includes(read.name), true);
+      }
+    }
+  }
+});
