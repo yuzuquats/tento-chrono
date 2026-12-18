@@ -19,6 +19,7 @@ import { DATEUTIL_BACKWARD_CLOCK, validateDateutilClockPhase } from "./dateutil-
 import type { DateutilDateContext } from "./dateutil-dates.ts";
 import type { DateutilHost, DateutilLocalZone } from "./dateutil-host.ts";
 import { normalizeDateutilDigits } from "./dateutil-numbers.ts";
+import { UtcDaily } from "./utc-daily.ts";
 import { DateutilPosixZone } from "./dateutil-posix.ts";
 import { dateutilSelectors, serializeDateutilRule } from "./dateutil-serialization.ts";
 import {
@@ -353,24 +354,19 @@ export class DateutilRecurrence extends Recurrence {
 
   protected override fastOccurrences({ through }: Recurrence.Query): Recurrence.Occurrence[] | undefined {
     if (this.start.kind !== "instant") return;
+    const daily = this.dailySequence();
+    return daily?.slice(0, daily.lowerBound((through.dse + 1) * Time.MS_PER_DAY));
+  }
+
+  private dailySequence(): UtcDaily | undefined {
     const daily = this.plainDailyRule();
-    if (daily == null) return;
+    if (!daily) return;
     const { rrule, start } = daily;
     const span = plainDateutilDailySpan(rrule, start.date);
-    if (span == null) return;
-    // Standalone UTC rules emit in order and do not need set merging.
-    // dateutil constructs each occurrence at whole-second precision.
-    const { count, step } = span;
+    if (!span) return;
+    // Python constructs each occurrence at whole-second precision.
     const first = start.time.ms === 0 ? start : start.add({ ms: -start.time.ms });
-    const length = Math.min(count, Math.floor((through.dse - first.date.dse) / step) + 1);
-    const dates: DateTime<Utc>[] = [];
-    for (let i = 0; i < length; i++) {
-      const date = i === 0
-        ? NaiveDate.fromYmd1Exp(first.date.yr, first.date.mth, first.date.day)
-        : first.date.addDays(i * step);
-      dates.push(date.withTime(first.time).asUtc());
-    }
-    return dates;
+    return new UtcDaily(first, span.step, span.count);
   }
 
   protected override createCursor(generationLimit?: number): Recurrence.Cursor {
@@ -398,6 +394,8 @@ export class DateutilRecurrence extends Recurrence {
 
   private traversal(forceSet: boolean, generationLimit?: number): DateutilQueryTraversal {
     return {
+      daily: !forceSet && generationLimit == null && this.queryCaches == null
+        ? () => this.dailySequence() : undefined,
       bound: (bound) => this.bound(bound),
       cache: () => this.queryCache(forceSet, generationLimit),
       read: (canRepeat) => this.query(forceSet, generationLimit, canRepeat),

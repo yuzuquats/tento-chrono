@@ -10,6 +10,7 @@ import type { ICalDateLine } from "./ical-date-line.ts";
 import type { ICalendar } from "./ical.ts";
 import { validateDateutilClockCycle } from "./dateutil-clock.ts";
 import { sortDateutilDates } from "./dateutil-sort.ts";
+import type { UtcDaily } from "./utc-daily.ts";
 import { type DateutilZone, invalidDateutilOffset } from "./dateutil-tzif.ts";
 import { RecurrenceExpansionLimitError } from "./generation-limit.ts";
 import { RRuleInstances } from "./instances.ts";
@@ -930,12 +931,23 @@ function dateutilCacheContains(items: readonly Candidate[], bound: DateutilQuery
 }
 
 export interface DateutilQueryTraversal {
+  daily?(): UtcDaily | undefined;
   bound(value: DateutilQueryBound): DateutilQueryBound;
   cache(): DateutilCandidateCache | undefined;
   read(canRepeat?: () => boolean): Generator<Candidate>;
 }
 
+// Named zones, fold-sensitive equality, submillisecond precision and naive
+// bounds need the reference comparison, including its lazy exceptions.
+function instantBound(at: DateutilQueryBound): at is DateTime {
+  return at instanceof DateTime && Number.isSafeInteger(at.mse);
+}
+
 export function queryDateutilContains(traversal: DateutilQueryTraversal, at: DateutilQueryBound): boolean {
+  if (instantBound(at)) {
+    const daily = traversal.daily?.();
+    if (daily) return daily.after(at.mse)?.mse === at.mse;
+  }
   const bound = traversal.bound(at);
   const completed = traversal.cache()?.completed;
   if (completed != null) return dateutilCacheContains(completed, bound);
@@ -948,6 +960,10 @@ export function queryDateutilContains(traversal: DateutilQueryTraversal, at: Dat
 }
 
 export function queryDateutilBefore(traversal: DateutilQueryTraversal, at: DateutilQueryBound, inclusive = false): DateutilValue | null {
+  if (instantBound(at)) {
+    const daily = traversal.daily?.();
+    if (daily) return daily.before(at.mse - (inclusive ? 0 : 1));
+  }
   const compare = dateutilCompareTo(traversal.bound(at));
   let last;
   for (const item of traversal.read()) {
@@ -959,6 +975,10 @@ export function queryDateutilBefore(traversal: DateutilQueryTraversal, at: Dateu
 }
 
 export function queryDateutilAfter(traversal: DateutilQueryTraversal, at: DateutilQueryBound, inclusive = false): DateutilValue | null {
+  if (instantBound(at)) {
+    const daily = traversal.daily?.();
+    if (daily) return daily.after(at.mse + (inclusive ? 0 : 1));
+  }
   const compare = dateutilCompareTo(traversal.bound(at));
   for (const item of traversal.read()) {
     const order = compare(item);
@@ -970,6 +990,11 @@ export function queryDateutilAfter(traversal: DateutilQueryTraversal, at: Dateut
 export function queryDateutilBetween(
   traversal: DateutilQueryTraversal, after: DateutilQueryBound, before: DateutilQueryBound, inclusive = false,
 ): DateutilValue[] {
+  if (instantBound(after) && instantBound(before)) {
+    const daily = traversal.daily?.();
+    const offset = inclusive ? 0 : 1;
+    if (daily) return daily.between(after.mse + offset, before.mse - offset);
+  }
   const lower = dateutilCompareTo(traversal.bound(after));
   const upper = dateutilCompareTo(traversal.bound(before));
   const result: (DateTime<Utc> | NaiveDateTime)[] = [];
@@ -991,6 +1016,15 @@ export function* queryDateutilXAfter(
   if (count != null && !Number.isSafeInteger(count)) {
     throw new RangeError("dateutil query count must be a safe integer");
   }
+  if (instantBound(at)) {
+    const daily = traversal.daily?.();
+    if (daily) {
+      const first = daily.lowerBound(at.mse + (inclusive ? 0 : 1));
+      const end = count == null ? daily.count : Math.min(first + count, daily.count);
+      for (let i = first; i < end; i++) yield daily.at(i);
+      return;
+    }
+  }
   const compare = dateutilCompareTo(traversal.bound(at));
   let yielded = 0;
   // Once a bounded standalone query has a match, repeated periods can fill its count.
@@ -1005,6 +1039,12 @@ export function* queryDateutilXAfter(
 
 export function queryDateutilAt(traversal: DateutilQueryTraversal, index: number): DateutilValue {
   if (!Number.isSafeInteger(index)) throw new RangeError("dateutil index must be a safe integer");
+  const daily = traversal.daily?.();
+  if (daily) {
+    const position = index < 0 ? daily.count + index : index;
+    if (position < 0 || position >= daily.count) throw new RangeError("dateutil recurrence index out of range");
+    return daily.at(position);
+  }
   const cache = traversal.cache();
   const cached = cache?.at(index);
   if (cached != null) return dateutilQueryValue(cached);
@@ -1052,6 +1092,8 @@ export function queryDateutilSlice(
     if (first < 0 || end < 0) {
       throw new RangeError("Indices for islice() must be None or an integer: 0 <= x <= sys.maxsize.");
     }
+    const daily = traversal.daily?.();
+    if (daily) return daily.slice(first, Math.min(end, daily.count), stride);
     const consumed = Math.max(first, end);
     let index = 0;
     for (const item of traversal.read(Number.isFinite(consumed) ? () => true : undefined)) {

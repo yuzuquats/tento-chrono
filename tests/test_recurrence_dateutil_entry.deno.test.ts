@@ -157,3 +157,38 @@ Deno.test("an indented bare dateutil rule after a date line is a rule of its own
     ["2026-01-05T09:00:00Z", "2026-01-07T09:00:00Z"],
   );
 });
+
+Deno.test("uncached UTC daily lookups agree with traversal across the calendar cutoff", async () => {
+  const budget = { generationLimit: 1000 };
+  for (const start of ["00010101", "19691229", "20240228", "99991228"]) {
+    for (const interval of [1, 2, 7, 366]) {
+      const series = (await DateutilRecurrence.make({
+        source: [`DTSTART:${start}T090000Z`, `RRULE:FREQ=DAILY;INTERVAL=${interval};COUNT=7`],
+      })).exp();
+      const reference = series.slice(budget);
+      assertEquals(strings(series.slice()), strings(reference));
+      for (const index of [-7, -1, 0, 3, 6, 7]) {
+        if (reference.at(index) == null) {
+          assertThrows(() => series.at({ index }), RangeError, "index out of range");
+        } else assertEquals(String(series.at({ index })), String(reference.at(index)));
+      }
+      for (const q of [{ start: 1, stop: 6, step: 2 }, { stop: 0 }, { step: -2 }, { start: 7 }]) {
+        assertEquals(strings(series.slice(q)), strings(series.slice({ ...q, ...budget })));
+      }
+      const first = reference[0] as DateTime<Utc>;
+      for (const day of [-1, 0, 1, 4, 7]) {
+        for (const ms of [-1, 0, 1]) {
+          for (const inclusive of [true, false]) {
+            const query = { at: first.add({ days: day * interval, ms }), inclusive };
+            const bounds = { after: query.at, before: first.add({ days: 4 * interval }), inclusive };
+            assertEquals(series.contains(query), series.contains({ ...query, ...budget }));
+            assertEquals(String(series.before(query)), String(series.before({ ...query, ...budget })));
+            assertEquals(String(series.after(query)), String(series.after({ ...query, ...budget })));
+            assertEquals(strings(series.between(bounds)), strings(series.between({ ...bounds, ...budget })));
+            assertEquals(strings(series.xafter({ ...query, count: 2 })), strings(series.xafter({ ...query, count: 2, ...budget })));
+          }
+        }
+      }
+    }
+  }
+});
