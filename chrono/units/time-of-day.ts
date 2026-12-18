@@ -379,15 +379,7 @@ export class TimeOfDay {
    * @returns Time string in RFC3339 format (HH:MM:SS or HH:MM:SS.sss)
    */
   toRfc3339(): string {
-    // Each field read once (each getter divides `toMs`); same text as padStart.
-    const base = `${pad2(this.hrs)}:${pad2(this.mins)}:${pad2(this.secs)}`;
-    const ms = this.ms;
-    if (ms > 0) {
-      // Append milliseconds if non-zero
-      return `${base}.${ms >= 0 && ms < 100 ? (ms < 10 ? "00" : "0") + ms : ms.toString().padStart(3, "0")}`;
-    } else {
-      return base;
-    }
+    return formatClock(this.hrs, this.mins, this.secs, this.ms);
   }
 
   /**
@@ -635,7 +627,18 @@ export namespace TimeOfDay {
   }
 }
 
-/** `n.toString().padStart(2, "0")`, without the call for the common single digit. */
-function pad2(n: number): string {
-  return n >= 0 && n < 10 ? "0" + n : n.toString().padStart(2, "0");
+// A recurring appointment typically has the same clock on successive days.
+// Keep the text only, so callers retain independent TimeOfDay instances.
+let lastHour = NaN, lastMinute = NaN, lastSecond = NaN, lastMs = NaN;
+let lastClock = "";
+
+function formatClock(hour: number, minute: number, second: number, ms: number): string {
+  if (hour === lastHour && minute === lastMinute && second === lastSecond && ms === lastMs) return lastClock;
+  const base = `${formatDigitPair(hour)}:${formatDigitPair(minute)}:${formatDigitPair(second)}`;
+  lastClock = ms > 0 ? `${base}.${String(ms).padStart(3, "0")}` : base;
+  lastHour = hour;
+  lastMinute = minute;
+  lastSecond = second;
+  lastMs = ms;
+  return lastClock;
 }

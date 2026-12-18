@@ -25,10 +25,6 @@ export namespace Ms {
   export function resolve(
     parts: Optional<Hms.Parts & Ms.To & Ms.Parts & Day.Parts & Signed.Parts>,
   ): Ms {
-    if (parts == null) {
-      let i = 1;
-      ++i;
-    }
     const sign = parts.sign ?? 1;
     if (parts.toMs != null) return parts.toMs as Ms;
     let ms = 0;
