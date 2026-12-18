@@ -809,11 +809,12 @@ fn verify_month_ranges() {
     }
 }
 
-fn timing(fixtures: &[Value], offset: usize) {
+fn timing(fixtures: &[Value], trial: usize) {
+    let mut engines = ["Chrono", "Rust chrono", "Jiff", "time"];
+    let offset = trial % engines.len();
+    engines.rotate_left(offset);
     for f in fixtures {
         let id = f["id"].as_str().unwrap();
-        let mut engines = ["Chrono", "Rust chrono", "Jiff", "time"];
-        engines.swap(0, offset);
         for engine in engines {
             let run = || match engine {
                 "Chrono" => evaluate_tento(black_box(id)),
@@ -1142,15 +1143,11 @@ fn main() {
         return;
     }
     if let Some(index) = args.iter().position(|arg| arg == "--timing") {
-        let rotation = args.get(index + 1).map(|trial| {
-            let trial: usize = trial.parse().expect("integer trial");
-            // Run Chrono first in even processes and Rust chrono first in odd ones.
-            trial % 2
-        });
-        if rotation.is_some() && fixtures.iter().any(|f| f["id"] == "native.month-range") {
+        let trial = args.get(index + 1).map(|value| value.parse().expect("integer trial"));
+        if trial.is_some() && fixtures.iter().any(|f| f["id"] == "native.month-range") {
             verify_month_ranges();
         }
-        timing(&fixtures, rotation.unwrap_or(0));
+        timing(&fixtures, trial.unwrap_or(0));
         return;
     }
     for f in fixtures {
