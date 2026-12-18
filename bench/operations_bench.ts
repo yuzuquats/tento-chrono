@@ -96,7 +96,9 @@ async function addAsync<T>(
 }
 
 const value = <T>(result: T): T => result;
-const strings = (items: ArrayLike<unknown>) => Array.from(items, String);
+// These inputs are dense arrays. Map the known length directly so the
+// observation does not pay for iterator results and a growing output array.
+const strings = (items: readonly unknown[]) => items.map(String);
 const number = (item: { toMs: number }) => item.toMs;
 const starts = (timestamps: { mse: number }[]) =>
   timestamps.map((dt) => dt.mse);
