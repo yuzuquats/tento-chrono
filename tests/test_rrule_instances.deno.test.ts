@@ -62,3 +62,19 @@ Deno.test("expand applies BYSETPOS once for a rule without time parts", () => {
   );
   assertEquals(got, ["2006-09-12", "2006-09-15", "2006-09-19", "2006-09-22"]);
 });
+
+Deno.test("a single clock agrees with ranking the sole candidate in each period", () => {
+  for (const start of ["1969-12-31T23:59:58", "2024-02-28T23:59:58.125", "2024-03-01T00:00:00"]) {
+    for (const body of [
+      "SECONDLY;INTERVAL=2",
+      "MINUTELY;BYSECOND=0",
+      "HOURLY;BYMINUTE=0;BYSECOND=0",
+      "HOURLY;BYHOUR=0,2;BYMINUTE=0;BYSECOND=0",
+    ]) {
+      const rule = `FREQ=${body};COUNT=8`;
+      const read = (text: string) =>
+        [...RRuleInstances.expand(RRule.parse(text).exp(), wall(start), false, 1000)].map(String);
+      assertEquals(read(rule), read(`${rule};BYSETPOS=1`), `${start} ${body}`);
+    }
+  }
+});

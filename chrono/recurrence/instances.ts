@@ -891,6 +891,17 @@ export namespace RRuleInstances {
         continue;
       }
 
+      // The period already represents the sole clock when its offset is zero.
+      if (!rruleJs && referenceCalendar == null && backward == null && !hasText &&
+        setpos == null && offsets.length === 1 && offsets[0] === 0) {
+        if (period.mse >= dtstart.mse || options?.dateutilCheckUntilBeforeStart) {
+          idle = 0;
+          yield period;
+        }
+        advance();
+        continue;
+      }
+
       // rrule.js rebuilds later subdaily time sets with zero milliseconds.
       const correction = rruleJs && !firstIteration ? t.ms
         : referenceCalendar != null && dtstart.mse < 0 && t.ms !== 0 ? Time.MS_PER_SEC : 0;

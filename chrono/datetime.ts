@@ -735,6 +735,9 @@ export namespace DateTime {
     return typeof result === "string" ? err(new Error(result)) : result;
   }
 
+  const invalidRfc3339Format = "DateTime.fromRfc3339: Invalid format";
+  const invalidRfc3339Offset = "DateTime.fromRfc3339: Invalid offset";
+
   // Return syntax diagnostics to the public reader so each rejection gets a
   // fresh Error whose stack starts at the API call.
   function scanRfc3339(rfc3339: string, epochOnly: true): Result<MsSinceEpoch> | string;
@@ -760,10 +763,10 @@ export namespace DateTime {
     let h = 0, m = 0, sec = 0, fractionMs = 0, cursor = 10;
     let offsetStart = 0, offsetKey = 0, offsetMs = 0;
     if (len < 10 || rfc3339[4] !== "-" || rfc3339[7] !== "-" ||
-      !Number.isFinite(year + month + day)) return "DateTime.fromRfc3339: Invalid format";
+      !Number.isFinite(year + month + day)) return invalidRfc3339Format;
     if (len > 10) {
       if ((rfc3339[10] !== "T" && rfc3339[10] !== "t") ||
-        rfc3339[13] !== ":" || rfc3339[16] !== ":") return "DateTime.fromRfc3339: Invalid format";
+        rfc3339[13] !== ":" || rfc3339[16] !== ":") return invalidRfc3339Format;
       h = readAsciiDigitPair(rfc3339, 11);
       m = readAsciiDigitPair(rfc3339, 14);
       sec = readAsciiDigitPair(rfc3339, 17);
@@ -794,14 +797,14 @@ export namespace DateTime {
         const begin = cursor;
         const sign = rfc3339[cursor++];
         if (sign !== "Z" && sign !== "z") {
-          if (sign !== "+" && sign !== "-") return "DateTime.fromRfc3339: Invalid offset";
+          if (sign !== "+" && sign !== "-") return invalidRfc3339Offset;
           const oh = readAsciiDigitPair(rfc3339, cursor), om = readAsciiDigitPair(rfc3339, cursor + 3);
-          if (rfc3339[cursor + 2] !== ":" || !Number.isFinite(oh + om) || oh > 23 || om > 59) return "DateTime.fromRfc3339: Invalid offset";
+          if (rfc3339[cursor + 2] !== ":" || !Number.isFinite(oh + om) || oh > 23 || om > 59) return invalidRfc3339Offset;
           cursor += 5;
           let os = -1;
           if (rfc3339[cursor] === ":") {
             os = readAsciiDigitPair(rfc3339, cursor + 1);
-            if (!Number.isFinite(os) || os > 59) return "DateTime.fromRfc3339: Invalid offset";
+            if (!Number.isFinite(os) || os > 59) return invalidRfc3339Offset;
             cursor += 3;
           }
           const offsetSign = sign === "-" ? -1 : 1;
@@ -815,7 +818,7 @@ export namespace DateTime {
         }
       }
     }
-    if (cursor !== len) return "DateTime.fromRfc3339: Invalid format";
+    if (cursor !== len) return invalidRfc3339Format;
     // The scanner has already checked that the civil fields are integers.
     // Preserve the general validator's diagnostics for invalid fields.
     const fields = { yr: year, mth: month as Month1, day: day as DayOfMonth1 };
