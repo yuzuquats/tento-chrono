@@ -85,6 +85,21 @@ function dateField(value: number): string {
   return formatDigitPair(value);
 }
 
+// Consecutive dates usually share the same eight-character prefix. Keep
+// only the most recent one, independent of each date's mutable cache.
+let prefixYear = NaN;
+let prefixMonth = NaN;
+let monthPrefix = "";
+
+function datePrefix(year: number, month: number): string {
+  if (year === prefixYear && month === prefixMonth) return monthPrefix;
+  const text = year >= 0 && year < 1000 ? String(year).padStart(4, "0") : String(year);
+  monthPrefix = `${text}-${dateField(month)}-`;
+  prefixYear = year;
+  prefixMonth = month;
+  return monthPrefix;
+}
+
 // Lazily initialized because the filter module also imports YearMonthDay.
 let defaultFilter: YearMonthDayFilter | undefined;
 
@@ -464,14 +479,7 @@ class _YearMonthDay implements Ymd1Like {
 
   rfc3339(): string {
     if (this.cached.rfc3339 != null) return this.cached.rfc3339;
-    // `YYYY-MM-DD`: the year is always four digits (RFC 3339 §5.6
-    // `date-fullyear = 4DIGIT`), formatted directly because every occurrence
-    // id formats a fresh date.
-    const y = this.yr;
-    const m = this.month1;
-    const d = this.day1;
-    const year = y >= 1000 ? String(y) : y >= 0 ? String(y).padStart(4, "0") : String(y);
-    return (this.cached.rfc3339 = `${year}-${dateField(m)}-${dateField(d)}`);
+    return (this.cached.rfc3339 = datePrefix(this.yr, this.month1) + dateField(this.day1));
   }
 
   ical(): string {
