@@ -13,10 +13,37 @@ than 0.5%. The other nine gaps involved date and time. Several comparisons
 charge Chrono for work the fastest peer skips, such as producing an Error
 with a stack or resolving the two offsets of a repeated local time.
 
-The final revision `6a296c1` includes a faster scalar RFC reader, a change
+Revision `6a296c1` includes a faster scalar RFC reader, a change
 to offset arithmetic and additional tests. Focused runs at this revision
 covered 11 matched datetime comparisons and all 36 warmed recurrence and
 filter workloads. The full catalog scores below refer to the earlier replay.
+
+## Civil dates after the December 18 C3 replay
+
+The five-round C3 replay at `78121a9` put 86 of 87 ranked timings at or
+below the fastest peer. The remaining comparison, Rust civil conversion,
+took 85.68 ns against 85.55 ns for Rust chrono. Both call
+`NaiveDate::from_ymd_opt` and allocate 34 bytes with the harness’s output
+formatting. The typed study below measured 2.44 ns for both on CPU 6.
+
+For TypeScript, `95851af` reuses the fresh fields returned by epoch-day
+conversion on shifts beyond 365 days. The throwing constructors
+`naivedate` and `fromYmd1Exp` now validate the date directly. Both
+changes reduced allocation from 200 to 152 bytes per successful call
+in all six pairs for the two constructors and shifts of +366 and −730 days.
+
+A fresh 3,650-day `Range.iter()` fell from 839,702 to 719,164 bytes by
+median. It allocated less in all six pairs, with a median paired reduction
+of 16.2%. The 365-day serialized range used about 126 KB in both builds.
+One-day additions used 152 bytes in both by median. Across eight warmed
+pairs the longer shifts took 3.5% and 4.9% less time by paired median.
+Construction and the two ranges moved by less than 2% each.
+
+These focused runs compared clean exports of `78121a9` and `95851af` on
+CPU 6 of the shared i7-12700K, alternating process order and rotating the
+workloads. The published table measures `78121a9`. The two exports matched
+on 74,800 civil-date observations and all 111 TypeScript operation hashes.
+Type checks, 105 doc tests and 11,886 tests passed, with seven ignored.
 
 ## Eight rounds at `0d39ca6`
 
