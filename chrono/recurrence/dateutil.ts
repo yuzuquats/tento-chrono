@@ -21,7 +21,6 @@ import type { DateutilHost, DateutilLocalZone } from "./dateutil-host.ts";
 import { normalizeDateutilDigits } from "./dateutil-numbers.ts";
 import { UtcDaily } from "./utc-daily.ts";
 import { DateutilPosixZone } from "./dateutil-posix.ts";
-import { dateutilSelectors, serializeDateutilRule } from "./dateutil-serialization.ts";
 import {
   createDateutilSet,
   DateutilCandidateCache,
@@ -64,12 +63,13 @@ export type DateutilRecurrenceSet = DateutilRuleSet<DateutilRecurrence>;
 export { DateutilPosixZone, DateutilTzif };
 export type { DateutilHost, DateutilZone };
 
-let dateutilDatesModule: typeof import("./dateutil-dates.ts") | undefined;
+type DateutilReader = typeof import("./dateutil-reader.ts");
+let dateutilReader: DateutilReader | undefined;
 
 interface DateutilRuleContext {
   weekStart?: Weekday;
   dateContext: DateutilDateContext;
-  parseUntil: typeof import("./dateutil-dates.ts").dateutilUntil;
+  reader: DateutilReader;
 }
 
 interface DateutilOriginalRule {
@@ -175,7 +175,7 @@ export class DateutilRecurrence extends Recurrence {
     const rule = this.originalRule;
     const start = this.rules[0]?.dtstart?.dates[0];
     if (rule == null || start == null) throw new Error("ruleString requires a standalone dateutil rule");
-    return serializeDateutilRule(rule.parts, start, rule.weekStart);
+    return rule.context.reader.serializeDateutilRule(rule.parts, start, rule.weekStart);
   }
 
   /** Construct a new standalone rule with the given overrides, as rrule.replace() does. */
@@ -214,7 +214,7 @@ export class DateutilRecurrence extends Recurrence {
 
       const { dtstart: oldDate } = current;
       const parts = new Map(original.parts);
-      for (const [key, value] of dateutilSelectors(parts, oldDate!.dates[0])) parts.set(key, value);
+      for (const [key, value] of original.context.reader.dateutilSelectors(parts, oldDate!.dates[0])) parts.set(key, value);
       parts.set("WKST", parts.get("WKST") ?? original.weekStart);
       for (const [key, value] of Object.entries(overrides)) {
         if (value === undefined) continue;
@@ -465,7 +465,7 @@ export class DateutilRecurrence extends Recurrence {
       // The source is the caller's copy or a literal; it is read again after
       // the zone loads below suspend.
       let lines = libraryRecurrenceContentLines(source, unfold);
-      const dateutilDates = dateutilDatesModule ??= await import("./dateutil-dates.ts");
+      const reader = dateutilReader ??= await import("./dateutil-reader.ts");
       const tzif = new Map<string, DateutilZone>();
       const regions = new Map<string, TimezoneRegion>();
       const missingRegions = new Set<string>();
@@ -570,11 +570,11 @@ export class DateutilRecurrence extends Recurrence {
           return zone;
         };
       const ruleContext: DateutilRuleContext = {
-        dateContext: dateutilDates.createDateutilDateContext(host, parserYear),
-        parseUntil: dateutilDates.dateutilUntil,
+        dateContext: reader.createDateutilDateContext(host, parserYear),
+        reader,
         weekStart,
       };
-      const properties = await dateutilDates.scanDateutilProperties(
+      const properties = await reader.scanDateutilProperties(
         source, lines, findTzid, fixedRegion, localRegion, ruleContext.dateContext, compatible,
       );
       lines = properties.lines;
@@ -645,7 +645,7 @@ export class DateutilRecurrence extends Recurrence {
           throw new Error("unsupported property: " + name);
         }
       }
-      const parseDate = dateutilDates.readDateutilDate;
+      const parseDate = reader.readDateutilDate;
       const now = implicitStart ? new Date(Date.now()) : null;
       const utcMse = now == null ? 0 : Math.floor(now.getTime() / Time.MS_PER_SEC) * Time.MS_PER_SEC;
       const localOffset = now == null ? 0 : host != null
@@ -1188,8 +1188,8 @@ function resolveLibraryRule(
     }
     if (key === "UNTIL") {
       try {
-        const { parseUntil, dateContext } = context;
-        const until = parseUntil(value, dateContext);
+        const { reader, dateContext } = context;
+        const until = reader.dateutilUntil(value, dateContext);
         value = until.text;
         untilOffsetMs = until.offsetMs;
         untilLocal = until.local;
