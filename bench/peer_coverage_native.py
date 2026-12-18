@@ -75,7 +75,7 @@ EXPECTED = {
 def collect_timing(args, binary, fixtures, revision, env):
     all_runs = []
     for r in range(args.rounds):
-        run = subprocess.run(["taskset", "-c", str(args.cpu), str(binary), str(fixtures), "--timing"],
+        run = subprocess.run(["taskset", "-c", str(args.cpu), str(binary), str(fixtures), "--timing", str(r)],
                              check=True, capture_output=True, text=True, env=env)
         rows = [json.loads(line) for line in run.stdout.splitlines()]
         (args.build_dir / f"round-{r}.json").write_text(json.dumps(rows, indent=2)+"\n")
