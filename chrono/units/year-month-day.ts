@@ -562,13 +562,19 @@ export namespace YearMonthDay {
   function rfc3339Fields(s: string): Option<Ymd1Like> {
     // Keep the coercion of RegExp.exec for callers supplying a boxed string.
     if (typeof s !== "string") s = `${s}`;
-    if (s.length < 8 || s.length > 10 || s[4] !== "-") return null;
-    const separator = s[6] === "-" ? 6 : 7;
-    const width = s.length - separator - 1;
-    if (s[separator] !== "-" || width < 1 || width > 2) return null;
+    if (s[4] !== "-") return null;
+    let mth: number, day: number;
+    if (s.length === 10 && s[7] === "-") {
+      mth = readAsciiDigitPair(s, 5);
+      day = readAsciiDigitPair(s, 8);
+    } else {
+      const separator = s[6] === "-" ? 6 : 7;
+      const width = s.length - separator - 1;
+      if (s[separator] !== "-" || width < 1 || width > 2) return null;
+      mth = separator === 6 ? digit(s, 5) : readAsciiDigitPair(s, 5);
+      day = width === 1 ? digit(s, separator + 1) : readAsciiDigitPair(s, separator + 1);
+    }
     const yr = readAsciiDigitPair(s, 0) * 100 + readAsciiDigitPair(s, 2);
-    const mth = separator === 6 ? digit(s, 5) : readAsciiDigitPair(s, 5);
-    const day = width === 1 ? digit(s, separator + 1) : readAsciiDigitPair(s, separator + 1);
     if (!Number.isFinite(yr + mth + day)) return null;
     return { yr, mth: mth as Month1, day: day as DayOfMonth1 };
   }
