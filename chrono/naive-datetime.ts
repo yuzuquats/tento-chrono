@@ -221,38 +221,12 @@ export namespace NaiveDateTime {
    * @returns A new NaiveDateTime instance corresponding to the given milliseconds.
    */
   export function fromMse(mse: MsSinceEpoch): NaiveDateTime {
-    // Calculate whole days and remaining milliseconds within the last day
     const days = Math.floor(mse / Time.MS_PER_DAY);
-
-    // For positive or zero mse, this is straightforward
-    if (mse >= 0) {
-      const remMs = mse % Time.MS_PER_DAY;
-      return new NaiveDateTime(
-        NaiveDate.fromDse(days as DaysSinceEpoch),
-        new NaiveTime(remMs),
-      );
-    }
-
-    // For negative mse, we need to handle the remainder differently
-    if (mse % Time.MS_PER_DAY === 0) {
-      // Cleanly divisible by day (e.g., -86400000)
-      return new NaiveDateTime(
-        NaiveDate.fromDse(days as DaysSinceEpoch),
-        new NaiveTime(0),
-      );
-    } else {
-      // For negative timestamps that don't divide evenly by day length,
-      // we need to adjust days and compute the positive offset from that day's start
-      // Math.floor for negative numbers gives us one more negative day than we want
-      // e.g., for -1ms, Math.floor(-1 / 86400000) = -1, but we want day 0 with
-      // 23:59:59.999 time
-      const adjustedDays = days;
-      const remMs = Time.MS_PER_DAY + (mse % Time.MS_PER_DAY);
-      return new NaiveDateTime(
-        NaiveDate.fromDse(adjustedDays as DaysSinceEpoch),
-        new NaiveTime(remMs),
-      );
-    }
+    // A negative remainder counts back from the next midnight. At an
+    // exact pre-epoch midnight the clock starts at positive zero.
+    let clock = mse % Time.MS_PER_DAY;
+    if (mse < 0) clock = clock === 0 ? 0 : Time.MS_PER_DAY + clock;
+    return new NaiveDateTime(NaiveDate.fromDse(days as DaysSinceEpoch), new NaiveTime(clock));
   }
 
   /**
