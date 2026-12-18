@@ -112,3 +112,32 @@ Deno.test("an indented bare rule after a date line is a rule of its own", async 
     "2026-01-10T09:00:00Z",
   ]);
 });
+
+Deno.test("plain UTC daily queries agree with the budgeted traversal at each boundary", async () => {
+  const budget = { generationLimit: 1000 };
+  for (const start of ["01000101", "19691229", "20240228", "99991228"]) {
+    for (const interval of [1, 2, 7, 366]) {
+      for (const forceSet of [false, true]) {
+        const series = (await RruleJsRecurrence.make({
+          source: [`DTSTART:${start}T090000Z`, `RRULE:FREQ=DAILY;INTERVAL=${interval};COUNT=7`],
+          hostTimeZone: "UTC", forceSet,
+        })).exp();
+        const reference = series.all(budget);
+        assertEquals(strings(series.all()), strings(reference));
+        const first = reference[0]!;
+        for (const day of [-1, 0, 1, 3, 6, 7]) {
+          const point = first.add({ days: day * interval });
+          for (const ms of [-1, 0, 1]) {
+            for (const inclusive of [true, false]) {
+              const query = { at: point.add({ ms }), inclusive };
+              const bounds = { after: query.at, before: first.add({ days: 4 * interval }), inclusive };
+              assertEquals(String(series.before(query)), String(series.before({ ...query, ...budget })));
+              assertEquals(String(series.after(query)), String(series.after({ ...query, ...budget })));
+              assertEquals(strings(series.between(bounds)), strings(series.between({ ...bounds, ...budget })));
+            }
+          }
+        }
+      }
+    }
+  }
+});

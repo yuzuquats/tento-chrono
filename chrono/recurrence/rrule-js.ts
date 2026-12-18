@@ -34,6 +34,7 @@ import {
   RecurrenceComposition,
 } from "./recurrence.ts";
 import { rruleJsReferenceCalendar } from "./rrule-js-calendar.ts";
+import { UtcDaily } from "./utc-daily.ts";
 import { parseScalarRule, RRule } from "./rrule.ts";
 
 /** rrule.js distinguishes an Invalid Date result from no occurrence. */
@@ -451,6 +452,8 @@ export class RruleJsRecurrence extends Recurrence {
 
   /** Replay rrule.js 2.8.1 all(). A null entry represents Invalid Date. */
   all({ generationLimit }: { generationLimit?: number } = {}): (DateTime<Utc> | null)[] {
+    const daily = this.dailyQuery(generationLimit);
+    if (daily) return daily.slice();
     const result: (DateTime<Utc> | null)[] = [];
     const collect = (event: DateTime<Utc> | null) => {
       if (generationLimit != null && result.length >= generationLimit) {
@@ -474,6 +477,10 @@ export class RruleJsRecurrence extends Recurrence {
   }: RruleJsRecurrence.BetweenQuery & { preserveInvalidDates?: boolean }): (DateTime<Utc> | null)[] {
     const min = after.mse + (inclusive ? 0 : 1);
     const max = before.mse - (inclusive ? 0 : 1);
+    const daily = this.dailyQuery(generationLimit);
+    if (daily && Number.isSafeInteger(min) && Number.isSafeInteger(max)) {
+      return daily.between(min, max);
+    }
     const result: (DateTime<Utc> | null)[] = [];
     const add = (event: DateTime<Utc> | null) => {
       if (generationLimit != null && result.length >= generationLimit) {
@@ -498,6 +505,8 @@ export class RruleJsRecurrence extends Recurrence {
     if (options.preserveInvalidDates) return this.exactNeighbor(options, "before");
     const { at, inclusive = false, generationLimit } = options;
     const max = at.mse - (inclusive ? 0 : 1);
+    const daily = this.dailyQuery(generationLimit);
+    if (daily && Number.isSafeInteger(max)) return daily.before(max);
     let result: DateTime<Utc> | null = null;
     this.walkQuery((event) => {
       if (event.mse > max) return false;
@@ -516,6 +525,8 @@ export class RruleJsRecurrence extends Recurrence {
     if (options.preserveInvalidDates) return this.exactNeighbor(options, "after");
     const { at, inclusive = false, generationLimit } = options;
     const min = at.mse + (inclusive ? 0 : 1);
+    const daily = this.dailyQuery(generationLimit);
+    if (daily && Number.isSafeInteger(min)) return daily.after(min);
     let result: DateTime<Utc> | null = null;
     this.walkQuery((event) => {
       if (event.mse < min) return true;
@@ -526,13 +537,31 @@ export class RruleJsRecurrence extends Recurrence {
     return result;
   }
 
-  protected override fastOccurrences({ through }: Recurrence.Query): Recurrence.Occurrence[] | undefined {
+  private singleUtcRule(): RRule | undefined {
     if (this.rules.length !== 1 || this.exclusionRules.length !== 0) return;
     const { rrule, rdate, exdate } = this.rules[0].lines;
     const { zone, local, instant, kind } = this.start;
-    if (rrule == null || kind !== "instant" || local.mse !== instant.mse ||
+    if (rrule == null || kind !== "instant" || zone != null || local.mse !== instant.mse ||
       rdate?.length || exdate?.length || this.invalidTzid != null) return;
-    if (zone == null) return plainUtcRule(rrule, local, through);
+    return rrule;
+  }
+
+  private dailyQuery(generationLimit?: number): UtcDaily | undefined {
+    // A budget accounts for every candidate visited, including the skipped prefix.
+    if (generationLimit != null) return;
+    const rule = this.singleUtcRule();
+    if (rule?.inner.freq !== "daily" || this.start.local.time.ms !== 0) return;
+    return plainDaily(rule, this.start.local);
+  }
+
+  protected override fastOccurrences({ through }: Recurrence.Query): Recurrence.Occurrence[] | undefined {
+    const rule = this.singleUtcRule();
+    if (rule == null) return;
+    if (rule.inner.freq === "daily") {
+      const daily = plainDaily(rule, this.start.local);
+      return daily?.slice(0, daily.lowerBound((through.dse + 1) * Time.MS_PER_DAY));
+    }
+    return plainUtcRule(rule, this.start.local, through);
   }
 
   protected override createCursor(generationLimit?: number): Recurrence.Cursor {
@@ -792,42 +821,45 @@ export namespace RruleJsRecurrence {
   }
 }
 
-function plainUtcRule(rrule: RRule, local: NaiveDateTime, through: NaiveDate): DateTime<Utc>[] | undefined {
-  const { freq, options } = rrule.inner;
-  const clockUnit = RRULE_JS_CLOCK_UNITS[freq];
-  if (freq !== "daily" && clockUnit == null) return;
+function plainSteps(rrule: RRule, local: NaiveDateTime) {
+  const { options } = rrule.inner;
   const { count, interval, wkst: _weekStart, rruleJsClock: _clock, referenceCalendar: _calendar, rruleJsHostZone: _host, ...selectors } = options ?? {};
   const step = interval ?? 1;
   if (count == null || count <= 0 || !Number.isSafeInteger(count) || step <= 0 || !Number.isSafeInteger(step) ||
     Object.values(selectors).some((value) => value != null)) return;
   const start = local.date;
-  let lastDay: number = through.dse;
   // The reference's Date.UTC fields alias low years and pre-epoch
   // fractional anchors. Its forward scan stops at the end of 9999.
   if (start.yr < 100 || start.yr > 9999 || (local.mse < 0 && local.time.ms !== 0)) return;
+  return { count, step };
+}
+
+function plainDaily(rrule: RRule, local: NaiveDateTime): UtcDaily | undefined {
+  const steps = plainSteps(rrule, local);
+  if (!steps) return;
+  const remaining = Year.dseFromYear(10000) - 1 - local.date.dse;
+  return new UtcDaily(local, steps.step, Math.min(steps.count, Math.floor(remaining / steps.step) + 1));
+}
+
+function plainUtcRule(rrule: RRule, local: NaiveDateTime, through: NaiveDate): DateTime<Utc>[] | undefined {
+  const { freq } = rrule.inner;
+  const clockUnit = RRULE_JS_CLOCK_UNITS[freq];
+  if (clockUnit == null) return;
+  const steps = plainSteps(rrule, local);
+  if (!steps) return;
+  const { count, step } = steps;
   // A weekly period that starts in 9999 can still emit a January slot.
   if (freq === "weekly" && through.yr > 9999) return;
-  lastDay = Math.min(lastDay, Year.dseFromYear(10000) - 1);
-  if (clockUnit != null) {
-    // With a whole-second UTC anchor, every slot is an exact elapsed step.
-    const stride = clockUnit * step;
-    const first = local.mse;
-    if (!Number.isSafeInteger(stride) || first % Time.MS_PER_SEC !== 0) return;
-    const end = (lastDay + 1) * Time.MS_PER_DAY - 1;
-    const length = Math.min(count, Math.floor((end - first) / stride) + 1);
-    const dates: DateTime<Utc>[] = [];
-    for (let i = 0; i < length; i++) {
-      dates.push(DateTime.fromMse((first + i * stride) as MsSinceEpoch, Utc));
-    }
-    return dates;
-  }
-  const length = Math.min(count, Math.floor((lastDay - start.dse) / step) + 1);
+  const lastDay = Math.min(through.dse, Year.dseFromYear(10000) - 1);
+  // With a whole-second UTC anchor, every slot is an exact elapsed step.
+  const stride = clockUnit * step;
+  const first = local.mse;
+  if (!Number.isSafeInteger(stride) || first % Time.MS_PER_SEC !== 0) return;
+  const end = (lastDay + 1) * Time.MS_PER_DAY - 1;
+  const length = Math.min(count, Math.floor((end - first) / stride) + 1);
   const dates: DateTime<Utc>[] = [];
   for (let i = 0; i < length; i++) {
-    const date = i === 0
-      ? NaiveDate.fromYmd1Exp(start.yr, start.mth, start.day)
-      : start.addDays(i * step);
-    dates.push(date.withTime(local.time).asUtc());
+    dates.push(DateTime.fromMse((first + i * stride) as MsSinceEpoch, Utc));
   }
   return dates;
 }
