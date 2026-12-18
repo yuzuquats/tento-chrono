@@ -85,3 +85,38 @@ Deno.test("ISO week selection clips to the caller window and preserves the Googl
     ["2020-12-31", "day"],
   ]);
 });
+
+Deno.test("month restrictions preserve weekday ranks on either side of BYSETPOS", () => {
+  const anchors = [
+    naivedate(1900, 2, 1), naivedate(2000, 2, 29), naivedate(2024, 3, 29),
+    naivedate(2024, 12, 30), NaiveDate.fromYmd1Unchecked(2025, 2, 31),
+  ];
+  for (const months of [[Month.FEB], [Month.MAR, Month.JUN, Month.SEP, Month.DEC], []]) {
+    const limit = Filter.byMonthOfYear(months);
+    for (const days of [[Weekday.TUE, Weekday.THU], [Weekday.MON], []]) {
+      const weekdays = Filter.byWeekday(days);
+      const walk: NaiveDate.Filter = (input) => weekdays(input);
+      for (const pos of [[-1], [2], [1, -1], [-3, 2, 6], [0], [1.5], [40]]) {
+        const inside = (f: NaiveDate.Filter) => Filter.compose([limit, Filter.bySetPos(f, pos)]);
+        const outside = (f: NaiveDate.Filter) => Filter.bySetPos(Filter.compose([limit, f]), pos);
+        for (const build of [inside, outside]) {
+          const actual = build(weekdays);
+          const reference = build(walk);
+          for (const anchor of anchors) {
+            for (const unit of ["year", "month", "week", "day"] as const) {
+              if (unit === "week" && !anchor.isValid()) continue;
+              const observe = (filter: NaiveDate.Filter) => {
+                try {
+                  return strings(filter, [anchor, unit]);
+                } catch (error) {
+                  return String(error);
+                }
+              };
+              assertEquals(observe(actual), observe(reference), `${anchor} ${unit} ${pos}`);
+            }
+          }
+        }
+      }
+    }
+  }
+});

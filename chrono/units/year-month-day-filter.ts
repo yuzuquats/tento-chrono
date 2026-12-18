@@ -120,16 +120,30 @@ export namespace YearMonthDayFilter {
     readonly restrict: (keep: (date: YearMonthDay.MaybeValid) => boolean) => Filter;
   }
 
+  // Only a built-in month predicate is constant across every day of a
+  // month. A user-supplied restriction may remove individual weekdays.
+  const wholeMonthKeeps = new WeakMap<MonthLimit["keeps"], Filter>();
+
   function keepFilter(
     inner: Filter,
     keep: (date: YearMonthDay.MaybeValid) => boolean,
   ): Filter {
     if ("restrict" in inner) return (inner as RestrictableFilter).restrict(keep);
-    return function* (partialdate: PartialDate.Tuple): Generator<PartialDate.Tuple> {
+    const restricted: Filter = function* (partialdate) {
       for (const t of inner(partialdate)) {
         if (keep(t[0])) yield t;
       }
     };
+    return withMonthSelection(restricted, inner, keep);
+  }
+
+  function withMonthSelection(restricted: Filter, inner: Filter, keep: MonthLimit["keeps"]): Filter {
+    const select = (inner as MonthlyPositionFilter)[SELECT_MONTH_POSITIONS];
+    if (!select || !wholeMonthKeeps.has(keep)) return restricted;
+    return Object.assign(restricted, {
+      [SELECT_MONTH_POSITIONS]: (month: YearMonthDay.MaybeValid, positions: readonly number[]) =>
+        keep(month) ? select(month, positions) : undefined,
+    });
   }
 
   export function bySetPos(inner: Filter, positions: readonly number[]): Filter {
@@ -256,9 +270,10 @@ export namespace YearMonthDayFilter {
         activeKeeps.push(limit.keeps);
       } else if (activeKeeps.length > 0 && "restrict" in f) {
         const currentKeeps = [...activeKeeps];
-        chain.push(
-          (f as RestrictableFilter).restrict((d) => currentKeeps.every((k) => k(d))),
-        );
+        const keep = currentKeeps.length === 1 && wholeMonthKeeps.has(currentKeeps[0])
+          ? currentKeeps[0]
+          : (d: YearMonthDay.MaybeValid) => currentKeeps.every((k) => k(d));
+        chain.push((f as RestrictableFilter).restrict(keep));
       } else {
         chain.push(f);
       }
@@ -281,7 +296,14 @@ export namespace YearMonthDayFilter {
     if (inheritedKeeps.length === 0 && flat.length > 0) {
       meta[COMPOSED_FILTERS] = flat;
     }
-    return Object.assign(base, meta);
+    const composed = Object.assign(base, meta);
+    // BYSETPOS outside a BYMONTH → BYDAY chain ranks within the month
+    // only for monthly input. Match both halves of the built-in month limit.
+    if (inheritedKeeps.length === 0 && chain.length === 2 && activeKeeps.length === 1 &&
+      wholeMonthKeeps.get(activeKeeps[0]) === chain[0]) {
+      return withMonthSelection(composed, chain[1], activeKeeps[0]);
+    }
+    return composed;
   }
 
   export function compose(filters: Filter[]): Filter {
@@ -474,10 +496,10 @@ export namespace YearMonthDayFilter {
       if (mths.has(month as Month1)) ordered.push(month as Month1);
     }
     const filter = (partialdate: PartialDate.Tuple) => _byMonthOfYear(partialdate, mths, ordered, false);
-    return Object.assign(filter, {
-      straddling: (partialdate: PartialDate.Tuple) => _byMonthOfYear(partialdate, mths, ordered, true),
-      keeps: (date: YearMonthDay.MaybeValid) => mths.has(date.mth),
-    });
+    const keeps = (date: YearMonthDay.MaybeValid) => mths.has(date.mth);
+    const straddling = (input: PartialDate.Tuple) => _byMonthOfYear(input, mths, ordered, true);
+    wholeMonthKeeps.set(keeps, straddling);
+    return Object.assign(filter, { straddling, keeps });
   }
 
   function* _byMonthOfYear(
