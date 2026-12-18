@@ -49,11 +49,23 @@ Deno.test("RFC cursor lookahead includes both offsets within 48 hours of a trans
   const gap = Date.parse("2024-03-10T10:00:00Z");
   assertEquals(rfcWallOffsetBound(la, gap - 48 * hour - 1), -8 * hour);
   assertEquals(rfcWallOffsetBound(la, gap - 48 * hour), -7 * hour);
+  assertEquals(rfcWallOffsetBound(la, gap), -7 * hour);
+  assertEquals(rfcWallOffsetBound(la, fold), -7 * hour);
   assertEquals(rfcWallOffsetBound(la, fold + 48 * hour), -7 * hour);
   assertEquals(rfcWallOffsetBound(la, fold + 48 * hour + 1), -8 * hour);
 
   const change = la.activeTransition(naivedate(2024, 11, 4).mse)!;
+  const unbounded = TimezoneRegion.fromCalendarTransitions(la.fullname, [change]);
+  assertEquals(rfcWallOffsetBound(unbounded, fold - 72 * hour), -7 * hour);
+  assertEquals(rfcWallOffsetBound(unbounded, fold + 72 * hour), -8 * hour);
+  assertThrows(() => rfcWallOffsetBound(unbounded, Infinity), Error, "invalid time");
+
+  const extended = TimezoneRegion.forPlatformRecurrence(la, { extendServedFuture: true });
+  assertEquals(rfcWallOffsetBound(extended, Date.parse("1968-07-10T12:00:00Z")), -7 * hour);
+  assertEquals(rfcWallOffsetBound(extended, Date.parse("2202-07-10T12:00:00Z")), -7 * hour);
+
   const bounded = TimezoneRegion.fromCalendarTransitions(la.fullname, [change], fold + 72 * hour);
+  assertEquals(rfcWallOffsetBound(bounded, fold + 72 * hour - 1), -8 * hour);
   assertEquals(rfcWallOffsetBound(bounded, fold - 72 * hour), -7 * hour);
   assertThrows(() => rfcWallOffsetBound(bounded, fold + 72 * hour), RangeError, "VTIMEZONE");
 });
