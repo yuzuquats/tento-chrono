@@ -105,26 +105,25 @@ class _YearMonthDay implements Ymd1Like {
     return null;
   }
 
-  #validate(): Option<Error> {
-    if (this.cached.isValid === false) return this.cached.validationError!;
+  #validate(): boolean {
+    if (this.cached.isValid === false) return false;
     const error = this.#validationError();
     this.cached.isValid = error == null;
     if (error) this.cached.validationError = error;
-    return error;
+    return error == null;
   }
 
   toResult(): Result<YearMonthDay.Valid> {
-    const error = this.#validate();
-    return error ? err(error) : ok(this.castValid());
+    return this.#validate() ? ok(this.castValid()) : err(this.cached.validationError!);
   }
 
   assertValid(): YearMonthDay.Valid {
-    const error = this.#validate();
-    return error ? err<YearMonthDay.Valid>(error).exp() : this.castValid();
+    if (this.#validate()) return this.castValid();
+    return err<YearMonthDay.Valid>(this.cached.validationError!).exp();
   }
 
   isValid(): boolean {
-    return this.toResult().isOk;
+    return this.#validate();
   }
 
   castValid(): YearMonthDay.Valid {
@@ -715,6 +714,12 @@ export namespace YearMonthDay {
   /**
    * Filters
    */
+  function checkedSuccessor(curr: YearMonthDay.MaybeValid, step: DateUnit): YearMonthDay.MaybeValid {
+    const next = curr.addOpt(step);
+    if (next.cmpInvalid(curr) === 0) throw new RangeError("date iteration step does not advance");
+    return next;
+  }
+
   export function* ndsucc(
     curr: YearMonthDay.MaybeValid,
     step: DateUnit,
@@ -724,8 +729,7 @@ export namespace YearMonthDay {
       throw new RangeError("date iteration step must be a nonzero integer");
     }
     for (let i = 0; i < recurLimit; ++i) {
-      const next = curr.addOpt(step);
-      if (next.cmpInvalid(curr) === 0) throw new RangeError("date iteration step does not advance");
+      const next = checkedSuccessor(curr, step);
       yield curr;
       curr = next;
     }
@@ -762,8 +766,11 @@ export namespace YearMonthDay {
     ) {
       if (limit != null && limit <= 0) return;
       let count = 0;
-      for (const day of ndsucc(start, step, Number.MAX_SAFE_INTEGER)) {
+      let day = start;
+      for (let i = 0; i < Number.MAX_SAFE_INTEGER; ++i) {
+        const next = checkedSuccessor(day, step);
         const valid = day.assertValid();
+        day = next;
         if (valid.cmpInvalid(end) > 0) return;
         if (valid.cmpInvalid(start) < 0) continue;
         yield valid;

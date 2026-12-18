@@ -34,6 +34,13 @@ Deno.test({
   },
 });
 
+Deno.test("a cached invalid flag is authoritative even without a diagnostic", () => {
+  const date = naivedate(2024, 1, 30);
+  date.cached.isValid = false;
+  assert(date.toResult().isErr);
+  assertThrows(() => date.assertValid());
+});
+
 Deno.test({
   name: "add-invalid",
   /**
