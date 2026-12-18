@@ -2,7 +2,7 @@ import { NaiveDate } from "./naive-date.ts";
 import { NaiveDateTime } from "./naive-datetime.ts";
 import { NaiveTime } from "./naive-time.ts";
 import { GenericRange } from "./range.ts";
-import { Result, erm, ok } from "./result.ts";
+import { Result, err, ok } from "./result.ts";
 import { Time } from "./time.ts";
 import { FixedOffset, Local, LocalTimezone, LogicalTimezone, Utc } from "./timezone.ts";
 import { Duration } from "./units/duration.ts";
@@ -720,7 +720,8 @@ export namespace DateTime {
       }
     }
 
-    return scanRfc3339(rfc3339, false, cacheable ? lookup : undefined, tzname, tzabbr);
+    const result = scanRfc3339(rfc3339, false, cacheable ? lookup : undefined, tzname, tzabbr);
+    return typeof result === "string" ? err(new Error(result)) : result;
   }
 
   /**
@@ -730,24 +731,27 @@ export namespace DateTime {
    * The value is derived from the text independently of cached DateTimes.
    */
   export function epochFromRfc3339(rfc3339: string): Result<MsSinceEpoch> {
-    return scanRfc3339(rfc3339, true);
+    const result = scanRfc3339(rfc3339, true);
+    return typeof result === "string" ? err(new Error(result)) : result;
   }
 
-  function scanRfc3339(rfc3339: string, epochOnly: true): Result<MsSinceEpoch>;
+  // Return syntax diagnostics to the public reader so each rejection gets a
+  // fresh Error whose stack starts at the API call.
+  function scanRfc3339(rfc3339: string, epochOnly: true): Result<MsSinceEpoch> | string;
   function scanRfc3339(
     rfc3339: string,
     epochOnly: false,
     lookup: number | undefined,
     tzname?: Option<string>,
     tzabbr?: Option<string>,
-  ): Result<DateTime<FixedOffset>>;
+  ): Result<DateTime<FixedOffset>> | string;
   function scanRfc3339(
     rfc3339: string,
     epochOnly: boolean,
     lookup?: number,
     tzname?: Option<string>,
     tzabbr?: Option<string>,
-  ): Result<DateTime<FixedOffset> | MsSinceEpoch> {
+  ): Result<DateTime<FixedOffset> | MsSinceEpoch> | string {
     // Scan fixed fields without match arrays, field slices or offset splits.
     // Every separator/digit and the final cursor are checked before construction.
     const len = rfc3339.length;
@@ -756,15 +760,15 @@ export namespace DateTime {
     let h = 0, m = 0, sec = 0, fractionMs = 0, cursor = 10;
     let offsetStart = 0, offsetKey = 0, offsetMs = 0;
     if (len < 10 || rfc3339[4] !== "-" || rfc3339[7] !== "-" ||
-      !Number.isFinite(year + month + day)) return erm("DateTime.fromRfc3339: Invalid format");
+      !Number.isFinite(year + month + day)) return "DateTime.fromRfc3339: Invalid format";
     if (len > 10) {
       if ((rfc3339[10] !== "T" && rfc3339[10] !== "t") ||
-        rfc3339[13] !== ":" || rfc3339[16] !== ":") return erm("DateTime.fromRfc3339: Invalid format");
+        rfc3339[13] !== ":" || rfc3339[16] !== ":") return "DateTime.fromRfc3339: Invalid format";
       h = readAsciiDigitPair(rfc3339, 11);
       m = readAsciiDigitPair(rfc3339, 14);
       sec = readAsciiDigitPair(rfc3339, 17);
       cursor = 19;
-      if (!Number.isFinite(h + m + sec) || h > 23 || m > 59 || sec > 59) return erm("DateTime.fromRfc3339: Invalid time");
+      if (!Number.isFinite(h + m + sec) || h > 23 || m > 59 || sec > 59) return "DateTime.fromRfc3339: Invalid time";
       if (rfc3339[cursor] === ".") {
         const start = ++cursor;
         const digits = readAsciiDigitPair(rfc3339, start);
@@ -782,7 +786,7 @@ export namespace DateTime {
             else if (index === 3 && digit >= 5) fractionMs++;
           }
           const length = cursor - start;
-          if (length === 0) return erm("DateTime.fromRfc3339: Invalid fraction");
+          if (length === 0) return "DateTime.fromRfc3339: Invalid fraction";
           if (length < 3) fractionMs *= length === 1 ? 100 : 10;
         }
       }
@@ -790,14 +794,14 @@ export namespace DateTime {
         const begin = cursor;
         const sign = rfc3339[cursor++];
         if (sign !== "Z" && sign !== "z") {
-          if (sign !== "+" && sign !== "-") return erm("DateTime.fromRfc3339: Invalid offset");
+          if (sign !== "+" && sign !== "-") return "DateTime.fromRfc3339: Invalid offset";
           const oh = readAsciiDigitPair(rfc3339, cursor), om = readAsciiDigitPair(rfc3339, cursor + 3);
-          if (rfc3339[cursor + 2] !== ":" || !Number.isFinite(oh + om) || oh > 23 || om > 59) return erm("DateTime.fromRfc3339: Invalid offset");
+          if (rfc3339[cursor + 2] !== ":" || !Number.isFinite(oh + om) || oh > 23 || om > 59) return "DateTime.fromRfc3339: Invalid offset";
           cursor += 5;
           let os = -1;
           if (rfc3339[cursor] === ":") {
             os = readAsciiDigitPair(rfc3339, cursor + 1);
-            if (!Number.isFinite(os) || os > 59) return erm("DateTime.fromRfc3339: Invalid offset");
+            if (!Number.isFinite(os) || os > 59) return "DateTime.fromRfc3339: Invalid offset";
             cursor += 3;
           }
           const offsetSign = sign === "-" ? -1 : 1;
@@ -811,7 +815,7 @@ export namespace DateTime {
         }
       }
     }
-    if (cursor !== len) return erm("DateTime.fromRfc3339: Invalid format");
+    if (cursor !== len) return "DateTime.fromRfc3339: Invalid format";
     // The scanner has already checked that the civil fields are integers.
     // Preserve the general validator's diagnostics for invalid fields.
     const fields = { yr: year, mth: month as Month1, day: day as DayOfMonth1 };
