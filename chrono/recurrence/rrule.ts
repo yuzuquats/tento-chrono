@@ -161,39 +161,41 @@ function ruleOptions(
   };
 }
 
-// These fields resolve independently. Keep other syntax on the general parser.
-const SCALAR_RULE = /^(?:RRULE:)?FREQ=([A-Z]+)(?:;(COUNT|INTERVAL)=([^;=]*))?(?:;(COUNT|INTERVAL)=([^;=]*))?$/;
-
-/** @internal Read independently resolved scalar fields. */
+/** @internal Read independently resolved scalar fields. Leave other syntax to the general parser. */
 export function parseScalarRule(line: string, positiveIntegersOnly = false): RRule | undefined {
-  const fields = SCALAR_RULE.exec(line);
-  if (fields == null || fields[0].length !== line.length) return;
-  const [, frequency, firstKey, firstValue, secondKey, secondValue] = fields;
-  if (firstKey != null && firstKey === secondKey) return;
-  if (positiveIntegersOnly &&
-    ((firstKey != null && !isPositiveScalar(firstValue)) || (secondKey != null && !isPositiveScalar(secondValue)))) return;
+  const prefix = line.startsWith("RRULE:") ? 6 : 0;
+  if (!line.startsWith("FREQ=", prefix)) return;
+  const start = prefix + 5;
+  let separator = line.indexOf(";", start);
+  const frequency = line.slice(start, separator < 0 ? line.length : separator);
+  if (/[^A-Z]/.test(frequency)) return;
   const freq = Frequency.parse(frequency);
   if (freq == null) return;
+
+  let count: Option<number> = null;
+  let interval: Option<number> = null;
+  let firstKey: string | undefined;
+  let secondKey: string | undefined;
+  while (separator >= 0) {
+    if (secondKey != null) return;
+    const keyStart = separator + 1;
+    const key = line.startsWith("COUNT=", keyStart) ? "COUNT"
+      : line.startsWith("INTERVAL=", keyStart) ? "INTERVAL" : undefined;
+    if (key == null || key === firstKey) return;
+    const valueStart = keyStart + key.length + 1;
+    separator = line.indexOf(";", valueStart);
+    const value = line.slice(valueStart, separator < 0 ? line.length : separator);
+    if (value.includes("=") || (positiveIntegersOnly && !isPositiveScalar(value))) return;
+    if (key === "COUNT") count = TentoMath.parseOpt(value);
+    else interval = TentoMath.parseOpt(value);
+    if (firstKey == null) firstKey = key;
+    else secondKey = key;
+  }
   const options = ruleOptions();
-  const order = ["FREQ"];
-  if (firstKey != null) {
-    if (firstKey === "COUNT") {
-      order.push("COUNT");
-      options.count = TentoMath.parseOpt(firstValue);
-    } else {
-      order.push("INTERVAL");
-      options.interval = TentoMath.parseOpt(firstValue);
-    }
-  }
-  if (secondKey != null) {
-    if (secondKey === "COUNT") {
-      order.push("COUNT");
-      options.count = TentoMath.parseOpt(secondValue);
-    } else {
-      order.push("INTERVAL");
-      options.interval = TentoMath.parseOpt(secondValue);
-    }
-  }
+  options.count = count;
+  options.interval = interval;
+  const order = firstKey == null ? ["FREQ"]
+    : secondKey == null ? ["FREQ", firstKey] : ["FREQ", firstKey, secondKey];
   return new RRule({ freq, options }, order);
 }
 

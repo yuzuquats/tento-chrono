@@ -2,7 +2,7 @@ import { assertEquals, assertExists } from "@std/assert";
 import { naivedate, naivedatetime, Weekday } from "../chrono/mod.ts";
 import { NaiveTime } from "../chrono/naive-time.ts";
 import { IsoDate } from "../chrono/recurrence/iso-date.ts";
-import { RRule } from "../chrono/recurrence/rrule.ts";
+import { parseScalarRule, RRule } from "../chrono/recurrence/rrule.ts";
 
 // Test serialize/deserialize
 function test_google_serde(google_rrule: string) {
@@ -18,6 +18,32 @@ Deno.test({
     const rrule = RRule.parse(rule).exp();
     assertEquals(rule, rrule.toString());
   },
+});
+
+Deno.test("scalar rule parsing preserves general resolution and caller-owned lists", () => {
+  for (const prefix of ["", "RRULE:"]) {
+    for (const suffix of ["", ";COUNT=5", ";INTERVAL=04;COUNT=7", ";COUNT=2;INTERVAL=10", ";COUNT=+5", ";INTERVAL="]) {
+      const line = prefix + "FREQ=WEEKLY" + suffix;
+      const rule = parseScalarRule(line)!;
+      const reference = RRule.Raw.parse(line).resolve().exp();
+      assertEquals(rule.inner, reference.inner);
+      assertEquals(rule.parameterOrder, reference.parameterOrder);
+      assertEquals(rule.toString(), reference.toString());
+    }
+  }
+  for (const suffix of [";", ";COUNT=1=2", ";COUNT=3;COUNT=3", ";BYDAY=MO", ";interval=1"]) {
+    assertEquals(parseScalarRule("FREQ=DAILY" + suffix), undefined);
+  }
+  for (const count of ["0", "-1", "+5", "1.5", "", "9007199254740992"]) {
+    assertEquals(parseScalarRule("FREQ=DAILY;COUNT=" + count, true), undefined);
+  }
+  const first = RRule.parse("FREQ=DAILY;COUNT=5").exp();
+  const second = RRule.parse("FREQ=DAILY;COUNT=5").exp();
+  first.parameterOrder!.reverse();
+  first.rdateLines.push("RDATE:20260101");
+  first.exdateLines.push("EXDATE:20260102");
+  first.exdates.push(IsoDate.parse("20260103").exp());
+  assertEquals(second.toRecurrenceArray(), ["RRULE:FREQ=DAILY;COUNT=5"]);
 });
 
 Deno.test("rrule/serialize reads the current scalar values and parameter order", () => {
