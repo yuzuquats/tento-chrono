@@ -34,36 +34,18 @@ function delay1(year: number): number {
   return d;
 }
 
-function delay2(year: number): number {
-  const last = delay1(year - 1);
-  const present = delay1(year);
-  const next = delay1(year + 1);
-  if (next - present === 356) return 2;
-  if (present - last === 382) return 1;
-  return 0;
-}
-
 function newYearJDN(year: number): number {
-  return EPOCH_JDN + delay1(year) + delay2(year);
+  const present = delay1(year);
+  const start = EPOCH_JDN + present;
+  if (delay1(year + 1) - present === 356) return start + 2;
+  if (present - delay1(year - 1) === 382) return start + 1;
+  return start;
 }
 
-/**
- * Month lengths for a given Hebrew year (1-indexed from Tishrei).
- * 12 entries for regular years, 13 for leap years.
- */
-function monthLengths(year: number): number[] {
-  const yearLen = newYearJDN(year + 1) - newYearJDN(year);
-  const cheshvan = yearLen % 10 === 5 ? 30 : 29; // complete year
-  const kislev = yearLen % 10 === 3 ? 29 : 30;   // deficient year
-  const months = [30, cheshvan, kislev, 29, 30];  // Tishrei–Shevat
-  if (isLeap(year)) {
-    months.push(30, 29); // Adar I, Adar II
-  } else {
-    months.push(29);     // Adar
-  }
-  months.push(30, 29, 30, 29, 30, 29); // Nisan–Elul
-  return months;
-}
+// From Tishrei through Elul. Only Cheshvan and Kislev vary within each
+// sequence. A leap year inserts Adar I before the usual 29-day Adar.
+const REGULAR_LENGTHS = [30, 29, 30, 29, 30, 29, 30, 29, 30, 29, 30, 29];
+const LEAP_LENGTHS = [30, 29, 30, 29, 30, 30, 29, 30, 29, 30, 29, 30, 29];
 
 // Month names (1-indexed from Tishrei)
 const REGULAR_MONTHS = [
@@ -89,20 +71,31 @@ export namespace HebrewConverter {
 
     // Estimate then clamp to the correct Hebrew year
     let year = Math.floor((jdn - EPOCH_JDN) / 365.25) + 1;
-    for (let i = 0; i < 3 && newYearJDN(year + 1) <= jdn; i++) year++;
-    for (let i = 0; i < 3 && newYearJDN(year) > jdn; i++) year--;
-
-    const yearStart = newYearJDN(year);
+    let yearEnd = newYearJDN(year + 1);
+    for (let i = 0; i < 3 && yearEnd <= jdn; i++) {
+      year++;
+      yearEnd = newYearJDN(year + 1);
+    }
+    let yearStart = newYearJDN(year);
+    for (let i = 0; i < 3 && yearStart > jdn; i++) {
+      yearEnd = yearStart;
+      yearStart = newYearJDN(--year);
+    }
     if (jdn < yearStart) return null;
 
+    const leap = isLeap(year);
+    const lengths = leap ? LEAP_LENGTHS : REGULAR_LENGTHS;
+    const yearType = (yearEnd - yearStart) % 10;
     const dayOfYear = jdn - yearStart;
-    const lengths = monthLengths(year);
     let cursor = 0;
     for (let m = 0; m < lengths.length; m++) {
-      if (dayOfYear < cursor + lengths[m]) {
-        return { year, month: m + 1, day: dayOfYear - cursor + 1, isLeap: isLeap(year) };
+      let length = lengths[m];
+      if (m === 1 && yearType === 5) length = 30; // full Cheshvan
+      if (m === 2 && yearType === 3) length = 29; // short Kislev
+      if (dayOfYear < cursor + length) {
+        return { year, month: m + 1, day: dayOfYear - cursor + 1, isLeap: leap };
       }
-      cursor += lengths[m];
+      cursor += length;
     }
     return null;
   }

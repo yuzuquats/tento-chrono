@@ -1,4 +1,5 @@
-import { NaiveDate } from "../naive-date.ts";
+import type { NaiveDate } from "../naive-date.ts";
+import { Year } from "../units/year.ts";
 import type { CalendarCellData } from "./calendar-cell-data.ts";
 import type { Option } from "../option.ts";
 
@@ -113,11 +114,7 @@ export namespace LunarConverter {
    * Returns null when the date is outside the table range (before 2000 or after 2040).
    */
   export function toLunarDate(date: NaiveDate): Option<LunarDate> {
-    for (const gregYear of [date.yr, date.yr - 1]) {
-      const result = decodeYear(gregYear, date);
-      if (result) return result;
-    }
-    return null;
+    return decodeYear(date.yr, date) ?? decodeYear(date.yr - 1, date);
   }
 
   function decodeYear(gregYear: number, date: NaiveDate): Option<LunarDate> {
@@ -125,10 +122,9 @@ export namespace LunarConverter {
     if (idx < 0 || idx >= TABLE.length) return null;
 
     const [cnyMonth, cnyDay, leapAfter, bits] = TABLE[idx];
-    const cny = NaiveDate.fromYmd1Exp(gregYear, cnyMonth, cnyDay);
-
+    // New Year always falls in January or February, before leap day.
+    const cnyDse = Year.dseFromYear(gregYear) + (cnyMonth === 2 ? 31 : 0) + cnyDay - 1;
     const dateDse = Number(date.dse);
-    const cnyDse = Number(cny.dse);
 
     if (dateDse < cnyDse) return null;
 
