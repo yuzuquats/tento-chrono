@@ -103,42 +103,43 @@ function datePrefix(year: number, month: number): string {
 // Lazily initialized because the filter module also imports YearMonthDay.
 let defaultFilter: YearMonthDayFilter | undefined;
 
+// Module helpers avoid storing a private-method brand on every civil date.
+function validationError(date: _YearMonthDay): Option<Error> {
+  if (!Number.isInteger(date.yr)) return Error("year/bounds");
+  if (!Number.isInteger(date.month1) || date.month1 < 1 || date.month1 > 12) {
+    return Error("month/bounds");
+  }
+  if (!Number.isInteger(date.day) || !YearMonth.isDayValid(date, date.day)) {
+    return Error("day/bounds");
+  }
+  return null;
+}
+
+function validate(date: _YearMonthDay): boolean {
+  if (date.cached.isValid === false) return false;
+  const error = validationError(date);
+  date.cached.isValid = error == null;
+  if (error) date.cached.validationError = error;
+  return error == null;
+}
+
 class _YearMonthDay implements Ymd1Like {
   constructor(
     public readonly ymd1: Ymd1Like,
     public readonly cached: Optional<CachedYmdInfo> = {},
   ) {}
 
-  #validationError(): Option<Error> {
-    if (!Number.isInteger(this.yr)) return Error("year/bounds");
-    if (!Number.isInteger(this.month1) || this.month1 < 1 || this.month1 > 12) {
-      return Error("month/bounds");
-    }
-    if (!Number.isInteger(this.day) || !YearMonth.isDayValid(this, this.day)) {
-      return Error("day/bounds");
-    }
-    return null;
-  }
-
-  #validate(): boolean {
-    if (this.cached.isValid === false) return false;
-    const error = this.#validationError();
-    this.cached.isValid = error == null;
-    if (error) this.cached.validationError = error;
-    return error == null;
-  }
-
   toResult(): Result<YearMonthDay.Valid> {
-    return this.#validate() ? ok(this.castValid()) : err(this.cached.validationError!);
+    return validate(this) ? ok(this.castValid()) : err(this.cached.validationError!);
   }
 
   assertValid(): YearMonthDay.Valid {
-    if (this.#validate()) return this.castValid();
+    if (validate(this)) return this.castValid();
     return err<YearMonthDay.Valid>(this.cached.validationError!).exp();
   }
 
   isValid(): boolean {
-    return this.#validate();
+    return validate(this);
   }
 
   castValid(): YearMonthDay.Valid {
