@@ -45,6 +45,29 @@ workloads. The published table measures `78121a9`. The two exports matched
 on 74,800 civil-date observations and all 111 TypeScript operation hashes.
 Type checks, 105 doc tests and 11,886 tests passed, with seven ignored.
 
+### Allocation for a year of civil dates
+
+At `3cb3eaa`, validation runs in two module functions. V8 now allocates
+144 bytes for a checked date, down from 152 in all six pairs against
+`95851af`. Each date still owns its fields and cache. Collecting 365 dates
+with `Range.rangeInclusive()` fell from 58,619 to 55,675 bytes by median,
+with savings in all six pairs.
+
+The catalog also spreads the generator into an array and formats every
+date. For `range.every-day`, median allocation fell from 125,725 to
+122,988 bytes. Both builds showed two sample clusters about 6 KB apart,
+and the candidate used less in four of six pairs. Date/Intl used 81,002
+bytes. The median paired timing ratio was 0.999 across eight warmed pairs,
+with four faster. The 30-day `range.days-fresh` used 7,625 bytes against
+7,858 and improved on allocation in all six pairs.
+
+Clean exports ran in alternating order on CPU 6 with rotating
+workloads. The exports matched on 74,800 civil-date observations, 1,764
+ranges, mutable cache checks and 111 operation hashes. The validation error
+message is the same. Its first stack frame now names `validationError`.
+A transparent JavaScript proxy around a date can now call `isValid()`
+where the private method check previously threw a TypeError.
+Type checks, 105 doc tests and 11,886 tests passed, with seven ignored.
 ## Eight rounds at `0d39ca6`
 
 Chrono matched or beat the fastest eligible peer on 85 of the 87 workloads
