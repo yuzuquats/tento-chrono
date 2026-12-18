@@ -17,7 +17,7 @@
 //! same repository under `chrono/`.
 
 #![feature(coroutines, coroutine_trait)]
-#![feature(iter_from_coroutine)]
+#![cfg_attr(test, feature(iter_from_coroutine))]
 
 pub mod date_unit;
 pub mod datetime_range;
