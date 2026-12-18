@@ -91,7 +91,7 @@ export abstract class Recurrence {
   cursor(options: Recurrence.CursorOptions): Recurrence.Cursor;
   cursor(generationLimit?: number): Recurrence.Cursor;
   cursor(options?: number | Recurrence.CursorOptions): Recurrence.Cursor {
-    return this.createCursor(typeof options === "object" ? options.generationLimit : options);
+    return this.createCursor(options != null && typeof options === "object" ? options.generationLimit : options);
   }
 
   /**
@@ -114,8 +114,13 @@ export abstract class Recurrence {
 
 export namespace Recurrence {
   /** A work budget shared by all advances of a single cursor. */
-  export interface CursorOptions {
+  export interface CursorBudget {
     readonly generationLimit?: number;
+  }
+  /** The shared reader has no lower bound. Only a typed Google cursor can apply one. */
+  export interface CursorOptions extends CursorBudget {
+    readonly fromDate?: never;
+    readonly fromUtcDate?: never;
   }
   /** An inclusive expansion window and an optional generation budget. */
   export interface Query {

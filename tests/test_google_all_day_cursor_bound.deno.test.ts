@@ -24,7 +24,7 @@ async function compare(date: string, lines: readonly string[], first: string, ho
     emitted ||= days.includes(date);
     const label = `${lines.join(", ")} from ${first} through ${horizon}`;
     assertEquals(bounded.generateUpToDate(through).map(String), days.filter(day => day >= first), label);
-    assertEquals(bounded.startDateExcluded, full.startDateExcluded === true || (horizon > date && !emitted), label);
+    assertEquals(bounded.startDateExcluded, full.startDateExcluded === true || (horizon >= date && !emitted), label);
   }
 }
 
@@ -105,4 +105,47 @@ Deno.test("named Google bounds select UTC instants and civil dates across succes
   timed.timedCursor(civil);
   // @ts-expect-error The all-day cursor takes civil dates, even with a shared budget.
   dates.allDayCursor(utc);
+  // @ts-expect-error The generic cursor cannot honor a civil lower bound.
+  dates.cursor(civil);
+  // @ts-expect-error The generic cursor cannot honor a UTC lower bound.
+  timed.cursor(utc);
+});
+
+Deno.test("all-day Google cursor settles a hidden late master on the inclusive day", async () => {
+  const series = await allDay("2100-01-05", ["RRULE:FREQ=WEEKLY", "RDATE;VALUE=DATE:21000102"]);
+  const day = NaiveDate.parse("2100-01-05");
+  const cursor = series.allDayCursor({ fromDate: day });
+  assertEquals(cursor.generateUpToDate(day.addDays(-1)), []);
+  assertEquals(cursor.startDateExcluded, false);
+  assertEquals(cursor.generateUpToDate(day), []);
+  assertEquals(cursor.startDateExcluded, true);
+});
+
+Deno.test("written Google DATE starts stay on their civil day after validating TZID", async () => {
+  const first = NaiveDate.parse("2026-01-05");
+  const lines = ["RRULE:FREQ=WEEKLY", "EXRULE:FREQ=WEEKLY;BYDAY=TU"];
+  for (const zone of ["Asia/Tokyo", "America/Los_Angeles"]) {
+    const series = (await readGoogle([`DTSTART;VALUE=DATE;TZID=${zone}:20260105`, ...lines])).exp();
+    const cursor = series.allDayCursor();
+    assertEquals(cursor.generateUpToDate(first.addDays(-1)), []);
+    assertEquals(cursor.generateUpToDate(first).map(String), ["2026-01-05"]);
+    assertEquals(cursor.startDateExcluded, false);
+    assertEquals(cursor.generateUpToDate(first.addDays(7)).map(String), ["2026-01-12"]);
+    const external = await allDay(String(first), lines);
+    const through = first.addDays(30);
+    assertEquals(series.occurrences({ through }).map(String), external.occurrences({ through }).map(String));
+  }
+  const unknown = await readGoogle(["DTSTART;VALUE=DATE;TZID=Mars/Olympus:20260105", ...lines]);
+  assertEquals(unknown.isErr, true);
+});
+
+Deno.test("JavaScript callers can still pass null for an unlimited positional cursor", async () => {
+  const lines = ["RRULE:FREQ=DAILY"];
+  const first = NaiveDate.parse("2026-01-05");
+  const dates = await allDay("2026-01-04", lines);
+  const timed = (await readGoogle(lines, { dtstart: { dateTime: "2026-01-04T12:00:00Z" } })).exp();
+  const unlimited = null as unknown as undefined;
+  assertEquals(dates.cursor(unlimited).generateUpToDate(first).map(String), ["2026-01-04", "2026-01-05"]);
+  assertEquals(dates.allDayCursor(unlimited, first).generateUpToDate(first).map(String), ["2026-01-05"]);
+  assertEquals(timed.timedCursor(unlimited, first).generateUpToDate(first).map(String), ["2026-01-05T12:00:00Z"]);
 });

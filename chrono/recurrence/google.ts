@@ -195,9 +195,11 @@ export class GoogleRecurrence extends Recurrence {
               if (tzidIndex >= 0) {
                 const written = unquoteICalParameter(property.attributes[tzidIndex].slice(5));
                 const zone = await (name === "DTSTART" ? loadZone(written) : findZone(written));
-                // A date-list value with an unknown TZID retains its
-                // written floating or UTC form.
-                if (zone == null) property.attributes.splice(tzidIndex, 1);
+                // Validate a written DTSTART zone above, but keep a DATE on the
+                // same civil axis as an external { date } throughout expansion.
+                // Unknown date-list zones retain their floating or UTC form.
+                const civilStart = name === "DTSTART" && !/T/i.test(property.value);
+                if (zone == null || civilStart) property.attributes.splice(tzidIndex, 1);
                 else property.attributes[tzidIndex] = "TZID=" + formatICalParameter(zone.fullname);
               }
               // Google reads the individual forms on a mixed list,
@@ -403,8 +405,9 @@ export class GoogleRecurrence extends Recurrence {
     }
     const master = this.start.instant;
     const late = GOOGLE_LAST_RECURRENCE.isBefore(master);
-    const generationLimit = typeof options === "object" ? options.generationLimit : options;
-    if (typeof options === "object") firstDay = options.fromUtcDate;
+    const named = options != null && typeof options === "object";
+    const generationLimit = named ? options.generationLimit : options;
+    if (named) firstDay = options.fromUtcDate;
     const cursor = this.windowCursor(generationLimit, firstDay);
     let lateMasterPassed = false;
     let lateMasterEmitted = false;
@@ -438,8 +441,9 @@ export class GoogleRecurrence extends Recurrence {
     if (this.start.kind !== "date") {
       throw new Error("allDayCursor requires an all-day Google series");
     }
-    const generationLimit = typeof options === "object" ? options.generationLimit : options;
-    if (typeof options === "object") firstDay = options.fromDate;
+    const named = options != null && typeof options === "object";
+    const generationLimit = named ? options.generationLimit : options;
+    if (named) firstDay = options.fromDate;
     const cursor = this.windowCursor(generationLimit, firstDay);
     const masterDay = this.start.local.date.dse;
     let passed = false;
@@ -452,7 +456,7 @@ export class GoogleRecurrence extends Recurrence {
         // createCursor projects every kind of RDATE onto the series' date axis.
         const days = cursor.generateUpToDate(through) as NaiveDate[];
         emitted ||= days.some(day => day.dse === masterDay);
-        passed ||= through.dse > masterDay;
+        passed ||= through.dse >= masterDay;
         return firstDay == null ? days : days.filter(day => day.dse >= firstDay.dse);
       },
     };
@@ -855,12 +859,12 @@ export namespace GoogleRecurrence {
     edits?: readonly GoogleCalendarInstanceEdit[];
     generationLimit?: number;
   }
-  export interface AllDayCursorOptions extends Recurrence.CursorOptions {
+  export interface AllDayCursorOptions extends Recurrence.CursorBudget {
     /** First civil date to return, inclusive. */
     readonly fromDate?: NaiveDate;
     readonly fromUtcDate?: never;
   }
-  export interface TimedCursorOptions extends Recurrence.CursorOptions {
+  export interface TimedCursorOptions extends Recurrence.CursorBudget {
     /** First UTC date to return, inclusive, regardless of the event's zone. */
     readonly fromUtcDate?: NaiveDate;
     readonly fromDate?: never;

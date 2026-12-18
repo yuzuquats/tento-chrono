@@ -130,7 +130,10 @@ start always belongs to Sunday. These bounds select starts. For overlapping
 events, allow for their duration when choosing the lower bound. Eligible rules
 can skip earlier periods. Counted rules still spend budget from DTSTART.
 `startDateExcluded` reports the master's exclusion even when a window hides
-the master. Both cursors also accept `(generationLimit?, firstDay?)`.
+the master. The decision covers the master as soon as the inclusive read
+reaches its date. For a written date-only `DTSTART`, the Google reader
+validates any `TZID` and preserves the civil date just as it does for
+`{ date }`. Both cursors also accept `(generationLimit?, firstDay?)`.
 
 A consumer that renders raw masters from already-loaded
 timezone data can use `googleTimedStartExcluded()`. It returns
