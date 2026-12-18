@@ -21,6 +21,19 @@ pub struct YearMonth {
 impl YearMonth {
   /// Parses `YYYY-MM`; the month must be 1..=12.
   pub fn parse(s: &str) -> anyhow::Result<YearMonth> {
+    // The fixed-width form needs no delimiter search or integer overflow checks.
+    // Leave signs, variable widths and diagnostics to the general parser.
+    if let [a, b, c, d, b'-', e, f] = *s.as_bytes() {
+      let digits = [a, b, c, d, e, f].map(|byte| byte.wrapping_sub(b'0') as u32);
+      if digits.iter().all(|&n| n < 10) {
+        let [a, b, c, d, e, f] = digits;
+        let mth1 = e * 10 + f;
+        if (1..=12).contains(&mth1) {
+          let yr = (a * 1000 + b * 100 + c * 10 + d) as i32;
+          return Ok(YearMonth { yr, mth1 });
+        }
+      }
+    }
     let (year, month) = s
       .rsplit_once('-')
       .ok_or_else(|| anyhow!("Expected a signed year and month separated by '-'"))?;
@@ -221,6 +234,26 @@ impl<'de> Visitor<'de> for YearMonthVisitor {
 mod test {
   use super::YearMonth;
   use chrono::Datelike;
+
+  #[test]
+  fn parse_month_widths_and_bounds() {
+    for yr in 0..=9999 {
+      for mth1 in 1..=12 {
+        let text = format!("{yr:04}-{mth1:02}");
+        assert_eq!(YearMonth::parse(&text).unwrap(), YearMonth { yr, mth1 });
+      }
+    }
+    for (text, yr) in [("-123-02", -123), ("+123-02", 123), ("10000-2", 10000), ("0-2", 0)] {
+      assert_eq!(YearMonth::parse(text).unwrap(), YearMonth { yr, mth1: 2 });
+    }
+    for text in ["2024-00", "2024-13", "2024-99"] {
+      let error = YearMonth::parse(text).unwrap_err();
+      assert!(error.to_string().starts_with("Month must be 1..=12"));
+    }
+    for text in ["20/4-01", "123:-01", "2024-0/", "2024-0:", "é24-01", "2024/01"] {
+      assert!(YearMonth::parse(text).is_err(), "{text}");
+    }
+  }
 
   #[test]
   pub fn test_basic() {
