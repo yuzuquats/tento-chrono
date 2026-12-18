@@ -1,5 +1,8 @@
 # Date filters can spend less time on candidates they discard
 
+The [December 18 benchmark review](competitive.md) covers the full peer
+catalog, the allocation results and the cost of returning equivalent values.
+
 Historical Chrono revisions in this record can refer to archival
 source outside public Git ancestry. Use the public harness files
 in `bench/` for new benchmark runs.
