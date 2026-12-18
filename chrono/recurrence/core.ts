@@ -20,7 +20,6 @@ import { Time } from "../time.ts";
 import { TimezoneRegion } from "../timezone-region.ts";
 import { type FixedOffset, Tzname, type Utc } from "../timezone.ts";
 import { ContentLines } from "./content-lines.ts";
-import { RecurrenceExpansionLimitError } from "./generation-limit.ts";
 import { ICalendar, readCalendarLines } from "./ical.ts";
 import { ICalAttributes, icalPropertyName, splitICalProperty } from "./ical-attributes.ts";
 import { RRuleInstances } from "./instances.ts";
@@ -351,26 +350,19 @@ export class Rfc5545Recurrence extends Recurrence {
       // The generator already returns this UTC rule in instant order with unique keys.
       return { generateUpToDate: (through: NaiveDate) => rule.generateUpToDate(through) };
     }
-    // DATE values that share a civil day are one occurrence.
-    const allDay = kind === "date";
-    let total = 0;
     let failure: Error | undefined;
     return {
       generateUpToDate: (through: NaiveDate): Recurrence.Occurrence[] => {
         if (failure != null) throw failure;
         try {
-          // The rule-only cursor already orders and deduplicates UTC instants,
-          // including coincident projections across a skipped local day.
-          if (kind === "instant" && generationLimit == null) return rule.generateUpToDate(through);
-          const instances = new Map<number | string, DateTime<Utc>>();
-          for (const { instant: value, key } of rule.generateOccurrencesUpToDate(through)) {
-            instances.set(allDay ? value.ndt.date.dse : key, value);
-            if (generationLimit != null && total + instances.size > generationLimit) {
-              throw new RecurrenceExpansionLimitError(generationLimit);
-            }
-          }
-          total += instances.size;
-          return [...instances.values()].sort((a, b) => a.mse - b.mse).map(toOccurrence);
+          // The rule-only generator enforces the cumulative budget and emits
+          // unique instants in order. Only DATE has a coarser identity.
+          const instants = rule.generateUpToDate(through);
+          if (kind === "instant") return instants;
+          if (kind === "floating") return instants.map((value) => value.ndt);
+          const days = new Map<number, NaiveDate>();
+          for (const { date } of instants) days.set(date.dse, date);
+          return [...days.values()];
         } catch (error) {
           failure = error instanceof Error ? error : new Error(String(error));
           throw failure;
