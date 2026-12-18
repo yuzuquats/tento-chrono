@@ -47,6 +47,14 @@ export class PartialDate {
     }
   }
 
+  // Seed the known start directly, keeping the factory enumerable like the
+  // other namespace exports and the computed bounds private on the instance.
+  static fromDate = function fromDate(d: NaiveDate): PartialDate {
+    const partial = new PartialDate("day", d.yr, d.month1, d.dayOfMonth);
+    partial.#start = d;
+    return partial;
+  };
+
   // biome-ignore lint/suspicious/useGetterReturn: is correct
   get #index(): number {
     switch (this.type) {
@@ -392,12 +400,6 @@ export namespace PartialDate {
         return PartialDate.fromStr("week", yr, null, null, mw);
     }
     return null;
-  }
-
-  export function fromDate(d: NaiveDate): PartialDate {
-    return new PartialDate("day", d.yr, d.month1, d.dayOfMonth, null, {
-      start: d,
-    });
   }
 
   export function fromWeek(yr: number, week1: number, weekStart: Weekday = Weekday.MON): PartialDate {
