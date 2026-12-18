@@ -358,20 +358,23 @@ export class Rfc5545Recurrence extends Recurrence {
     return {
       generateUpToDate: (through: NaiveDate): Recurrence.Occurrence[] => {
         if (failure != null) throw failure;
-        const instances = new Map<number | string, DateTime<Utc>>();
         try {
+          // The rule-only cursor already orders and deduplicates UTC instants,
+          // including coincident projections across a skipped local day.
+          if (kind === "instant" && generationLimit == null) return rule.generateUpToDate(through);
+          const instances = new Map<number | string, DateTime<Utc>>();
           for (const { instant: value, key } of rule.generateOccurrencesUpToDate(through)) {
             instances.set(allDay ? value.ndt.date.dse : key, value);
             if (generationLimit != null && total + instances.size > generationLimit) {
               throw new RecurrenceExpansionLimitError(generationLimit);
             }
           }
+          total += instances.size;
+          return [...instances.values()].sort((a, b) => a.mse - b.mse).map(toOccurrence);
         } catch (error) {
           failure = error instanceof Error ? error : new Error(String(error));
           throw failure;
         }
-        total += instances.size;
-        return [...instances.values()].sort((a, b) => a.mse - b.mse).map(toOccurrence);
       },
     };
   }

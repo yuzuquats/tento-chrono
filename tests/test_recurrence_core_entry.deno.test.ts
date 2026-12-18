@@ -126,3 +126,28 @@ Deno.test("Recurrence.cursor reads successive windows of one expansion", async (
   assertEquals(windows.flat(), all);
   assertThrows(() => recurrence.cursor(1).generateUpToDate(through), RecurrenceExpansionLimitError);
 });
+
+Deno.test("counted daily windows agree with budgeted traversal across shifted and repeated clocks", async () => {
+  for (const [zone, start] of [
+    ["America/Los_Angeles", "20260306T023000"],
+    ["America/Los_Angeles", "20261030T013000"],
+    ["Australia/Lord_Howe", "20261002T021500"],
+    ["Pacific/Apia", "20111228T090000"],
+    ["Asia/Kathmandu", "20260226T001500"],
+  ]) {
+    for (const interval of [1, 2, 365, 366]) {
+      const lines = ContentLines.make([
+        `DTSTART;TZID=${zone}:${start}`,
+        `RRULE:FREQ=DAILY;COUNT=9;INTERVAL=${interval}`,
+      ]).exp();
+      const series = (await Rfc5545Recurrence.make({ lines })).exp();
+      const first = series.parts.start.local.date;
+      const cursor = series.cursor();
+      const reference = series.cursor(100);
+      for (const offset of [-2, -1, 0, 1, 3, 3, 2, 5, 8, 9]) {
+        const through = first.addDays(interval * offset);
+        assertEquals(cursor.generateUpToDate(through).map(String), reference.generateUpToDate(through).map(String));
+      }
+    }
+  }
+});
