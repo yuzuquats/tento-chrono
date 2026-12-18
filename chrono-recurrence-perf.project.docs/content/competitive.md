@@ -68,6 +68,41 @@ message is the same. Its first stack frame now names `validationError`.
 A transparent JavaScript proxy around a date can now call `isValid()`
 where the private method check previously threw a TypeError.
 Type checks, 105 doc tests and 11,886 tests passed, with seven ignored.
+### Collecting dates and formatting the results
+
+The catalog’s `range.every-day` spreads a `NaiveDate.range()` generator
+into an array and converts each date to a string. At `b22c2c9` the shared
+benchmark observer uses `items.map(String)` on the dense array. The old
+`Array.from(items, String)` consumed an iterator to build a second array.
+All 111 operation hashes and serialized observations matched `3cb3eaa`.
+This adapter change reduced the 365-day observation from 122,665 to
+102,995 bytes in the median of six pairs, with lower allocation in every
+pair. Date/Intl used 80,675 bytes. The median paired time ratio was 0.910
+across eight warmed pairs. Host load reached 5.42 during timing.
+
+The library’s `Range.iter()` and `rangeInclusive()` build frozen arrays.
+`0bb9db3` walks the first 365 offsets one day at a time, avoiding repeated
+walks from the first month. Longer offsets keep the original epoch-day
+conversion. `45de0eb` fills the array at its final length. The following
+measurements compare `b22c2c9` with `45de0eb` using the same adapter.
+The first four rows collect dates starting January 31, 2024. The final
+row also formats each date for the catalog.
+
+| Workload | Before | After | Faster pairs | Bytes before | Bytes after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `iter()` · 7 days | 0.56 µs | 0.18 µs | 8/8 | 1,218 | 1,094 |
+| `iter()` · 365 days | 21.51 µs | 6.31 µs | 8/8 | 55,672 | 55,864 |
+| `rangeInclusive()` · 366 days | 21.50 µs | 6.69 µs | 8/8 | 55,847 | 55,954 |
+| `iter()` · 3,650 days | 273.48 µs | 159.33 µs | 8/8 | 556,020 | 556,076 |
+| `range.days-fresh` · 30 days | 3.49 µs | 2.47 µs | 7/8 | 5,915 | 5,825 |
+
+Times are medians of eight warmed process means and bytes are medians
+of six separate allocation runs. Clean exports alternated on CPU 6 of
+the i7-12700K. The two library revisions matched on 8,892 range calls with
+734,864 dates per build, subclass arithmetic and all 111 operation hashes.
+Type checks, 105 doc tests and 11,887 tests passed, with seven ignored.
+The December 18 C3 table measures the earlier `78121a9` build.
+
 ## Eight rounds at `0d39ca6`
 
 Chrono matched or beat the fastest eligible peer on 85 of the 87 workloads
