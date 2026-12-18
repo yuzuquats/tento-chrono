@@ -46,7 +46,7 @@ export { RRuleInstances } from "./recurrence/instances.ts";
 export { readVTimeZone } from "./recurrence/vtimezone.ts";
 
 export function naivedate(year: number, mth1: number, day1: number): NaiveDate {
-  return NaiveDate.fromYmd1(year, mth1, day1).exp();
+  return NaiveDate.fromYmd1Exp(year, mth1, day1);
 }
 
 /**
