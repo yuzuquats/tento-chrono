@@ -7,7 +7,7 @@ import { Tzname } from "../timezone.ts";
 import { Weekday } from "../units/weekday.ts";
 import { TentoMath } from "../utils.ts";
 import { ExDate } from "./exdate.ts";
-import { frequencies, Frequency } from "./frequency.ts";
+import { frequencies, Frequency, frequencySet } from "./frequency.ts";
 import { ICalAttributes, icalPropertyName, splitICalProperty } from "./ical-attributes.ts";
 import { IsoDate } from "./iso-date.ts";
 import type { Option, Optional } from "../option.ts";
@@ -120,6 +120,8 @@ const RULE_PREFIX = new Map(frequencies.map((freq) => [
   `RRULE:FREQ=${Frequency.serialize(freq)}`,
 ]));
 
+const WIRE_FREQUENCY = new Map(frequencies.map((freq) => [Frequency.serialize(freq), freq]));
+
 const DEFAULT_PARAMETER_ORDER = [
   "FREQ",
   "WKST",
@@ -163,14 +165,14 @@ function ruleOptions(
 
 /** @internal Read independently resolved scalar fields. Leave other syntax to the general parser. */
 export function parseScalarRule(line: string, positiveIntegersOnly = false): RRule | undefined {
+  if (typeof line !== "string") return;
   const prefix = line.startsWith("RRULE:") ? 6 : 0;
   if (!line.startsWith("FREQ=", prefix)) return;
   const start = prefix + 5;
   let separator = line.indexOf(";", start);
   const frequency = line.slice(start, separator < 0 ? line.length : separator);
-  if (/[^A-Z]/.test(frequency)) return;
-  const freq = Frequency.parse(frequency);
-  if (freq == null) return;
+  const freq = WIRE_FREQUENCY.get(frequency);
+  if (freq == null || !frequencySet.has(freq)) return;
 
   let count: Option<number> = null;
   let interval: Option<number> = null;
