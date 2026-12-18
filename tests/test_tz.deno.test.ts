@@ -1,9 +1,10 @@
-import { assert, assertEquals, assertRejects } from "@std/assert";
+import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
 
 import { DateRegion } from "../chrono/date-region.ts";
 import { DateTime } from "../chrono/datetime.ts";
 import { naivedate, naivedatetime } from "../chrono/mod.ts";
 import { NaiveDate } from "../chrono/naive-date.ts";
+import { NaiveDateTime } from "../chrono/naive-datetime.ts";
 import { Result } from "../chrono/result.ts";
 import { TimezoneRegion } from "../chrono/timezone-region.ts";
 import { DurationTime } from "../chrono/units/duration-time.ts";
@@ -11,6 +12,23 @@ import { installTimezoneLoader } from "./utils.deno.ts";
 import { TimezoneInfo, Tzname } from "../chrono/timezone.ts";
 
 installTimezoneLoader();
+
+Deno.test("cached zone lookups return separate promises for the same region", async () => {
+  const region = await TimezoneRegion.get(Tzname.UTC);
+  const first = TimezoneRegion.get(Tzname.UTC);
+  const second = TimezoneRegion.get(Tzname.UTC);
+  assert(first !== second);
+  assert(await first === region);
+  assert(await second === region);
+});
+
+for (const resolve of ["toRfc5545WallClock", "toDateutilWallClock"] as const) {
+  Deno.test(`${resolve} validates an unchecked date on a cold day`, () => {
+    const region = new TimezoneRegion(Tzname.UTC, []);
+    const invalid = new NaiveDateTime(NaiveDate.fromYmd1Unchecked(2031, 2, 30).castValid());
+    assertThrows(() => region[resolve](invalid), Error, "day/bounds");
+  });
+}
 
 Deno.test("zone lookup rejects its promise if detecting the local zone fails", async () => {
   const original = TimezoneInfo.local;

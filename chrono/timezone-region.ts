@@ -587,31 +587,18 @@ export class TimezoneRegion {
 
     const beforeOffset = lastTransition.before.time.tz.info.offset.toHrsF;
     const afterOffset = lastTransition.after.time.tz.info.offset.toHrsF;
-    const isFallBack = afterOffset < beforeOffset;
-    const isSpringForward = afterOffset > beforeOffset;
-
-    if (isFallBack) {
-      // Fall back: use post-transition timezone if at or after transition time
-      if (currentTime.toMs >= transitionTime.toMs) {
-        return new DateTime(ndt, lastTransition.after.time.tz);
-      }
-      return new DateTime(ndt, originalDateTime.tz);
+    // Fall back at the transition time. Spring forward after Google's hour
+    // or the actual gap when the caller follows the zone's transition size.
+    if (afterOffset < beforeOffset && currentTime.toMs >= transitionTime.toMs) {
+      return new DateTime(ndt, lastTransition.after.time.tz);
     }
-
-    if (isSpringForward) {
-      // Spring forward: use post-transition timezone if >=60 minutes after transition
+    if (afterOffset > beforeOffset) {
       const timeGapMs = currentTime.toMs - transitionTime.toMs;
       const gap = useActualSpringGap
         ? lastTransition.after.time.ndt.mse - lastTransition.before.time.ndt.mse
         : Time.MS_PER_HR;
-
-      if (timeGapMs >= gap) {
-        return new DateTime(ndt, lastTransition.after.time.tz);
-      }
-      return new DateTime(ndt, originalDateTime.tz);
+      if (timeGapMs >= gap) return new DateTime(ndt, lastTransition.after.time.tz);
     }
-
-    // Default case - use original timezone
     return new DateTime(ndt, originalDateTime.tz);
   }
 
@@ -658,15 +645,14 @@ export class TimezoneRegion {
     const cached = this._rfc5545WallClockTzCache.get(dse);
     if (cached) return ndt.withTz(cached);
 
-    const dayStartMse = dse * Time.MS_PER_DAY;
+    const dayStartMse = ndt.date.assertValid().mse;
     const dayEndMse = dayStartMse + Time.MS_PER_DAY;
     const windowMs = 36 * Time.MS_PER_HR;
-    const extended = this.#recurrenceWindow(dayStartMse - windowMs, dayEndMse + windowMs);
+    const start = (dayStartMse - windowMs) as MsSinceEpoch;
+    const end = (dayEndMse + windowMs) as MsSinceEpoch;
+    const extended = this.#recurrenceWindow(start, end);
     if (extended != null) return extended.#recurrenceWallClock(ndt, useDateutilCutoffs, notBeforeMse);
-    const transitions = this.transitionsBetween({
-      start: (dayStartMse - windowMs) as MsSinceEpoch,
-      end: (dayEndMse + windowMs) as MsSinceEpoch,
-    });
+    const transitions = this.transitionsBetween({ start, end });
 
     if (transitions.length === 0) {
       const tz = this.tzAtMse(ndt.mse);
