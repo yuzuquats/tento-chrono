@@ -21,11 +21,9 @@ export class PartialDate {
    * alone, whatever was read from it before (`JSON.stringify`, `Object.keys`
    * and a formula's `json-keys` never see it).
    */
-  readonly #cached: Optional<{
-    start: NaiveDate;
-    end: NaiveDate;
-    index: number;
-  }>;
+  #start: Option<NaiveDate>;
+  #end: Option<NaiveDate>;
+  #cachedIndex: Option<number>;
 
   constructor(
     readonly type: DateUnit.Type,
@@ -33,14 +31,20 @@ export class PartialDate {
     readonly mth: Option<Month1> = null,
     readonly day: Option<DayOfMonth1> = null,
     readonly wno: Option<WeekOfYear1> = null,
-    cached: Optional<{
+    cached?: Optional<{
       start: NaiveDate;
       end: NaiveDate;
       index: number;
-    }> = {},
+    }>,
     readonly weekStart: Weekday = Weekday.MON,
   ) {
-    this.#cached = { ...cached };
+    if (cached != null) {
+      // Keep the constructor's snapshot of the caller's own enumerable fields.
+      const { start, end, index } = { ...cached };
+      this.#start = start;
+      this.#end = end;
+      this.#cachedIndex = index;
+    }
   }
 
   // biome-ignore lint/suspicious/useGetterReturn: is correct
@@ -57,8 +61,7 @@ export class PartialDate {
     }
   }
   get index(): number {
-    if (this.#cached.index != null) return this.#cached.index;
-    return (this.#cached.index = this.#index);
+    return this.#cachedIndex ??= this.#index;
   }
 
   toType(type: DateUnit.Type): PartialDate {
@@ -128,11 +131,11 @@ export class PartialDate {
   }
 
   get start(): NaiveDate {
-    return this.#cached.start ?? (this.#cached.start = this._start());
+    return this.#start ??= this._start();
   }
 
   get end(): NaiveDate {
-    return this.#cached.end ?? (this.#cached.end = this.start.add(this.du));
+    return this.#end ??= this.start.add(this.du);
   }
 
   equals(other: PartialDate): boolean {
@@ -172,7 +175,7 @@ export class PartialDate {
           { yr: this.yr, wno: this.wno! },
           scalar,
         );
-        return new PartialDate(this.type, yr, null, null, week, {}, this.weekStart);
+        return new PartialDate(this.type, yr, null, null, week, undefined, this.weekStart);
       }
     }
   }
@@ -251,7 +254,7 @@ export class PartialDate {
           null,
           null,
           firstWeekday.isoWno,
-          {},
+          undefined,
           this.weekStart,
         );
         break;
@@ -318,7 +321,7 @@ export namespace PartialDate {
           null,
           null,
           start.isoWno,
-          {},
+          undefined,
           weekStart,
         );
       }
@@ -367,7 +370,7 @@ export namespace PartialDate {
 
   /** A new PartialDate with `p`'s fields and nothing computed yet. */
   function copyOf(p: PartialDate): PartialDate {
-    return new PartialDate(p.type, p.yr, p.mth, p.day, p.wno, {}, p.weekStart);
+    return new PartialDate(p.type, p.yr, p.mth, p.day, p.wno, undefined, p.weekStart);
   }
 
   function parseText(s: string): Option<Result<PartialDate>> {
@@ -398,7 +401,7 @@ export namespace PartialDate {
   }
 
   export function fromWeek(yr: number, week1: number, weekStart: Weekday = Weekday.MON): PartialDate {
-    return new PartialDate("week", yr, null, null, week1 as WeekOfYear1, {}, weekStart);
+    return new PartialDate("week", yr, null, null, week1 as WeekOfYear1, undefined, weekStart);
   }
 
   export function fromMonth(yr: number, mth: number): PartialDate {
@@ -410,7 +413,7 @@ export namespace PartialDate {
   }
 
   export function fromYw1(yw1: Yw1Like, weekStart: Weekday = Weekday.MON): PartialDate {
-    return new PartialDate("week", yw1.yr, null, null, yw1.wno, {}, weekStart);
+    return new PartialDate("week", yw1.yr, null, null, yw1.wno, undefined, weekStart);
   }
 
   export function fromStr(

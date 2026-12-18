@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertNotStrictEquals, assertThrows } from "jsr:@std/assert";
+import { assert, assertEquals, assertNotStrictEquals, assertStrictEquals, assertThrows } from "jsr:@std/assert";
 
 import { NaiveDate, SemanticTime } from "../chrono/mod.ts";
 
@@ -29,6 +29,20 @@ Deno.test("Partial.parse: what one caller reads does not show in another's parti
   assertEquals(JSON.stringify(fresh), fields);
   assertEquals(Object.keys(read), ["type", "yr", "mth", "day", "wno", "weekStart"]);
   assertEquals(read, fresh);
+});
+
+Deno.test("PartialDate snapshots supplied bounds and preserves a zero index", () => {
+  const start = NaiveDate.parse("2031-01-01");
+  const end = NaiveDate.parse("2032-01-01");
+  const cached = { start, end, index: 0 };
+  const year = new NaiveDate.Partial("year", 2031, null, null, null, cached);
+  cached.start = end;
+  cached.end = start;
+  cached.index = 1;
+  assertStrictEquals(year.start, start);
+  assertStrictEquals(year.end, end);
+  assertEquals(year.index, 0);
+  assertStrictEquals(NaiveDate.Partial.fromDate(start).start, start);
 });
 
 Deno.test("Partial.parse interning is bounded and keeps answering the same fields", () => {
