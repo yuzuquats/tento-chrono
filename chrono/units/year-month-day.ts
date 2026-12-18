@@ -100,6 +100,8 @@ function datePrefix(year: number, month: number): string {
   return monthPrefix;
 }
 
+const civilStepLimit = 365;
+
 // Lazily initialized because the filter module also imports YearMonthDay.
 let defaultFilter: YearMonthDayFilter | undefined;
 
@@ -294,7 +296,7 @@ class _YearMonthDay implements Ymd1Like {
 
   addDaysOpt(days: number): YearMonthDay.MaybeValid {
     if (days === 0) return this.castMaybeInValid();
-    if (days > 365 || days < -365) {
+    if (days > civilStepLimit || days < -civilStepLimit) {
       return YearMonthDay.fromDse((this.dse + days) as DaysSinceEpoch);
     }
     // Walk short offsets in civil fields, including years below 1000.
@@ -937,6 +939,17 @@ export namespace YearMonthDay {
 
   export class SpanRange extends GenericRange<Span> {}
 
+  function collectDays(start: YearMonthDay, length: number): readonly YearMonthDay[] {
+    // Subclasses can override arithmetic relative to the original start.
+    const walk = Object.getPrototypeOf(start) === _YearMonthDay.prototype;
+    let date = start;
+    return Object.freeze(Array.from({ length }, (_, i) => {
+      // Walk short offsets once. Long jumps keep addDaysOpt's epoch conversion.
+      date = walk && i > 0 && i <= civilStepLimit ? date.addDays(1) : start.addDays(i);
+      return date;
+    }));
+  }
+
   export class Range extends GenericRange<YearMonthDay> {
     private readonly cached: Optional<{
       rangeIncl: Readonly<YearMonthDay[]>;
@@ -965,19 +978,11 @@ export namespace YearMonthDay {
     }
 
     iter(): Readonly<YearMonthDay[]> {
-      if (this.cached.rangeExcl) return this.cached.rangeExcl;
-      return (this.cached.rangeExcl = Object.freeze(
-        Array.from({ length: this.numDays() }, (_, i) => this.start.addDays(i)),
-      ));
+      return this.cached.rangeExcl ??= collectDays(this.start, this.numDays());
     }
 
     rangeInclusive(): Readonly<YearMonthDay[]> {
-      if (this.cached.rangeIncl) return this.cached.rangeIncl;
-      return (this.cached.rangeIncl = Object.freeze(
-        Array.from({ length: this.numDays() + 1 }, (_, i) =>
-          this.start.addDays(i),
-        ),
-      ));
+      return this.cached.rangeIncl ??= collectDays(this.start, this.numDays() + 1);
     }
 
     override toString(): string {

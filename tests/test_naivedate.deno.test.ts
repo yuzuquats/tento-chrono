@@ -112,6 +112,25 @@ Deno.test({
   },
 });
 
+Deno.test("civil range arrays retain the start and cache each endpoint convention", () => {
+  const start = naivedate(2023, 12, 31);
+  for (const days of [-1, 0, 1, 60, 365, 366, 367]) {
+    const range = new NaiveDate.Range(start, start.addDays(days));
+    for (const inclusive of [false, true]) {
+      const read = () => inclusive ? range.rangeInclusive() : range.iter();
+      const dates = read();
+      assert(Object.isFrozen(dates));
+      assert(dates === read());
+      assertEquals(dates.length, Math.max(0, days + Number(inclusive)));
+      if (dates.length) assert(dates[0] === start);
+      for (let i = 1; i < dates.length; ++i) {
+        assertEquals(dates[i].ymd1, start.addDays(i).ymd1);
+        assert(dates[i].cached !== dates[i - 1].cached);
+      }
+    }
+  }
+});
+
 Deno.test("bounded day ranges match an explicit identity filter", () => {
   let seed = 113;
   function pick(n: number) {
