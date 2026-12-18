@@ -18,21 +18,21 @@ pub struct YearMonth {
   pub mth1: u32,
 }
 
+fn canonical_ym(bytes: &[u8]) -> Option<YearMonth> {
+  let &[a, b, c, d, b'-', e, f] = bytes else {
+    return None;
+  };
+  let yr = (crate::two_digits(a, b)? * 100 + crate::two_digits(c, d)?) as i32;
+  let mth1 = crate::two_digits(e, f)?;
+  (1..=12).contains(&mth1).then_some(YearMonth { yr, mth1 })
+}
+
 impl YearMonth {
   /// Parses `YYYY-MM`; the month must be 1..=12.
   pub fn parse(s: &str) -> anyhow::Result<YearMonth> {
-    // The fixed-width form needs no delimiter search or integer overflow checks.
     // Leave signs, variable widths and diagnostics to the general parser.
-    if let [a, b, c, d, b'-', e, f] = *s.as_bytes() {
-      let digits = [a, b, c, d, e, f].map(|byte| byte.wrapping_sub(b'0') as u32);
-      if digits.iter().all(|&n| n < 10) {
-        let [a, b, c, d, e, f] = digits;
-        let mth1 = e * 10 + f;
-        if (1..=12).contains(&mth1) {
-          let yr = (a * 1000 + b * 100 + c * 10 + d) as i32;
-          return Ok(YearMonth { yr, mth1 });
-        }
-      }
+    if let Some(month) = canonical_ym(s.as_bytes()) {
+      return Ok(month);
     }
     let (year, month) = s
       .rsplit_once('-')
