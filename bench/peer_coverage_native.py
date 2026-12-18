@@ -72,6 +72,17 @@ EXPECTED = {
 }
 
 
+def build_identity(revision, binary):
+    library_tree = subprocess.check_output(
+        ["git", "rev-parse", f"{revision}:src"], cwd=ROOT, text=True,
+    ).strip()
+    return {
+        "revision": revision,
+        "libraryTree": library_tree,
+        "binarySha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
+    }
+
+
 def collect_timing(args, binary, fixtures, revision, env):
     all_runs = []
     for r in range(args.rounds):
@@ -93,7 +104,7 @@ def collect_timing(args, binary, fixtures, revision, env):
                        **{k:median(row[k] for row in samples) for k in ["meanNs","p95Ns","p99Ns"]},
                        "roundMeanMinNs":min(row["meanNs"] for row in samples),
                        "roundMeanMaxNs":max(row["meanNs"] for row in samples)})
-    report = {"revision":revision,"rounds":args.rounds,"timing":timing,
+    report = {**build_identity(revision, binary), "rounds": args.rounds, "timing": timing,
               "contract":"Full fixture query from stated text/fields through JSON Value normalization. Setup and formatting inside calls unless explicitly constant. Timings differ from isolated operations-results baseline and must never be mixed.",
               "cpu":args.cpu,"smtSiblings":Path(f"/sys/devices/system/cpu/cpu{args.cpu}/topology/thread_siblings_list").read_text().strip(),
               "versions":VERSIONS,"host":platform.node(),
@@ -118,7 +129,8 @@ def collect_memory(args, build_dir, fixtures, revision, env):
          "--features", "count-alloc", "--target-dir", str(target)],
         cwd=build_dir, env=env, check=True,
     )
-    run = subprocess.run([str(target / "release" / PACKAGE), str(fixtures), "--memory"],
+    binary = target / "release" / PACKAGE
+    run = subprocess.run([str(binary), str(fixtures), "--memory"],
                          check=True, capture_output=True, text=True, env=env)
     lines = [json.loads(line) for line in run.stdout.splitlines()]
     calibration, rows = lines[0]["calibration"], lines[1:]
@@ -126,7 +138,8 @@ def collect_memory(args, build_dir, fixtures, revision, env):
     if len(keys) != len(rows):
         raise ValueError("Duplicate native memory rows")
     report = {
-        "revision": revision, "rounds": args.rounds, "kind": "rust-allocation", "metric": "allocated",
+        **build_identity(revision, binary),
+        "rounds": args.rounds, "kind": "rust-allocation", "metric": "allocated",
         "contract": "Bytes requested from the global allocator per full fixture query, "
                     "including serde_json::Value materialization; a realloc counts its new size.",
         "calibration": calibration, "versions": VERSIONS, "host": platform.node(),
@@ -205,6 +218,7 @@ def main():
         for peer in VERSIONS
     }
     report = {
+        **build_identity(revision, target / "release" / PACKAGE),
         "schemaVersion": 1,
         "kind": "rust-fixture-parity-no-timing",
         "workloadBaseline": baseline["revision"],
