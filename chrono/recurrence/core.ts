@@ -86,10 +86,12 @@ export abstract class Recurrence {
    * Read successive inclusive date windows without restarting expansion.
    * Each `generateUpToDate(through)` returns the occurrences after the
    * previous window, through a nondecreasing date. The generation budget
-   * counts every occurrence the cursor returns.
+   * spans every read, including work on excluded candidates.
    */
-  cursor(generationLimit?: number): Recurrence.Cursor {
-    return this.createCursor(generationLimit);
+  cursor(options: Recurrence.CursorOptions): Recurrence.Cursor;
+  cursor(generationLimit?: number): Recurrence.Cursor;
+  cursor(options?: number | Recurrence.CursorOptions): Recurrence.Cursor {
+    return this.createCursor(typeof options === "object" ? options.generationLimit : options);
   }
 
   /**
@@ -111,6 +113,10 @@ export abstract class Recurrence {
 }
 
 export namespace Recurrence {
+  /** A work budget shared by all advances of a single cursor. */
+  export interface CursorOptions {
+    readonly generationLimit?: number;
+  }
   /** An inclusive expansion window and an optional generation budget. */
   export interface Query {
     through: NaiveDate;
@@ -119,9 +125,9 @@ export namespace Recurrence {
   /** A civil date for DATE values, a wall clock for floating values, otherwise an instant. */
   export type Occurrence = NaiveDate | NaiveDateTime | DateTime<Utc>;
   /** Successive windows of one expansion, from `Recurrence.cursor`. */
-  export interface Cursor {
+  export interface Cursor<T extends Occurrence = Occurrence> {
     readonly startDateExcluded?: boolean;
-    generateUpToDate(through: NaiveDate): Occurrence[];
+    generateUpToDate(through: NaiveDate): T[];
   }
   export type Default = Rfc5545Recurrence;
 }

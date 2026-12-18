@@ -76,10 +76,6 @@ interface GoogleFallbackScan {
   hasPending: boolean;
 }
 
-interface GoogleCursor extends Recurrence.Cursor {
-  readonly startDateExcluded?: boolean;
-}
-
 /**
  * A recurrence read from a Google Calendar event's recurrence lines, expanded
  * as the Calendar API expands it: its start normalization, its zone names,
@@ -258,11 +254,6 @@ export class GoogleRecurrence extends Recurrence {
     return { start: this.start, raw: this.rules[0] };
   }
 
-  /** `Recurrence.cursor`, with Google's decision on the master slot. */
-  override cursor(generationLimit?: number): GoogleCursor {
-    return this.createCursor(generationLimit);
-  }
-
   /**
    * The starts an `events.instances` query returns between `timeMin` and
    * `timeMax`, for events lasting `duration`, with the recorded exceptions
@@ -398,15 +389,22 @@ export class GoogleRecurrence extends Recurrence {
    * master slot: `startDateExcluded` is true once an exclusion removed it,
    * or once generation passes a master after 2099 that Google did not emit
    * (after 2099 Google emits only the earliest surviving start).
-   * An inclusive UTC lower date filters the output and lets stateless rules
+   * An inclusive `fromUtcDate` filters the output and lets stateless rules
    * start near that date. COUNT and order-dependent rules still read from DTSTART.
    */
-  timedCursor(generationLimit?: number, firstDay?: NaiveDate): GoogleRecurrence.TimedCursor {
+  timedCursor(options: GoogleRecurrence.TimedCursorOptions): GoogleRecurrence.TimedCursor;
+  timedCursor(generationLimit?: number, firstDay?: NaiveDate): GoogleRecurrence.TimedCursor;
+  timedCursor(
+    options?: number | GoogleRecurrence.TimedCursorOptions,
+    firstDay?: NaiveDate,
+  ): GoogleRecurrence.TimedCursor {
     if (this.start.kind !== "instant") {
       throw new Error("timedCursor requires a timed Google series");
     }
     const master = this.start.instant;
     const late = GOOGLE_LAST_RECURRENCE.isBefore(master);
+    const generationLimit = typeof options === "object" ? options.generationLimit : options;
+    if (typeof options === "object") firstDay = options.fromUtcDate;
     const cursor = this.windowCursor(generationLimit, firstDay);
     let lateMasterPassed = false;
     let lateMasterEmitted = false;
@@ -426,15 +424,22 @@ export class GoogleRecurrence extends Recurrence {
   }
 
   /**
-   * Successive civil dates of an all-day Google series. `firstDay` is
+   * Successive civil dates of an all-day Google series. `fromDate` is
    * inclusive. It limits the returned starts, even for rules such as COUNT
    * that must still run from DTSTART. The master-slot decision is made
    * before filtering, so hiding an earlier date never counts as excluding it.
    */
-  allDayCursor(generationLimit?: number, firstDay?: NaiveDate): GoogleRecurrence.AllDayCursor {
+  allDayCursor(options: GoogleRecurrence.AllDayCursorOptions): GoogleRecurrence.AllDayCursor;
+  allDayCursor(generationLimit?: number, firstDay?: NaiveDate): GoogleRecurrence.AllDayCursor;
+  allDayCursor(
+    options?: number | GoogleRecurrence.AllDayCursorOptions,
+    firstDay?: NaiveDate,
+  ): GoogleRecurrence.AllDayCursor {
     if (this.start.kind !== "date") {
       throw new Error("allDayCursor requires an all-day Google series");
     }
+    const generationLimit = typeof options === "object" ? options.generationLimit : options;
+    if (typeof options === "object") firstDay = options.fromDate;
     const cursor = this.windowCursor(generationLimit, firstDay);
     const masterDay = this.start.local.date.dse;
     let passed = false;
@@ -454,7 +459,7 @@ export class GoogleRecurrence extends Recurrence {
   }
 
   /** Keep DTSTART and explicit dates in the merge even when skipping rule periods. */
-  private windowCursor(generationLimit?: number, firstDay?: NaiveDate): GoogleCursor {
+  private windowCursor(generationLimit?: number, firstDay?: NaiveDate): Recurrence.Cursor {
     const master = this.start.instant;
     const seek = firstDay != null && !GOOGLE_LAST_RECURRENCE.isBefore(master) && firstDay.dse > master.toUtc().date.dse &&
       this.start.local.date.yr >= 0 && canSeekZone(master, this.start.zone) &&
@@ -516,7 +521,7 @@ export class GoogleRecurrence extends Recurrence {
     query?: GoogleQuery,
     fallbackScan?: GoogleFallbackScan,
     firstDay?: NaiveDate,
-  ): GoogleCursor {
+  ): Recurrence.Cursor {
     const toOccurrence = (instance: DateTime<Utc>): Recurrence.Occurrence =>
       this.start.kind === "date" ? instance.ndt.date
         : this.start.kind === "floating" ? instance.ndt
@@ -760,7 +765,7 @@ export class GoogleRecurrence extends Recurrence {
     firstDay: NaiveDate,
     generationLimit: number | undefined,
     query: Pick<GoogleQuery, "includesRdate"> | undefined,
-  ): GoogleCursor {
+  ): Recurrence.Cursor {
     // Select the earliest surviving slot before applying the query window.
     const masterDay = this.start.instant.ndt.date;
     const scan: GoogleFallbackScan = { explicitDays: new Set([masterDay.dse]), firstDay, hasPending: true };
@@ -850,15 +855,23 @@ export namespace GoogleRecurrence {
     edits?: readonly GoogleCalendarInstanceEdit[];
     generationLimit?: number;
   }
+  export interface AllDayCursorOptions extends Recurrence.CursorOptions {
+    /** First civil date to return, inclusive. */
+    readonly fromDate?: NaiveDate;
+    readonly fromUtcDate?: never;
+  }
+  export interface TimedCursorOptions extends Recurrence.CursorOptions {
+    /** First UTC date to return, inclusive, regardless of the event's zone. */
+    readonly fromUtcDate?: NaiveDate;
+    readonly fromDate?: never;
+  }
   /** An all-day series' cursor, with Google's master-slot decision. */
-  export interface AllDayCursor {
+  export interface AllDayCursor extends Recurrence.Cursor<NaiveDate> {
     readonly startDateExcluded: boolean;
-    generateUpToDate(through: NaiveDate): NaiveDate[];
   }
   /** A timed series' cursor, with Google's master-slot decision. */
-  export interface TimedCursor {
+  export interface TimedCursor extends Recurrence.Cursor<DateTime<Utc>> {
     readonly startDateExcluded: boolean;
-    generateUpToDate(through: NaiveDate): DateTime<Utc>[];
   }
   /** @internal */
   export interface Parts {

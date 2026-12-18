@@ -63,7 +63,7 @@ Deno.test("timed cursor defers work beyond the requested window", async () => {
     "DTSTART:20240101T000000Z",
     "RRULE:FREQ=SECONDLY;INTERVAL=86401;BYHOUR=0;BYMINUTE=0;BYSECOND=0;BYMONTH=1;COUNT=2",
   ])).exp();
-  const cursor = series.cursor(32);
+  const cursor = series.cursor({ generationLimit: 32 });
   assertEquals(cursor.generateUpToDate(NaiveDate.parse("2024-01-01")).map(String), [
     "2024-01-01T00:00:00Z",
   ]);

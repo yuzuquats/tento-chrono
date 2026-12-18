@@ -15,7 +15,7 @@ async function compare(date: string, lines: readonly string[], first: string, ho
   const series = await allDay(date, lines);
   const full = series.cursor();
   const lower = NaiveDate.parse(first);
-  const bounded = series.allDayCursor(undefined, lower);
+  const bounded = series.allDayCursor({ fromDate: lower });
   assertEquals(bounded.startDateExcluded, full.startDateExcluded === true);
   let emitted = false;
   for (const horizon of horizons) {
@@ -61,7 +61,7 @@ Deno.test("all-day Google daily and weekly cursors budget the suffix and preserv
   for (const [rule, length] of [["DAILY", 14], ["WEEKLY;BYDAY=MO,WE,FR", 6]] as const) {
     const series = await allDay("2016-01-05", [`RRULE:FREQ=${rule}`]);
     assertThrows(() => series.cursor(64).generateUpToDate(through), RecurrenceExpansionLimitError);
-    const cursor = series.allDayCursor(64, first);
+    const cursor = series.allDayCursor({ generationLimit: 64, fromDate: first });
     assertEquals(cursor.generateUpToDate(through).length, length);
     assertEquals(cursor.startDateExcluded, false);
   }
@@ -70,4 +70,39 @@ Deno.test("all-day Google daily and weekly cursors budget the suffix and preserv
   assertEquals(counted.allDayCursor(undefined, first).generateUpToDate(through), []);
   const timed = (await readGoogle(["RRULE:FREQ=DAILY"], { dtstart: { dateTime: "2026-01-05T09:00:00Z" } })).exp();
   assertThrows(() => timed.allDayCursor(), Error, "requires an all-day Google series");
+});
+
+Deno.test("named Google bounds select UTC instants and civil dates across successive reads", async () => {
+  const lines = ["RRULE:FREQ=DAILY;COUNT=3"];
+  const day = NaiveDate.parse("2026-01-05");
+  const timed = (await readGoogle(lines, {
+    dtstart: { dateTime: "2026-01-04T23:30:00-08:00", timeZone: "America/Los_Angeles" },
+    startMode: "stored",
+  })).exp();
+  const dates = await allDay("2026-01-04", lines);
+  const utc = { fromUtcDate: day, generationLimit: 32 };
+  const civil = { fromDate: day, generationLimit: 32 };
+  const instants = timed.timedCursor(utc);
+  const days = dates.allDayCursor(civil);
+  const oldInstants = timed.timedCursor(undefined, day);
+  const oldDays = dates.allDayCursor(32, day);
+  for (const [offset, expectedUtc, expectedDays] of [
+    [0, ["2026-01-05T07:30:00Z"], ["2026-01-05"]],
+    [0, [], []],
+    [2, ["2026-01-06T07:30:00Z", "2026-01-07T07:30:00Z"], ["2026-01-06"]],
+  ] as const) {
+    const through = day.addDays(offset);
+    for (const cursor of [instants, oldInstants]) {
+      assertEquals(cursor.generateUpToDate(through).map(String), [...expectedUtc]);
+      assertEquals(cursor.startDateExcluded, false);
+    }
+    for (const cursor of [days, oldDays]) {
+      assertEquals(cursor.generateUpToDate(through).map(String), [...expectedDays]);
+      assertEquals(cursor.startDateExcluded, false);
+    }
+  }
+  // @ts-expect-error A civil bound on a timed cursor would silently lose its lower limit.
+  timed.timedCursor(civil);
+  // @ts-expect-error The all-day cursor takes civil dates, even with a shared budget.
+  dates.allDayCursor(utc);
 });

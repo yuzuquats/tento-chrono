@@ -82,8 +82,12 @@ wall fields together, with civil dates at midnight for sorting. At equal
 fields, rule starts precede distinct RDATEs, which keep their input order.
 Calendar consumers can bind floating starts to the viewer's timezone
 when displaying or comparing them as instants. Use
-`series.cursor().generateUpToDate(day)` for successive reads, with
-an optional generation limit on the cursor. An RFC rule can pause
+`series.cursor()` for successive reads. A `Recurrence.Cursor<T>` returns
+only new starts on each `generateUpToDate(day)` call. Advance through
+nondecreasing dates. Repeating a day returns an empty array. Open a new
+cursor for an earlier window. `series.cursor({ generationLimit: 500 })`
+shares a work budget across reads, as does `series.cursor(500)`.
+An RFC rule can pause
 at the end of an empty window and resume on a later read.
 For recurrence candidates in a timezone gap, the RFC reader uses the
 offset before the transition, as clarified by verified RFC 5545 erratum
@@ -112,9 +116,23 @@ recurring event timestamps. When replaying a submitted event, pass its
 millisecond remainders after truncation to milliseconds. Google stores
 accepted timestamps at whole-second precision and expands from that clock.
 
-A timed consumer can use `series.timedCursor()` for
-incremental reads and the timed EXDATE decision for the first
-slot. A consumer that renders raw masters from already-loaded
+Choose the cursor that matches the Google master. Both bounds are inclusive.
+
+```ts
+const timed = timedSeries.timedCursor({ fromUtcDate: monday, generationLimit: 500 });
+const instants = timed.generateUpToDate(friday); // DateTime<Utc>[]
+const days = allDaySeries.allDayCursor({ fromDate: monday });
+const dates = days.generateUpToDate(friday); // NaiveDate[]
+```
+
+A Sunday evening in Los Angeles can fall on Monday UTC. A Sunday all-day
+start always belongs to Sunday. These bounds select starts. For overlapping
+events, allow for their duration when choosing the lower bound. Eligible rules
+can skip earlier periods. Counted rules still spend budget from DTSTART.
+`startDateExcluded` reports the master's exclusion even when a window hides
+the master. Both cursors also accept `(generationLimit?, firstDay?)`.
+
+A consumer that renders raw masters from already-loaded
 timezone data can use `googleTimedStartExcluded()`. It returns
 `null` when the synchronous decision needs another timezone.
 Applications can provide `timeZoneFallback` to keep their

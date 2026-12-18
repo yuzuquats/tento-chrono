@@ -48,7 +48,7 @@ async function compare(
   for (const bound of bounds) {
     const first = NaiveDate.parse(bound);
     const baseline = series.timedCursor();
-    const bounded = series.timedCursor(undefined, first);
+    const bounded = series.timedCursor({ fromUtcDate: first });
     assertEquals(bounded.startDateExcluded, baseline.startDateExcluded, bound);
     for (const horizon of horizons) {
       const through = NaiveDate.parse(horizon);
