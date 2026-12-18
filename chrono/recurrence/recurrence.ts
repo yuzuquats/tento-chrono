@@ -235,13 +235,11 @@ interface RecurrenceGenerationState {
   referenceCalendar?: RruleJsCalendar;
   // DTSTART's wall time in the series' zone.
   startLocal: NaiveDateTime;
-  startDateParsed: NaiveDate;
   startDateTime: DateTime<FixedOffset>; // Original datetime with offset to preserve local time
   timezone?: Option<TimezoneRegion>; // Timezone for handling DST shifts
   coverageEnd: number;
   excl: Exclusions;
   startDateExcluded: boolean;
-  untilDate?: NaiveDate;
   untilDt: Option<DateTime<Utc>>;
   // Upper wall-clock bound corresponding to `untilDt` (accounting for any DST
   // transition within +/-48h). No wall time strictly past this bound can
@@ -325,9 +323,14 @@ export function minOffsetMsNear(timezone: TimezoneRegion, centerMse: number): nu
 }
 /** @internal Upper wall-clock lookahead for a calendar-defined RFC zone. */
 export function rfcWallOffsetBound(timezone: TimezoneRegion, centerMse: number): number {
-  const instant = DateTime.fromMse(centerMse as MsSinceEpoch, Utc);
-  return offsetBoundNear(timezone, centerMse, Math.max,
-    timezone.toRfc5545LocalTime(instant).tz.info.offset.toMs);
+  // Only the offset is needed at a cursor cutoff. Before the first onset
+  // and for bounded calendar zones, use the RFC projection and its coverage check.
+  const mse = centerMse as MsSinceEpoch;
+  const active = timezone.calendarCoverageEnd == null && Number.isSafeInteger(mse)
+    ? timezone.activeTransition(mse) : null;
+  const offset = active?.after.time.tz.info.offset ??
+    timezone.toRfc5545LocalTime(DateTime.fromMse(mse, Utc)).tz.info.offset;
+  return offsetBoundNear(timezone, mse, Math.max, offset.toMs);
 }
 function offsetBoundNear(
   timezone: TimezoneRegion,
@@ -436,7 +439,7 @@ function appendGenerated(
     ? { instant: event, key, wall }
     : { instant: event, key };
   const list = state.allGeneratedEvents;
-  if (list.length === 0 || list[list.length - 1]!.instant.mse <= event.mse) {
+  if (list.length === state.lastReturnedIndex || list[list.length - 1]!.instant.mse <= event.mse) {
     list.push(occurrence);
     return;
   }
@@ -447,10 +450,6 @@ function appendGenerated(
   // end, then search the last step, so a nearby slot costs a few comparisons.
   const floor = state.lastReturnedIndex;
   let hi = list.length - 1; // list[hi] is after the event
-  if (hi < floor) {
-    list.push(occurrence);
-    return;
-  }
   let step = 1;
   let lo = hi - 1;
   while (lo >= floor && list[lo]!.instant.mse > event.mse) {
@@ -566,7 +565,7 @@ function ensureEventsGenerated(
     countCandidate(state);
 
     // A rewinding rule must still visit its DTSTART trial for query stopping.
-    if (!state.googleYearlyOrdinalRewind && dateInstance.dse === state.startDateParsed.dse &&
+    if (!state.googleYearlyOrdinalRewind && dateInstance.dse === state.startLocal.date.dse &&
       state.composition.dtstartAlwaysInstance) continue;
 
     const local = dateInstance.withTime(state.startLocal.time);
@@ -1022,13 +1021,11 @@ export class GoogleEventGenerator {
       wallWindow: wallGenerator == null ? undefined : wallWindow,
       referenceCalendar,
       startLocal,
-      startDateParsed,
       startDateTime,
       timezone,
       coverageEnd: recurrenceCoverageEnd(raw.lines, timezone),
       excl,
       startDateExcluded,
-      ...(untilDate !== undefined ? { untilDate } : {}),
       untilDt,
       wallUntilBound,
       lastCandidateWallMse: null,

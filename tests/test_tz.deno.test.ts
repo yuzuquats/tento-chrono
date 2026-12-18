@@ -5,6 +5,7 @@ import { DateTime } from "../chrono/datetime.ts";
 import { naivedate, naivedatetime } from "../chrono/mod.ts";
 import { NaiveDate } from "../chrono/naive-date.ts";
 import { NaiveDateTime } from "../chrono/naive-datetime.ts";
+import { rfcWallOffsetBound } from "../chrono/recurrence/recurrence.ts";
 import { Result } from "../chrono/result.ts";
 import { TimezoneRegion } from "../chrono/timezone-region.ts";
 import { DurationTime } from "../chrono/units/duration-time.ts";
@@ -39,6 +40,38 @@ Deno.test("zone lookup rejects its promise if detecting the local zone fails", a
   } finally {
     Reflect.set(TimezoneInfo, "local", original);
   }
+});
+
+Deno.test("RFC cursor lookahead includes both offsets within 48 hours of a transition", async () => {
+  const la = await TimezoneRegion.get("America/Los_Angeles" as Tzname);
+  const hour = 3_600_000;
+  const fold = Date.parse("2024-11-03T09:00:00Z");
+  const gap = Date.parse("2024-03-10T10:00:00Z");
+  assertEquals(rfcWallOffsetBound(la, gap - 48 * hour - 1), -8 * hour);
+  assertEquals(rfcWallOffsetBound(la, gap - 48 * hour), -7 * hour);
+  assertEquals(rfcWallOffsetBound(la, fold + 48 * hour), -7 * hour);
+  assertEquals(rfcWallOffsetBound(la, fold + 48 * hour + 1), -8 * hour);
+
+  const change = la.activeTransition(naivedate(2024, 11, 4).mse)!;
+  const bounded = TimezoneRegion.fromCalendarTransitions(la.fullname, [change], fold + 72 * hour);
+  assertEquals(rfcWallOffsetBound(bounded, fold - 72 * hour), -7 * hour);
+  assertThrows(() => rfcWallOffsetBound(bounded, fold + 72 * hour), RangeError, "VTIMEZONE");
+});
+
+Deno.test("Google transition lookup ends at the last whole second of the requested day", () => {
+  const zone = new TimezoneRegion(Tzname.UTC, []);
+  const start = DateTime.fromRfc3339("2024-02-28T16:00:00Z").exp();
+  const current = DateTime.fromRfc3339("2024-02-29T12:00:00Z").exp();
+  let window;
+  zone.transitionsBetween = (bounds) => {
+    window = bounds;
+    return [];
+  };
+  zone.googleDatetimeResolved(current.ndt, start);
+  assertEquals(window, {
+    start: Date.parse("2024-02-28T00:00:00Z"),
+    end: Date.parse("2024-02-29T23:59:59Z"),
+  });
 });
 
 Deno.test("11-03/resolved", async () => {

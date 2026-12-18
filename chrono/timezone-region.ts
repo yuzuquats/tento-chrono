@@ -8,7 +8,6 @@ import {
   FixedTimezone,
   LogicalTimezone,
   TimezoneInfo,
-  Tzabbr,
   Tzname,
   Utc,
 } from "./timezone.ts";
@@ -136,7 +135,6 @@ export class TimezoneRegion {
    * served.
    */
   readonly unserved: Option<TimezoneRegion.FromPlatformReason>;
-  private tzs: Map<Tzabbr, FixedTimezone> = new Map();
   #calendarInitialTimezone?: LogicalTimezone<FixedOffset>;
   #calendarCoverageEnd?: number;
   #recurrenceWindows?: {
@@ -569,11 +567,12 @@ export class TimezoneRegion {
     }
 
     const lastTransition = transitions[transitions.length - 1];
-    const transitionDate = lastTransition.after.time.ndt.date;
+    const after = lastTransition.after.time;
+    const transitionDate = after.ndt.date;
 
     // Current date is after transition date - use post-transition timezone
     if (currentDate.dse > transitionDate.dse) {
-      return new DateTime(ndt, lastTransition.after.time.tz);
+      return new DateTime(ndt, after.tz);
     }
 
     // Current date is before transition date - use original timezone
@@ -582,22 +581,23 @@ export class TimezoneRegion {
     }
 
     // Current date equals transition date - check time-specific rules
-    const transitionTime = lastTransition.before.time.ndt.time;
+    const before = lastTransition.before.time;
+    const transitionTime = before.ndt.time;
     const currentTime = ndt.time;
 
-    const beforeOffset = lastTransition.before.time.tz.info.offset.toHrsF;
-    const afterOffset = lastTransition.after.time.tz.info.offset.toHrsF;
+    const beforeOffset = before.tz.info.offset.toHrsF;
+    const afterOffset = after.tz.info.offset.toHrsF;
     // Fall back at the transition time. Spring forward after Google's hour
     // or the actual gap when the caller follows the zone's transition size.
     if (afterOffset < beforeOffset && currentTime.toMs >= transitionTime.toMs) {
-      return new DateTime(ndt, lastTransition.after.time.tz);
+      return new DateTime(ndt, after.tz);
     }
     if (afterOffset > beforeOffset) {
       const timeGapMs = currentTime.toMs - transitionTime.toMs;
       const gap = useActualSpringGap
-        ? lastTransition.after.time.ndt.mse - lastTransition.before.time.ndt.mse
+        ? after.ndt.mse - before.ndt.mse
         : Time.MS_PER_HR;
-      if (timeGapMs >= gap) return new DateTime(ndt, lastTransition.after.time.tz);
+      if (timeGapMs >= gap) return new DateTime(ndt, after.tz);
     }
     return new DateTime(ndt, originalDateTime.tz);
   }
