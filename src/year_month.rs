@@ -1,5 +1,5 @@
 use std::{
-  fmt::{self, Display},
+  fmt::{self, Display, Write},
   ops::{Coroutine, Range},
 };
 
@@ -58,7 +58,9 @@ impl YearMonth {
   }
 
   pub fn to_string(&self) -> String {
-    format!("{}-{:>02}", self.yr, self.mth1)
+    let mut text = String::with_capacity(7);
+    write!(text, "{self}").expect("writing to a String cannot fail");
+    text
   }
 
   pub fn start_of_month(&self) -> YearMonthDay {
@@ -146,12 +148,21 @@ impl YearMonth {
   pub fn months(self, num_months: i32) -> impl Coroutine<Yield = YearMonth, Return = ()> {
     #[coroutine]
     move || {
-      let co = self.start_of_month().succ(DateUnit {
+      let step = DateUnit {
         value: num_months,
         ty: super::date_unit::DateUnitType::Months,
-      });
-      for ymd in std::iter::from_coroutine(co) {
-        yield ymd.ym()
+      };
+      let mut current = self;
+      loop {
+        // The general path also normalizes out-of-range public month fields.
+        let next = match num_months {
+          1 if (1..=12).contains(&current.mth1) => current.checked_succ(),
+          -1 if (1..=12).contains(&current.mth1) => current.checked_pred(),
+          _ => current.start_of_month().add(&step).map(|date| date.ym()),
+        };
+        yield current;
+        let Some(month) = next else { return };
+        current = month;
       }
     }
   }
@@ -159,7 +170,7 @@ impl YearMonth {
 
 impl Display for YearMonth {
   fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-    f.write_str(&self.to_string())
+    write!(f, "{}-{:02}", self.yr, self.mth1)
   }
 }
 
@@ -256,10 +267,24 @@ mod test {
   }
 
   #[test]
-  pub fn test_basic() {
-    let co = YearMonth { yr: 2023, mth1: 12 }.months(1);
-    let yms: Vec<YearMonth> = std::iter::from_coroutine(co).take(14).collect();
-    println!("{yms:#?}");
+  fn month_steps_match_civil_stepping_including_range_limits() {
+    use crate::date_unit::{DateUnit, DateUnitType};
+    use std::iter::from_coroutine;
+
+    for yr in [i32::MIN, -1, 0, 2024, i32::MAX] {
+      for mth1 in [0, 1, 2, 11, 12, 13, u32::MAX] {
+        let month = YearMonth { yr, mth1 };
+        let expected = format!("{yr}-{mth1:>02}");
+        assert_eq!(month.to_string(), expected);
+        assert_eq!(format!("{month}"), expected);
+        for value in [i32::MIN, -13, -1, 0, 1, 13, i32::MAX] {
+          let step = DateUnit { value, ty: DateUnitType::Months };
+          let reference = from_coroutine(month.start_of_month().succ(step)).map(|d| d.ym());
+          let actual = from_coroutine(month.clone().months(value));
+          assert!(actual.take(30).eq(reference.take(30)), "{month}, step {value}");
+        }
+      }
+    }
   }
 
   #[test]
