@@ -165,7 +165,9 @@ def main():
     source = build_dir / "src"
     source.mkdir(parents=True, exist_ok=True)
     archive = subprocess.check_output(["git","archive",revision],cwd=ROOT)
-    snapshot = build_dir / "source"
+    # Git archives restore commit timestamps. Extracting over the same path can
+    # make Cargo reuse a library built for a different revision in this cache.
+    snapshot = build_dir / f"source-{revision}"
     snapshot.mkdir(exist_ok=True)
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
         tar.extractall(snapshot, filter="data")
