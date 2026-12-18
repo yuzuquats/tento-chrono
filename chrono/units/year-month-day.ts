@@ -78,6 +78,16 @@ export type CachedYmdInfo = {
   rfc3339: string;
 };
 
+// Unchecked dates also accept fractional fields, historically prefixed
+// with a zero for values below ten regardless of their string length.
+function dateField(value: number): string {
+  if (value >= 0 && value < 10 && !Number.isInteger(value)) return "0" + value;
+  return formatDigitPair(value);
+}
+
+// Lazily initialized because the filter module also imports YearMonthDay.
+let defaultFilter: YearMonthDayFilter | undefined;
+
 class _YearMonthDay implements Ymd1Like {
   constructor(
     public readonly ymd1: Ymd1Like,
@@ -95,22 +105,22 @@ class _YearMonthDay implements Ymd1Like {
     return null;
   }
 
-  toResult(): Result<YearMonthDay.Valid> {
-    if (this.cached.isValid != null && !this.cached.isValid) {
-      return err(this.cached.validationError!);
-    }
-    const verr = this.#validationError();
-    if (verr) {
-      this.cached.isValid = false;
-      return err((this.cached.validationError = verr));
-    }
+  #validate(): Option<Error> {
+    if (this.cached.isValid === false) return this.cached.validationError!;
+    const error = this.#validationError();
+    this.cached.isValid = error == null;
+    if (error) this.cached.validationError = error;
+    return error;
+  }
 
-    this.cached.isValid = true;
-    return ok(this as unknown as YearMonthDay.Valid);
+  toResult(): Result<YearMonthDay.Valid> {
+    const error = this.#validate();
+    return error ? err(error) : ok(this.castValid());
   }
 
   assertValid(): YearMonthDay.Valid {
-    return this.toResult().exp();
+    const error = this.#validate();
+    return error ? err<YearMonthDay.Valid>(error).exp() : this.castValid();
   }
 
   isValid(): boolean {
@@ -423,7 +433,7 @@ class _YearMonthDay implements Ymd1Like {
   private rangeOptions(step: DateUnit, options: Option<YearMonthDay.FilterPropsOptions>): YearMonthDay.RangeOptions {
     const recurLimit = options?.recurLimit ?? 5_000;
     const start = this.castMaybeInValid();
-    const filterr = options?.filter ?? YearMonthDay.Filter.identity();
+    const filterr = options?.filter ?? (defaultFilter ??= YearMonthDay.Filter.identity());
     const filter = Array.isArray(filterr)
       ? YearMonthDay.Filter.compose(filterr)
       : filterr;
@@ -462,9 +472,7 @@ class _YearMonthDay implements Ymd1Like {
     const m = this.month1;
     const d = this.day1;
     const year = y >= 1000 ? String(y) : y >= 0 ? String(y).padStart(4, "0") : String(y);
-    return (this.cached.rfc3339 = `${year}-${m >= 0 && m < 10 ? "0" + m : String(m).padStart(2, "0")}-${
-      d >= 0 && d < 10 ? "0" + d : String(d).padStart(2, "0")
-    }`);
+    return (this.cached.rfc3339 = `${year}-${dateField(m)}-${dateField(d)}`);
   }
 
   ical(): string {
@@ -743,6 +751,27 @@ export namespace YearMonthDay {
   }
 
   export function* ndrange(options: RangeOptions): Generator<YearMonthDay> {
+    const { start, step, filter, end, limit, recurLimit } = options;
+    // With one candidate per day and no lookbehind, the period bound and
+    // the output bound coincide. Avoid constructing a filter iterator per day.
+    if (
+      filter === defaultFilter && step.type === "day" && end != null &&
+      options.periodsOf == null && !options.onExhausted &&
+      (options.periodLookbehindDays ?? 0) === 0 &&
+      step.value > 0 && Number.isSafeInteger(step.value) && recurLimit > 0
+    ) {
+      if (limit != null && limit <= 0) return;
+      let count = 0;
+      for (const day of ndsucc(start, step, Number.MAX_SAFE_INTEGER)) {
+        const valid = day.assertValid();
+        if (valid.cmpInvalid(end) > 0) return;
+        if (valid.cmpInvalid(start) < 0) continue;
+        yield valid;
+        ++count;
+        if (count >= recurLimit || (limit != null && count >= limit)) return;
+      }
+      return;
+    }
     for (const day of ndscan(options)) {
       if (day != null) yield day;
     }

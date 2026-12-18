@@ -1,7 +1,7 @@
 /// <reference lib="deno.ns" />
 
-import { assert, assertEquals } from "@std/assert";
-import { naivedate } from "../chrono/mod.ts";
+import { assert, assertEquals, assertThrows } from "@std/assert";
+import { DateUnit, naivedate } from "../chrono/mod.ts";
 import { NaiveDate } from "../chrono/naive-date.ts";
 import { Weekday } from "../chrono/units/weekday.ts";
 
@@ -103,4 +103,41 @@ Deno.test({
       1,
     );
   },
+});
+
+Deno.test("bounded day ranges match an explicit identity filter", () => {
+  let seed = 113;
+  function pick(n: number) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed % n;
+  }
+  for (let i = 0; i < 512; ++i) {
+    const start = naivedate(pick(4000), pick(12) + 1, pick(28) + 1);
+    const step = DateUnit.days([1, 2, 7, 365, 366][pick(5)]);
+    const options = {
+      end: start.addDays(pick(1000) - 100),
+      limit: [undefined, 0, 1, 2.5, 400][pick(5)],
+      recurLimit: [undefined, 0, 1, 3.5, 500][pick(5)],
+    };
+    const actual = [...start.range(step, options)];
+    const reference = [...start.range(step, { ...options, filter: NaiveDate.Filter.identity() })];
+    assertEquals(actual.map(String), reference.map(String));
+    if (actual.length) assert(actual[0] === start);
+  }
+});
+
+Deno.test("bounded day ranges validate unchecked dates and honor exhaustion callbacks", () => {
+  const end = naivedate(2024, 3, 1);
+  const invalid = NaiveDate.fromYmd1Unchecked(2024, 2, 31);
+  for (const filter of [undefined, NaiveDate.Filter.identity()]) {
+    assertThrows(() => [...invalid.range(DateUnit.days(1), { end, filter })], Error, "day/bounds");
+    assertEquals([...invalid.range(DateUnit.days(1), { end, filter, limit: 0 })], []);
+  }
+  assertEquals(String(NaiveDate.fromYmd1Unchecked(2024, 2, 0.5)), "2024-02-00.5");
+  let exhausted = 0;
+  const days = naivedate(2024, 2, 28).range(DateUnit.days(1), {
+    end, recurLimit: 2, onExhausted: () => ++exhausted,
+  });
+  assertEquals(Array.from(days, String), ["2024-02-28", "2024-02-29"]);
+  assertEquals(exhausted, 1);
 });
