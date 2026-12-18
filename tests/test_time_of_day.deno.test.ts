@@ -736,3 +736,11 @@ Deno.test({
     assert(result.isErr, '"99" should be invalid (exceeds both hour and minute limits)');
   },
 });
+
+Deno.test("clock text follows each millisecond across repeated and alternating reads", () => {
+  const values = [0, -0, 1, 1, 2, 1, 3_661_001, 3_661_001, 3_661_000, 1, -0];
+  assertEquals(values.map((ms) => new TimeOfDay(ms).toRfc3339()), [
+    "00:00:00", "00:00:00", "00:00:00.001", "00:00:00.001", "00:00:00.002",
+    "00:00:00.001", "01:01:01.001", "01:01:01.001", "01:01:01", "00:00:00.001", "00:00:00",
+  ]);
+});

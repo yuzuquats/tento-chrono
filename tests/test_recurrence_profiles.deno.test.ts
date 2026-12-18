@@ -375,3 +375,18 @@ Fixtures.load<RruleJsBetweenInput, { before: RruleJsNeighbor; after: RruleJsNeig
   },
   (actual, expected, name) => assertEquals(actual, expected, name),
 );
+
+Deno.test("RFC counted seconds preserve milliseconds through the inclusive UTC day", async () => {
+  const series = (await readRfc5545(["RRULE:FREQ=SECONDLY;COUNT=3"], {
+    dtstart: { dateTime: "1969-12-31T23:59:59.999Z" },
+  })).exp();
+  const expected = ["1969-12-31T23:59:59.999Z", "1970-01-01T00:00:00.999Z", "1970-01-01T00:00:01.999Z"];
+  const start = NaiveDate.parse("1969-12-31");
+  const distant = NaiveDate.fromYmd1Exp(300000, 1, 1);
+  assert(!Number.isSafeInteger(distant.mse));
+  for (const [through, count] of [[start.addDays(-1), 0], [start, 1], [start.addDays(1), 3], [distant, 3]] as const) {
+    const actual = series.occurrences({ through }).map(String);
+    assertEquals(actual, expected.slice(0, count));
+    assertEquals(actual, series.cursor().generateUpToDate(through).map(String));
+  }
+});
