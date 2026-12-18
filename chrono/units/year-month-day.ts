@@ -942,12 +942,15 @@ export namespace YearMonthDay {
   function collectDays(start: YearMonthDay, length: number): readonly YearMonthDay[] {
     // Subclasses can override arithmetic relative to the original start.
     const walk = Object.getPrototypeOf(start) === _YearMonthDay.prototype;
-    let date = start;
-    return Object.freeze(Array.from({ length }, (_, i) => {
+    // Match Array.from's empty result for reversed or invalid bounds.
+    const dates = new Array<YearMonthDay>(length > 0 ? Math.floor(length) : 0);
+    for (let i = 0; i < dates.length; ++i) {
       // Walk short offsets once. Long jumps keep addDaysOpt's epoch conversion.
-      date = walk && i > 0 && i <= civilStepLimit ? date.addDays(1) : start.addDays(i);
-      return date;
-    }));
+      dates[i] = walk && i > 0 && i <= civilStepLimit
+        ? dates[i - 1].addDays(1)
+        : start.addDays(i);
+    }
+    return Object.freeze(dates);
   }
 
   export class Range extends GenericRange<YearMonthDay> {
