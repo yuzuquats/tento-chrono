@@ -21,6 +21,11 @@ export class UtcDaily {
     return this.start.mse + index * stride < mse ? index + 1 : index;
   }
 
+  contains(mse: number): boolean {
+    const index = this.lowerBound(mse);
+    return index < this.count && this.start.mse + index * this.step * Time.MS_PER_DAY === mse;
+  }
+
   before(max: number): DateTime<Utc> | null {
     const end = this.lowerBound(max + 1);
     return end === 0 ? null : this.at(end - 1);

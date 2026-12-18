@@ -10,7 +10,7 @@ import type { ICalDateLine } from "./ical-date-line.ts";
 import type { ICalendar } from "./ical.ts";
 import { validateDateutilClockCycle } from "./dateutil-clock.ts";
 import { sortDateutilDates } from "./dateutil-sort.ts";
-import type { UtcDaily } from "./utc-daily.ts";
+import { UtcDaily } from "./utc-daily.ts";
 import { type DateutilZone, invalidDateutilOffset } from "./dateutil-tzif.ts";
 import { RecurrenceExpansionLimitError } from "./generation-limit.ts";
 import { RRuleInstances } from "./instances.ts";
@@ -340,10 +340,14 @@ function* backwardCalendarPeriods(
 /** @internal Cardinality and step of a plain, forward UTC daily rule. */
 export function plainDateutilDailySpan(rule: RRule, start: NaiveDate): { count: number; step: number } | undefined {
   if (rule.inner.freq !== "daily" || start.yr < 1 || start.yr > 9999) return;
-  const { count, interval, wkst: _weekStart, ...options } = rule.inner.options ?? {};
-  const step = interval ?? 1;
-  if (count == null || !Number.isSafeInteger(count) || !Number.isSafeInteger(step) || step <= 0 ||
-    Object.values(options).some((value) => value != null)) return;
+  const options = rule.inner.options;
+  const count = options?.count;
+  const step = options?.interval ?? 1;
+  if (count == null || !Number.isSafeInteger(count) || !Number.isSafeInteger(step) || step <= 0) return;
+  for (const key in options) {
+    if (key === "count" || key === "interval" || key === "wkst") continue;
+    if (Object.hasOwn(options, key) && options[key as keyof typeof options] != null) return;
+  }
   // Python dateutil exhausts this unfiltered sequence at the end of year 9999.
   const daysRemaining = Year.dseFromYear(10000) - 1 - start.dse;
   return { count: Math.max(0, Math.min(count, Math.floor(daysRemaining / step) + 1)), step };
@@ -946,7 +950,7 @@ function instantBound(at: DateutilQueryBound): at is DateTime {
 export function queryDateutilContains(traversal: DateutilQueryTraversal, at: DateutilQueryBound): boolean {
   if (instantBound(at)) {
     const daily = traversal.daily?.();
-    if (daily) return daily.after(at.mse)?.mse === at.mse;
+    if (daily) return daily.contains(at.mse);
   }
   const bound = traversal.bound(at);
   const completed = traversal.cache()?.completed;
@@ -1126,6 +1130,28 @@ export function createDateutilSet<Rule>(
     current = {};
   }
 
+  // One uncached UTC sequence has distinct instants. Only distinct exceptions
+  // on that sequence reduce its cardinality. Leave zone equality, cache fills
+  // and generation limits to the merge traversal.
+  function dailyCount(): number | undefined {
+    if (cache || generationLimit != null || rules.length !== 1 || dates.length || exclusions.length) return;
+    const { raw: { rrule, dtstart }, cachedValues, identity } = rules[0];
+    if (cachedValues || identity || !rrule || dtstart?.region != null || !dtstart?.forms?.[0]?.utc) return;
+    const start = dtstart.dates[0];
+    const span = plainDateutilDailySpan(rrule, start.date);
+    if (!span || start.time.ms !== 0) return;
+    if (excludedDates.length === 0) return span.count;
+    const daily = new UtcDaily(start, span.step, span.count);
+    const removed = new Set<number>();
+    for (const date of excludedDates) {
+      if (!date.aware || date.identity != null || date.foldSensitive || date.submillisecondMicros !== 0) return;
+      const mse = date.instant.mse;
+      if (!Number.isSafeInteger(mse) || mse !== date.wall.mse) return;
+      if (daily.contains(mse)) removed.add(mse);
+    }
+    return span.count - removed.size;
+  }
+
   function readTraversal() {
     const streams = (dates: Candidate[], rules: DateutilSetRule[]) => () => [
       { values: sortDateutilDates(dates, less).values() },
@@ -1179,6 +1205,7 @@ export function createDateutilSet<Rule>(
     exdate: (date) => add(excludedDates, explicitDate(date)),
     count() {
       const state = current;
+      state.count ??= dailyCount();
       if (state.count == null) for (const _ of read(state)) { /* Count raw datetimes, without UTC projection. */ }
       return state.count!;
     },

@@ -28,6 +28,32 @@ function queryBound(bound: Bound): DateutilQueryBound {
     submillisecondMicros: micros == null ? undefined : Number(micros.slice(3)) };
 }
 
+Deno.test("uncached daily set counts agree with traversal after each mutation", async () => {
+  for (const start of ["19691229", "20240228", "99991227"]) {
+    for (const count of [0, 1, 7]) {
+      const rule = (await DateutilRecurrence.make({
+        source: [`DTSTART:${start}T090000Z`, `RRULE:FREQ=DAILY;INTERVAL=2;COUNT=${count}`],
+      })).exp();
+      const set = dateutilSet();
+      set.rrule(rule);
+      const first = DateTime.fromRfc3339(`${start.slice(0, 4)}-${start.slice(4, 6)}-${start.slice(6)}T09:00:00Z`).exp();
+      const check = () => {
+        const actual = set.count();
+        assertEquals(actual, [...set].length);
+      };
+      check();
+      for (const days of [-1, 0, 0, 1, 2, 4, 4]) {
+        set.exdate(first.add({ days }));
+        check();
+      }
+      set.exdate({ value: first, submillisecondMicros: 1 });
+      check();
+      set.rdate(first.add({ days: 3 }));
+      check();
+    }
+  }
+});
+
 const [fixtureDir, loader] = Deno.args;
 if (loader === "served") installTimezoneLoader();
 Fixtures.load<{ cache: boolean; steps: Step[] }, Outcome[]>(
