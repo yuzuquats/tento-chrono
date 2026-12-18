@@ -1,9 +1,11 @@
 // The core entry, `@tento/chrono/recurrence` (chrono/recurrence/core.ts): its
 // documented signatures, `Recurrence.Default` in every import order, and the
 // RFC reader's capture and error contract.
-import { assertEquals, assertThrows } from "@std/assert";
+import { assertEquals, assertInstanceOf, assertThrows } from "@std/assert";
 import { NaiveDate } from "../chrono/naive-date.ts";
 import { RecurrenceExpansionLimitError } from "../chrono/recurrence/generation-limit.ts";
+import { validateRfc5545 } from "../chrono/recurrence/rfc5545.ts";
+import { RRule } from "../chrono/recurrence/rrule.ts";
 import type { Result } from "../chrono/result.ts";
 import { ContentLines, Recurrence, Rfc5545Recurrence } from "../chrono/recurrence/core.ts";
 
@@ -110,6 +112,24 @@ Deno.test("Rfc5545Recurrence.make reports the RFC reader's errors as results", a
   );
 });
 
+Deno.test("RFC validation resolves scalar frequencies once across date forms", async () => {
+  const noZone = () => { throw new Error("unexpected zone lookup"); };
+  for (const start of ["DTSTART:20260105T090000Z", "DTSTART:20260105T090000", "DTSTART;VALUE=DATE:20260105"]) {
+    for (const freq of ["SECONDLY", "MINUTELY", "HOURLY", "DAILY", "WEEKLY", "MONTHLY", "YEARLY"]) {
+      const value = `FREQ=${freq};INTERVAL=2;COUNT=3`;
+      const lines = [start, `RRULE:${value}`];
+      const { rule } = await validateRfc5545(lines, start, noZone, false);
+      assertInstanceOf(rule, RRule);
+      const scalar = (await Rfc5545Recurrence.make({ lines: ContentLines.makeRaw(lines) })).exp();
+      const general = (await Rfc5545Recurrence.make({
+        lines: ContentLines.makeRaw([start, `RRULE;VALUE=RECUR:${value}`]),
+      })).exp();
+      assertEquals(scalar.parts.raw, general.parts.raw);
+      assertEquals(scalar.occurrences({ through }).map(String), general.occurrences({ through }).map(String));
+    }
+  }
+});
+
 Deno.test("RFC scalar rules preserve field order and date exceptions after validation", async () => {
   for (const fields of ["COUNT=003;INTERVAL=2", "INTERVAL=2;COUNT=003"]) {
     const read = async (header: string) => {
@@ -137,6 +157,7 @@ Deno.test("RFC scalar fallback keeps validation errors and normalizes large inte
     ["DAILY;INTERVAL=+1", "INTERVAL must be a positive integer"],
     ["DAILY;COUNT=1;COUNT=2", "Duplicate RRULE part: COUNT"],
     ["UNKNOWN", "Missing or invalid FREQ"],
+    ["DAILY;COUNT=9007199254740991", "RRULE:FREQ=DAILY;COUNT=9007199254740991"],
     ["DAILY;COUNT=9007199254740992", "RRULE:FREQ=DAILY;COUNT=9007199254740991"],
     ["daily;BYSECOND=60", "RRULE:FREQ=DAILY;BYSECOND=59"],
   ]) {
