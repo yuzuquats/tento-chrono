@@ -46,6 +46,19 @@ Deno.test("checked civil dates require integer components", () => {
   assert(NaiveDate.fromYmd1(-1, 1, 1).isOk);
 });
 
+Deno.test("civil readers accept one or two ASCII digits per month and day", () => {
+  for (const text of ["2024-2-9", "2024-02-9", "2024-2-09", "2024-02-09"]) {
+    assertEquals(NaiveDate.parseOpt(text)?.toString(), "2024-02-09");
+    assertEquals(NaiveDate.parseFlexible(` ${text} `).exp().toString(), "2024-02-09");
+  }
+  for (const text of ["2024-02-", "2024-2-009", "2024-２-9", "2024-2-:", "2024-/-9", "2024-2+09"]) {
+    assertEquals(NaiveDate.parseOpt(text), null);
+    assertEquals(NaiveDate.parseFlexible(text).expe().message, "invalid date format");
+  }
+  assertEquals(NaiveDateTime.parse("2023-02-29T12:00:00"), null);
+  assertEquals(NaiveDateTime.parse("2024-02-29T24:00:00"), null);
+});
+
 Fixtures.load<string, string | null>(dir, "flexible-date").run(
   (text) => NaiveDate.parseFlexibleOpt(text)?.toString() ?? null,
   (actual, expected) => assertEquals(actual, expected),

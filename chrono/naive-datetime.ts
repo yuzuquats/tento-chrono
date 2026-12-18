@@ -199,9 +199,10 @@ export namespace NaiveDateTime {
       if (lastDigit >= 0 && lastDigit <= 9 &&
         Number.isFinite(year + month + day + hours + minutes + seconds + milliseconds)) {
         if (hours > 23 || minutes > 59 || seconds > 59) return null;
-        const date = NaiveDate.fromYmd1(year, month, day).asOk();
-        return date == null ? null
-          : new NaiveDateTime(date, new NaiveTime((hours * 3600 + minutes * 60 + seconds) * 1000 + milliseconds));
+        const date = NaiveDate.fromYmd1Unchecked(year, month, day);
+        if (!date.isValid()) return null;
+        const time = new NaiveTime((hours * 3600 + minutes * 60 + seconds) * 1000 + milliseconds);
+        return new NaiveDateTime(date.castValid(), time);
       }
     }
 

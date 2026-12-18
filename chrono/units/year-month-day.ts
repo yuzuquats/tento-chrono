@@ -554,17 +554,23 @@ export namespace YearMonthDay {
     return YearMonthDay.fromYmd1Unchecked(year, month1, day1).toResult();
   }
 
+  function digit(text: string, index: number): number {
+    const n = text.charCodeAt(index) - 48;
+    return n >= 0 && n <= 9 ? n : NaN;
+  }
+
   function rfc3339Fields(s: string): Option<Ymd1Like> {
-    if (typeof s === "string" && s.length === 10 && s[4] === "-" && s[7] === "-") {
-      const yr = readAsciiDigitPair(s, 0) * 100 + readAsciiDigitPair(s, 2);
-      const mth = readAsciiDigitPair(s, 5);
-      const day = readAsciiDigitPair(s, 8);
-      if (!Number.isFinite(yr + mth + day)) return null;
-      return { yr, mth: mth as Month1, day: day as DayOfMonth1 };
-    }
-    const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
-    if (match == null) return null;
-    return { yr: Number(match[1]), mth: Number(match[2]) as Month1, day: Number(match[3]) as DayOfMonth1 };
+    // Keep the coercion of RegExp.exec for callers supplying a boxed string.
+    if (typeof s !== "string") s = `${s}`;
+    if (s.length < 8 || s.length > 10 || s[4] !== "-") return null;
+    const separator = s[6] === "-" ? 6 : 7;
+    const width = s.length - separator - 1;
+    if (s[separator] !== "-" || width < 1 || width > 2) return null;
+    const yr = readAsciiDigitPair(s, 0) * 100 + readAsciiDigitPair(s, 2);
+    const mth = separator === 6 ? digit(s, 5) : readAsciiDigitPair(s, 5);
+    const day = width === 1 ? digit(s, separator + 1) : readAsciiDigitPair(s, separator + 1);
+    if (!Number.isFinite(yr + mth + day)) return null;
+    return { yr, mth: mth as Month1, day: day as DayOfMonth1 };
   }
 
   export function fromRfc3339(s: string): Result<YearMonthDay> {
@@ -605,16 +611,8 @@ export namespace YearMonthDay {
     // Remove any extra whitespace
     value = value.trim();
 
-    // Try ISO format first (YYYY-MM-DD)
-    const isoMatch = value.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-    if (isoMatch) {
-      const [, year, month, day] = isoMatch;
-      return YearMonthDay.fromYmd1(
-        Number.parseInt(year, 10),
-        Number.parseInt(month, 10),
-        Number.parseInt(day, 10),
-      );
-    }
+    const fields = rfc3339Fields(value);
+    if (fields != null) return new _YearMonthDay(fields).toResult();
 
     // Slash dates can use either order. Keep month-first precedence.
     const usMatch = value.match(/^(\d{1,2})([\/\-])(\d{1,2})([\/\-])(\d{4})$/);
@@ -653,8 +651,7 @@ export namespace YearMonthDay {
       );
     }
 
-    // Try parsing with fromRfc3339 as fallback
-    return YearMonthDay.fromRfc3339(value);
+    return erm("invalid date format");
   }
 
   /**
