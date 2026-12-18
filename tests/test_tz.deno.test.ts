@@ -14,6 +14,14 @@ import { TimezoneInfo, Tzname } from "../chrono/timezone.ts";
 
 installTimezoneLoader();
 
+Deno.test("validated zone names retain their spelling across repeated and mixed reads", () => {
+  for (const name of ["america/los_angeles", "america/los_angeles", "UTC", "America/Los_Angeles"]) {
+    assertEquals(Tzname.parseOpt(name), name);
+    assertEquals(Tzname.parseOpt(""), null);
+    assertEquals(Tzname.parseOpt("Bad/Zone"), null);
+  }
+});
+
 Deno.test("cached zone lookups return separate promises for the same region", async () => {
   const region = await TimezoneRegion.get(Tzname.UTC);
   const first = TimezoneRegion.get(Tzname.UTC);

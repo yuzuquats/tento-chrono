@@ -2,7 +2,7 @@ import { GenericRange } from "../range.ts";
 import { Result, erm, ok } from "../result.ts";
 
 import { Time } from "../time.ts";
-import { TentoMath } from "../utils.ts";
+import { formatDigitPair, TentoMath } from "../utils.ts";
 import { Day } from "./day.ts";
 import { Hms } from "./hour-mins-secs.ts";
 import { Meridiem } from "./meridiem.ts";
@@ -420,17 +420,12 @@ export class DurationTime
     const offsetHours = Math.floor(totalSeconds / 3600);
     const offsetMinutes = Math.floor((totalSeconds % 3600) / 60);
     const offsetSeconds = totalSeconds % 60;
-    const renderMins = offsetMinutes !== 0 || offsetSeconds !== 0 || !elidMins;
-    const renderSecs = offsetSeconds !== 0;
-
-    return [
-      this.sign > 0 ? "+" : "-",
-      offsetHours.toString().padStart(2, "0"),
-      renderMins ? ":" : "",
-      renderMins ? offsetMinutes.toString().padStart(2, "0") : "",
-      renderSecs ? ":" : "",
-      renderSecs ? offsetSeconds.toString().padStart(2, "0") : "",
-    ].join("");
+    let text = (this.sign > 0 ? "+" : "-") + formatDigitPair(offsetHours);
+    if (!elidMins || offsetMinutes !== 0 || offsetSeconds !== 0) {
+      text += ":" + formatDigitPair(offsetMinutes);
+    }
+    if (offsetSeconds !== 0) text += ":" + formatDigitPair(offsetSeconds);
+    return text;
   }
 
   dbg(): string {

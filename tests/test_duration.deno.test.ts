@@ -8,6 +8,15 @@ function assertEqualsEps(t: number, o: number) {
   if (Math.abs(dt) > 0.001) throw new Error(`${t} !=  ${o} (eps = 0.001)`);
 }
 
+Deno.test("signed offsets elide only whole hours and retain historical seconds", () => {
+  assertEquals(Duration.Time.hrs(0).asSignedHm(), "+00:00");
+  assertEquals(Duration.Time.hrs(-8).asSignedHm(true), "-08");
+  assertEquals(Duration.Time.mins(-30).asSignedHm(), "-00:30");
+  assertEquals(Duration.Time.mins(330).asSignedHm(true), "+05:30");
+  assertEquals(Duration.Time.secs(3607.9).asSignedHm(true), "+01:00:07");
+  assertEquals(Duration.Time.hrs(123).asSignedHm(), "+123:00");
+});
+
 Deno.test({
   name: "duration/constructor",
   fn() {

@@ -19,19 +19,28 @@ export namespace Tzname {
    * takes the brand.
    */
   export function parseOpt(name: string): Option<Tzname> {
-    if (known.has(name)) return name as Tzname;
-    if (name === "" || typeof Intl === "undefined") return null;
-    try {
-      new Intl.DateTimeFormat("en-US", { timeZone: name });
-    } catch {
-      return null;
+    if (name === lastName) return lastName;
+    if (!known.has(name)) {
+      if (name === "" || typeof Intl === "undefined") return null;
+      try {
+        new Intl.DateTimeFormat("en-US", { timeZone: name });
+      } catch {
+        return null;
+      }
+      // Bound retained case variants. UTC is known even without Intl.
+      if (known.size >= 1024) {
+        known.clear();
+        known.add(UTC);
+      }
+      known.add(name);
     }
-    known.add(name);
-    return name as Tzname;
+    lastName = name as Tzname;
+    return lastName;
   }
 
   /** Names `parseOpt` already accepted: a hot read skips the `Intl` probe. */
-  const known = new Set<string>(["UTC"]);
+  let lastName = UTC;
+  const known = new Set<string>([UTC]);
 }
 export type Tzabbr = string; // "UTC", "PST", "PDT"
 
