@@ -618,9 +618,9 @@ export namespace YearMonthDay {
     const usMatch = value.match(/^(\d{1,2})([\/\-])(\d{1,2})([\/\-])(\d{4})$/);
     if (usMatch) {
       const [, first, firstSeparator, second, secondSeparator, year] = usMatch;
-      const month = Number.parseInt(first, 10);
-      const day = Number.parseInt(second, 10);
-      const yr = Number.parseInt(year, 10);
+      const month = Number(first);
+      const day = Number(second);
+      const yr = Number(year);
       const monthFirst = YearMonthDay.fromYmd1(yr, month, day);
       if (monthFirst.isErr && firstSeparator === "/" && secondSeparator === "/") {
         const dayFirst = YearMonthDay.fromYmd1(yr, day, month);
@@ -634,9 +634,9 @@ export namespace YearMonthDay {
     if (euMatch) {
       const [, day, month, year] = euMatch;
       return YearMonthDay.fromYmd1(
-        Number.parseInt(year, 10),
-        Number.parseInt(month, 10),
-        Number.parseInt(day, 10),
+        Number(year),
+        Number(month),
+        Number(day),
       );
     }
 
@@ -645,9 +645,9 @@ export namespace YearMonthDay {
     if (compactMatch) {
       const [, year, month, day] = compactMatch;
       return YearMonthDay.fromYmd1(
-        Number.parseInt(year, 10),
-        Number.parseInt(month, 10),
-        Number.parseInt(day, 10),
+        Number(year),
+        Number(month),
+        Number(day),
       );
     }
 
@@ -661,9 +661,7 @@ export namespace YearMonthDay {
     value: Option<string>,
   ): Option<YearMonthDay> {
     if (!value) return null;
-    const result = YearMonthDay.parseFlexible(value);
-    if (!result.isOk) return null;
-    return result.exp();
+    return YearMonthDay.parseFlexible(value).asOk();
   }
 
   export function fromYmd1Str(
