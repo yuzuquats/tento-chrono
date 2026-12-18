@@ -404,13 +404,8 @@ export class DateTime<TzType extends string = any> {
       // The same offset: the same wall clock, labelled with `tz` (a +00:00 zone's time `toUtc` is Utc's).
       return (this.tz as LogicalTimezone<string>) === tz ? this as unknown as DateTime<Tz> : new DateTime(this.ndt, tz);
     }
-    const offsetDelta = tz.info.offset.sub(this.tz.info.offset);
-    return new DateTime(
-      this.ndt.add({
-        ms: offsetDelta.toMs,
-      }),
-      tz,
-    );
+    const ms = tz.info.offset.toMs - this.tz.info.offset.toMs;
+    return new DateTime(this.ndt.add({ ms }), tz);
   }
 
   /**
