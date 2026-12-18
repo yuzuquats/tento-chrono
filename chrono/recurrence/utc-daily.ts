@@ -1,8 +1,8 @@
 import type { DateTime } from "../datetime.ts";
-import { NaiveDate } from "../naive-date.ts";
-import type { NaiveDateTime } from "../naive-datetime.ts";
+import { NaiveDateTime } from "../naive-datetime.ts";
 import { Time } from "../time.ts";
 import type { Utc } from "../timezone.ts";
+import type { MsSinceEpoch } from "../units/units.ts";
 
 /** A reader-validated sequence of distinct UTC days, clipped to its calendar. */
 export class UtcDaily {
@@ -36,9 +36,8 @@ export class UtcDaily {
   }
 
   at(index: number): DateTime<Utc> {
-    const first = this.start.date;
-    const day = index === 0 ? NaiveDate.fromYmd1Exp(first.yr, first.mth, first.day) : first.addDays(index * this.step);
-    return day.withTime(this.start.time).asUtc();
+    const mse = this.start.mse + index * this.step * Time.MS_PER_DAY;
+    return NaiveDateTime.fromMse(mse as MsSinceEpoch).asUtc();
   }
 
   slice(first = 0, end = this.count, stride = 1): DateTime<Utc>[] {
