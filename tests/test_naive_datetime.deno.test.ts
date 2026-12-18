@@ -43,6 +43,21 @@ Deno.test("same-day clock additions preserve normalization and the civil date", 
   assertEquals(start.add({ days: 1 }).date.toString(), "2024-03-01");
 });
 
+Deno.test("whole-day clock carries match TimePoint on both sides of midnight", () => {
+  const date = NaiveDate.parse("2024-03-01");
+  const start = new NaiveDateTime(date);
+  const day = Time.MS_PER_DAY;
+  for (const delta of [
+    -Number.MAX_SAFE_INTEGER, -366 * day - 1, -day - 1, -day, -day + 1, -1, -0,
+    day - 1, day, day + 1, 366 * day + 1, Number.MAX_SAFE_INTEGER,
+  ]) {
+    const expected = TimePoint.ms(delta);
+    const shifted = start.add({ toMs: delta });
+    assertEquals(shifted.date.ymd1, date.addDays(expected.days).ymd1);
+    assert(Object.is(shifted.time.toMs, expected.time.toMs));
+  }
+});
+
 Deno.test({
   name: "ndt/constructor",
   fn() {

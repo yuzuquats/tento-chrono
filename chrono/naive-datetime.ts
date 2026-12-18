@@ -63,8 +63,12 @@ export class NaiveDateTime {
     }
     const timeDeltaMs = Ms.resolve(delta) * sign;
     const clock = this.time.toMs + timeDeltaMs;
-    if (Number.isInteger(clock) && clock >= 0 && clock < Time.MS_PER_DAY) {
-      return new NaiveDateTime(newDate, new NaiveTime(clock || 0));
+    if (Number.isSafeInteger(clock)) {
+      // Carry whole days directly. TimePoint also handles fractional rounding
+      // and values outside the exact integer range.
+      const days = Math.floor(clock / Time.MS_PER_DAY);
+      if (days !== 0) newDate = newDate.addDays(days);
+      return new NaiveDateTime(newDate, new NaiveTime(clock - days * Time.MS_PER_DAY));
     }
     const tp = TimePoint.ms(clock);
     if (tp.days !== 0) {
