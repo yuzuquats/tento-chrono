@@ -54,6 +54,38 @@ Deno.test("uncached daily set counts agree with traversal after each mutation", 
   }
 });
 
+Deno.test("daily set counts preserve offset, fold, cache and generation-limit behavior", async () => {
+  const makeRule = async (count: number) => (await DateutilRecurrence.make({
+    source: ["DTSTART:20260201T090000Z", `RRULE:FREQ=DAILY;COUNT=${count}`],
+  })).exp();
+  const rule = await makeRule(3);
+  const first = DateTime.fromRfc3339("2026-02-01T09:00:00Z").exp();
+  for (const cache of [false, true]) {
+    for (const exception of [
+      DateTime.fromRfc3339("2026-02-01T01:00:00-08:00").exp(),
+      { value: first, timeZone: "UTC" },
+      { value: first, foldSensitive: true },
+    ]) {
+      const set = dateutilSet({ cache });
+      set.rrule(rule);
+      set.exdate(exception);
+      const count = set.count();
+      assertEquals(count, [...set].length);
+    }
+  }
+  const mixed = dateutilSet();
+  mixed.rrule(rule);
+  mixed.exdate(first.ndt);
+  assertThrows(() => mixed.count(), RangeError, "offset-naive");
+  const empty = dateutilSet();
+  empty.rrule(await makeRule(0));
+  empty.exdate(first.ndt);
+  assertEquals(empty.count(), 0);
+  const limited = dateutilSet({ generationLimit: 1 });
+  limited.rrule(rule);
+  assertThrows(() => limited.count(), Error, "recurrence expansion limit exceeded");
+});
+
 const [fixtureDir, loader] = Deno.args;
 if (loader === "served") installTimezoneLoader();
 Fixtures.load<{ cache: boolean; steps: Step[] }, Outcome[]>(
