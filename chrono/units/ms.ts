@@ -81,12 +81,9 @@ export namespace Ms {
     const mins = Number.parseInt(parts[1], 10);
     const secs = parts.length > 2 ? Number.parseInt(parts[2], 10) : 0;
 
-    // Validate ranges
-    if (hrs < 0) return erm(`Hours cannot be negative: ${hrs}`);
+    // The digit-only check already excludes negative values.
     if (hrs >= 24) return erm(`Hours must be less than 24: ${hrs}`);
-    if (mins < 0) return erm(`Minutes cannot be negative: ${mins}`);
     if (mins >= 60) return erm(`Minutes must be less than 60: ${mins}`);
-    if (secs < 0) return erm(`Seconds cannot be negative: ${secs}`);
     if (secs >= 60) return erm(`Seconds must be less than 60: ${secs}`);
 
     // Calculate total milliseconds
