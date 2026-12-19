@@ -57,12 +57,16 @@ the same gross allocation envelopes as for `limit-*`.
 
 Before candidate sampling, three published-only processes per cell gave
 1.325 / 1.231 ms at 2,000 and 4.248 / 4.762 ms at 10,000 (day / year).
-The highest accepted published process mean was 7.210 ms. Use 2.50 ms
+The highest accepted published process mean was 7.209 ms. Use 2.50 ms
 at 2,000 and 8.00 ms at 10,000 to cover about 1.9× and 1.7× the slower
 published median, respectively. Published gross medians were at most
 1.71 and 7.09 MiB, respectively, inside the existing 4 and 16 MiB allocation
 envelopes. Gate each horizon and require at most 1.5× horizon growth and
-at most 7× size growth in both metrics.
+at most 7× size growth in both metrics. Five alternating pairs on the same
+core measured candidate day/year means of 1.300/1.369 ms and
+4.434/4.559 ms, with 1.708/1.711 and 6.827/6.839 MiB gross respectively.
+Maximum horizon ratios were 1.053× time and 1.002× gross. Maximum size
+ratios were 3.411× time and 3.998× gross.
 
 | Budgeted workload | Absolute ceiling | Median paired ceiling | R2 published / candidate |
 | --- | --- | --- | --- |
@@ -102,7 +106,12 @@ on natural repeat, a median 2.86× paired ratio. At 4,110 occurrences
 The over-cap mixed-calendar row adds six Los Angeles daily masters dating
 to 2013 to the 240-series November view. Compare it against the same
 100 ms month and 1.35× paired reference, and record misses as a known limit
-of this workload.
+of this workload. The qualified five-pair run measured 70.71 / 88.59 ms
+published / candidate and a median paired ratio of 1.243× (range
+1.159–1.379×). A separate counter observed 5,056 distinct cacheable days
+in one Los Angeles region. Both revisions returned 1,370 occurrences
+with ordered SHA-256
+`d9342dfb5d1a38b960fcf1544f641a25297698bd4b80dd911c24dd39516cc428`.
 
 ## Reproduce a comparison
 
