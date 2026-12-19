@@ -7,6 +7,7 @@ import {
   Utc,
 } from "../chrono/mod.ts";
 import type { Tzname } from "../chrono/timezone.ts";
+import { dateRangeLimit, prepareFullDateRange } from "./timezone_full_date_range.deno.ts";
 
 function region(
   name: string,
@@ -273,18 +274,9 @@ Deno.test("a served table keeps the real transition where platform extension mee
 
 Deno.test({
   name: "platform recurrence ranges span the full Date range using the native transition list",
-  ignore: Reflect.get(globalThis, "Temporal") == null,
   fn() {
-    const ny = TimezoneRegion.platformRecurrenceZone("America/New_York" as Tzname)!;
-    const limit = 8.64e15;
-    const began = performance.now();
-    const entries = ny.transitionsBetween({
-      start: (-limit - 1) as MsSinceEpoch,
-      end: (limit + 1) as MsSinceEpoch,
-    });
-    const elapsed = performance.now() - began;
-    assert(elapsed < 10_000, `full Date range took ${Math.round(elapsed)} ms`);
-    assertEquals(entries[0]?.before.mse, -limit);
+    const entries = prepareFullDateRange()();
+    assertEquals(entries[0]?.before.mse, -dateRangeLimit);
     assertEquals(entries[1]?.before.mse, Date.parse("1883-11-18T17:00:00Z"));
     assertEquals(entries[1]?.after.time.tz.info.offset.toMs, -18_000_000);
     for (const { before, after } of entries.slice(1)) {

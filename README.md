@@ -193,11 +193,33 @@ Direct Deno commands still use the network when needed. The package lock
 defaults to frozen. Pass `--frozen=false` for an intentional dependency
 update. Use the benchmark scope and locks for comparison libraries.
 
-Run the Rust integration suite with Chrono at `tento/tento-chrono` in the
-owner workspace. The parent `tento/` public source tree supplies the Cargo
-workspace, lockfile and vendored dependency patch. See its
-[export and validation instructions](../CONTRIBUTING.md) for the standalone
-workspace layout. Run these commands from `tento-chrono/` to select the
+Qualification runs `deno task test` under `TZ=UTC`, `TZ=Asia/Tokyo` and
+`TZ=Asia/Kathmandu` to exercise the recurrence reader's process-local clock
+at zero, whole-hour and fractional-hour offsets.
+
+### Full Date range performance
+
+The ordinary suite checks New York's transition values across the full
+JavaScript `Date` range. Measure the same scan separately with the pinned Deno
+and frozen dependency cache. Use a quiet machine and run three fresh processes
+serially with UTC and no concurrent build. On Linux use `taskset -c "$cpu"`
+before `deno` to select one allowed logical CPU. For controlled qualification,
+check `/proc/stat` over one second before each process and start only when the
+selected CPU and any SMT siblings are each at least 90% idle. Record the Deno
+version, CPU, admission readings and each JSON result. Keep all admitted
+results. Each scan must take strictly less than 10,000 ms.
+
+```sh
+TZ=UTC deno run --cached-only --frozen tests/timezone_full_date_range.deno.ts
+```
+
+### Rust integration suite
+
+The locked Rust and Boa integration checks use the enclosing
+[`yuzuquats/tento` Cargo workspace](https://github.com/yuzuquats/tento).
+Obtain a Chrono-bearing source export of that workspace from the maintainers.
+The export supplies the Cargo workspace, lockfile and vendored dependency
+patch. Run these commands from its `tento-chrono/` member to select the
 nightly pinned in `rust-toolchain.toml`. The build-script checks run as a
 Cargo test target, including the subprocess timeout on Unix.
 
@@ -255,3 +277,16 @@ when adding navigation, and use links to the current guide when directing a
 reader from an older copy. Do not copy older API examples over current pages.
 If a consumer still needs an older guide, verify that caller before changing
 its content or retiring its path.
+
+## Licenses
+
+[LICENSE](LICENSE) covers Chrono under MIT. Both packages include the
+following third-party notices.
+
+| Notice | Covered TypeScript code |
+| --- | --- |
+| [LICENSE-CLDR](LICENSE-CLDR) | The CLDR Windows-to-IANA timezone mapping in `chrono/recurrence/graph-windows-zones.ts`. |
+| [LICENSE-WEEKDAY](LICENSE-WEEKDAY) | The weekday algorithm in `chrono/units/weekday.ts`. |
+
+The TypeScript package contains both implementations. The Rust crate ships
+the notices alongside its license.

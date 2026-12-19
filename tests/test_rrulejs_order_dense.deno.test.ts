@@ -19,17 +19,20 @@ Fixtures.load<
     const began = performance.now();
     const events = series.occurrences({ through: day });
     const elapsed = performance.now() - began;
-    assert(elapsed < 3_000, `Dense rrule.js cursor took ${Math.round(elapsed)}ms (budget 3000ms)`);
     const sequence = new TextEncoder().encode(events.map(String).join("\n"));
     const digest = await crypto.subtle.digest("SHA-256", sequence);
     return {
+      elapsed,
       count: events.length,
       first: events[0]?.toString(),
       last: events.at(-1)?.toString(),
       sha256: new Uint8Array(digest).toHex(),
     };
   },
-  (actual, { count, first, last, sha256 }) => assertEquals(actual, { count, first, last, sha256 }),
+  ({ elapsed, ...actual }, { count, first, last, sha256 }) => {
+    assertEquals(actual, { count, first, last, sha256 });
+    assert(elapsed < 3_000, `Dense rrule.js cursor took ${Math.round(elapsed)}ms (budget 3000ms)`);
+  },
 );
 
 Deno.test("a resumed rrule.js cursor returns an early candidate after the read floor", async () => {

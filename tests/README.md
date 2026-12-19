@@ -30,6 +30,17 @@ tests and benchmarks, including `bench/readiness_read_output.ts`.
 network requests. `first-entry-worker.deno.ts` starts each module-entry
 order case with an isolated module graph.
 
+`mod.rs` records Cargo's integration-test discovery convention. The release
+validation script `check_naivedate_parity.sh` requires the strict Rust/Boa
+mismatch self-test to be discovered and run. `timezone_full_date_range.deno.ts`
+shares the transition workload between the value test and the opt-in timing
+command in the development instructions.
+
+`test_debug.deno.test.ts` prints example values for inspection.
+`test_easter.deno.test.ts` retains a commented reference port and
+`test_generator_naivedate.deno.test.ts` is a placeholder. These files supply
+no assertion coverage.
+
 Seeded differential suites live under `fuzz/`. Record a failing seed with the
 assertion so the exact case is replayable.
 

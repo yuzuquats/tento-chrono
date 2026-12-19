@@ -198,25 +198,79 @@ Deno.test("fresh UTC secondly budgets agree with an incremental RFC cursor", asy
   }
 });
 
-Deno.test("nonplain UTC secondly budgets keep the RFC cursor semantics", async () => {
-  const through = NaiveDate.parse("1970-01-01");
-  const count = "RRULE:FREQ=SECONDLY;COUNT=4";
-  const readers = [
-    readRfc5545([count], { dtstart: { dateTime: "1969-12-31T23:59:58.125Z" } }),
-    readRfc5545([count], { dtstart: { dateTime: "1970-01-01T00:59:58+01:00" } }),
-    readRfc5545(["DTSTART:19691231T235958Z", count + ";INTERVAL=2;BYHOUR=0,23;BYSETPOS=1"]),
-    readRfc5545(["DTSTART:19691231T235958Z", count + ";BYSECOND=0,1,2,3"]),
-    readRfc5545([
-      "DTSTART:19691231T235958Z", count, "RDATE:19700101T000005Z", "EXDATE:19700101T000000Z",
-    ], { rfcDateMode: "written" }),
-  ];
-  for (const reader of readers) {
-    const series = (await reader).exp();
-    assertEquals(
-      series.occurrences({ through, generationLimit: 10 }).map(String),
-      series.cursor(10).generateUpToDate(through).map(String),
+Deno.test("whole-second RFC budgets agree across multi-day and positive-epoch windows", async () => {
+  for (const { start, through, count, capacity } of [
+    { start: "19691231T235958Z", through: "1970-01-01", count: undefined, capacity: 86_402 },
+    { start: "19700102T235958Z", through: "1970-01-04", count: 5_000, capacity: 5_000 },
+  ]) {
+    const countOption = count == null ? "" : `;COUNT=${count}`;
+    const series = (await readRfc5545(["DTSTART:" + start, "RRULE:FREQ=SECONDLY" + countOption])).exp();
+    const day = NaiveDate.parse(through);
+    const cursor = series.cursor(capacity);
+    const actual = series.occurrences({ through: day, generationLimit: capacity });
+    assertEquals(actual.length, capacity);
+    assertEquals(actual.map(String), cursor.generateUpToDate(day).map(String));
+
+    const below = capacity - 1;
+    assertThrows(() => series.cursor(below).generateUpToDate(day), RecurrenceExpansionLimitError);
+    const failure = assertThrows(
+      () => series.occurrences({ through: day, generationLimit: below }),
+      RecurrenceExpansionLimitError,
     );
-    assertThrows(() => series.occurrences({ through, generationLimit: 3 }), RecurrenceExpansionLimitError);
+    assertEquals(failure.limit, below);
+  }
+});
+
+Deno.test("nonplain UTC secondly budgets keep the RFC cursor semantics", async () => {
+  const count = "RRULE:FREQ=SECONDLY;COUNT=4";
+  const cases = [
+    { reader: readRfc5545([count], { dtstart: { dateTime: "1969-12-31T23:59:58.125Z" } }), capacities: [2, 4] },
+    { reader: readRfc5545([count], { dtstart: { dateTime: "1970-01-01T00:59:58+01:00" } }), capacities: [2, 4] },
+    { reader: readRfc5545([count], { dtstart: { dateTime: "1969-12-31T23:59:58+00:00" } }), capacities: [2, 4] },
+    {
+      reader: readRfc5545([count], {
+        dtstart: { dateTime: "1969-12-31T23:59:58Z", timeZone: "UTC" },
+        timeZone: () => TimezoneRegion.UTC,
+      }),
+      capacities: [2, 4],
+    },
+    {
+      reader: readRfc5545(["DTSTART:19691231T235958Z", count + ";INTERVAL=2;BYHOUR=0,23;BYSETPOS=1"]),
+      capacities: [1, 4],
+    },
+    {
+      reader: readRfc5545(["DTSTART:19691231T235958Z", count + ";BYSECOND=0,1,2,3"]),
+      capacities: [2, 6],
+    },
+    {
+      reader: readRfc5545([
+        "DTSTART:19691231T235958Z", count, "RDATE:19700101T000005Z", "EXDATE:19700101T000000Z",
+      ], { rfcDateMode: "written" }),
+      capacities: [2, 4],
+    },
+  ];
+  for (const { reader, capacities: [beforeMidnight, afterMidnight] } of cases) {
+    const series = (await reader).exp();
+    for (const [through, capacity] of [
+      [NaiveDate.parse("1969-12-31"), beforeMidnight],
+      [NaiveDate.parse("1970-01-01"), afterMidnight],
+    ] as const) {
+      const expected = series.cursor(10).generateUpToDate(through).map(String);
+      assertEquals(series.cursor(capacity).generateUpToDate(through).map(String), expected);
+      assertEquals(series.occurrences({ through, generationLimit: capacity }).map(String), expected);
+
+      const below = capacity - 1;
+      const failure = assertThrows(
+        () => series.cursor(below).generateUpToDate(through),
+        RecurrenceExpansionLimitError,
+      );
+      const fresh = assertThrows(
+        () => series.occurrences({ through, generationLimit: below }),
+        RecurrenceExpansionLimitError,
+      );
+      assertEquals(fresh.message, failure.message);
+      assertEquals(fresh.limit, below);
+    }
   }
 });
 
