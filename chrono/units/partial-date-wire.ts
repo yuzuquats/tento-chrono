@@ -1,5 +1,6 @@
 import { NaiveDate } from "../naive-date.ts";
 import { erm, ok, type Result } from "../result.ts";
+import type { DateUnit } from "./date-unit.ts";
 import { PartialDate } from "./partial-date.ts";
 import { Year } from "./year.ts";
 
@@ -8,6 +9,33 @@ const MIN_YEAR = -262_143;
 const MAX_YEAR = 262_142;
 const SIGNED_DECIMAL = /^[+-]?[0-9]+(?![\s\S])/;
 const UNSIGNED_DECIMAL = /^\+?[0-9]+(?![\s\S])/;
+
+// Rust saturates an unavailable exclusive bound at NaiveDate::MAX. Keep
+// that rule on derived wire values without changing legacy cell arithmetic.
+class WirePartialDate extends PartialDate {
+  constructor(value: PartialDate) {
+    const { type, yr, mth, day, wno, weekStart, start, end, index } = value;
+    super(type, yr, mth, day, wno, {
+      start,
+      end: start.yr === MAX_YEAR && end.yr > MAX_YEAR
+        ? NaiveDate.fromYmd1Exp(MAX_YEAR, 12, 31)
+        : end,
+      index,
+    }, weekStart);
+  }
+
+  override add(scalar: number): PartialDate {
+    return new WirePartialDate(super.add(scalar));
+  }
+
+  override toType(type: DateUnit.Type): PartialDate {
+    return type === this.type ? this : new WirePartialDate(super.toType(type));
+  }
+
+  override generateSubPartials(type: DateUnit.Type, count?: number): PartialDate[] {
+    return super.generateSubPartials(type, count).map((part) => new WirePartialDate(part));
+  }
+}
 
 /**
  * Reads the native PartialDate wire form, including optional zero padding.
@@ -56,14 +84,13 @@ export function parsePartialDateWire(text: string): Result<PartialDate> {
 
   const first = Number(rest[0]);
   let partial: PartialDate;
-  let start: NaiveDate;
   if (kind === "yw") {
     if (first < 1 || first > 53) return fail("week must be between 1 and 53");
     if (first > Year.numWeeks(year)) {
       return fail("week does not occur in this ISO year");
     }
     partial = PartialDate.fromWeek(year, first);
-    start = partial.start;
+    const start = partial.start;
     if (start.yr < MIN_YEAR || start.yr > MAX_YEAR) {
       return fail("week starts outside the native calendar range");
     }
@@ -73,7 +100,6 @@ export function parsePartialDateWire(text: string): Result<PartialDate> {
     if (month < 1 || month > 12) return fail("month must be between 1 and 12");
     const date = NaiveDate.fromYmd1(year, month, day).asOk();
     if (date == null) return fail("day does not occur in this month");
-    start = date;
     partial = kind === "y"
       ? PartialDate.fromYear(year)
       : kind === "ym"
@@ -81,15 +107,5 @@ export function parsePartialDateWire(text: string): Result<PartialDate> {
       : PartialDate.fromDate(date);
   }
 
-  const next = start.add(partial.du);
-  const end = next.yr > MAX_YEAR
-    ? NaiveDate.fromYmd1Exp(MAX_YEAR, 12, 31)
-    : next;
-  return ok(
-    new PartialDate(partial.type, year, partial.mth, partial.day, partial.wno, {
-      start,
-      end,
-      index: partial.index,
-    }),
-  );
+  return ok(new WirePartialDate(partial));
 }

@@ -41,6 +41,12 @@ arithmetic now share the same ISO week start. The regression failed before
 the fix and passed afterward. January 4 bounds and week counts agreed over
 524,288 years including the native range and adjacent ISO years.
 
+A second review found that date arithmetic discarded the native end bound
+on the last representable period. Wire values now retain that bound across
+addition, conversion and subdivision. Tests cover entry into the final year,
+month, week and day, zero displacement, and round trips through the previous
+period. Legacy cell dates keep their existing arithmetic.
+
 ## Qualification
 
 - Nine first attempts at cached, frozen `deno task test` passed across UTC,
