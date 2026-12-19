@@ -228,3 +228,54 @@ The formatter matched 259,200 strings spanning every second of a day. The
 new predicate agreed with the diagnostic reader on 54 acceptance cases.
 Run `TZ=UTC deno run --lock=bench/peer.lock --frozen --allow-read=tests/timezones bench/datetime_boundaries.ts 0`
 for the rotating-input timing checks. The final argument sets the trial number.
+
+## Rotating UTC rounding and registry checks
+
+On CPU 10 of the i7-12700K, `481cddb` and `be6596b` alternated first position in
+six fresh timing pairs and four separate allocation pairs. The fixture
+rotates four dates across the epoch and leap day. The first two rows
+improved in every pair. The table shows medians per build and compares the
+new build with the fastest and leanest JavaScript libraries independently.
+
+| Operation | Before → after (ns) | Fastest peer (ns) | Before → after (B) | Leanest peer (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Round a prepared UTC instant and format | 236 → 168 | date-fns 596 | 529 → 375 | date-fns 256 |
+| Format prepared UTC text at whole seconds | 118 → 98 | Luxon 157 | 208 → 128 | date-fns 208 |
+| Await a loaded zone | 144 → 144 | ical.js 141 | 344 → 344 | ical.js 344 |
+| Read a loaded zone synchronously | 10.5 → 10.6 | ical.js 12.4 | 0 → 0 | ical.js 0 |
+
+`be6596b` keeps one formatted date per month and one formatted clock per
+hour. Only the strings and numeric keys are shared. The typed call creates
+an independent date, civil fields, cache, clock, naive datetime and zoned
+datetime. These six objects together measured about 272 B on their own.
+With formatting, the typed result still costs 119 B more than date-fns.
+The direct text probe uses the prepared date and floors the time of day.
+That shortcut works for whole-second UTC output because the date cannot
+change when flooring a clock to seconds.
+
+A trial that also cached complete UTC timestamps got down to 288 B on the
+four rotating inputs. I discarded it after its median paired CPU time rose
+15% on 512 daily dates, 22% on changing clocks and 21% on shuffled dates.
+The awaited registry split 3–3 against the async ical.js wrapper. A separate
+eight-round check of the existing implementation measured 155 / 156 ns.
+Moving the cold load into the same async function increased warm allocation
+to 576 B, so both registry paths retain their existing implementation.
+
+The original single-input `instant.round` row measured 241 / 863 ns and
+414 / 464 B against date-fns, ahead on both in four trials. `clock.format`
+and `instant.format-offset` also led on time and allocation in all four.
+In a separate CPU 2 stream check, 30 alternating blocks per scenario gave
+median paired time ratios of 0.73 for the four rotating instants, 0.78 for
+an hourly schedule, 1.01 for a repeated week, 1.06 for 512 daily instants,
+1.02 for 512 changing clocks and 1.00 for their shuffle. The daily cost is
+a tradeoff. Skipping some slot writes and computing the clock from the day
+quotient gave inconsistent results in follow-up trials. Both experiments
+were discarded.
+
+At `481cddb` four eager entries exceeded their budgets. `62dc29e` shared
+week bounds, removed redundant parser branches and reused clock fields.
+The final core entry is 164,649 B against 165,000 B. All eager budgets,
+type checks, 105 doc tests and 11,918 suite tests passed with seven ignored.
+All 111 operation hashes matched `bb9a347`. Differential checks covered
+25,344 weekly selections, 259,200 clock strings, partial inputs, duration
+formatting, unchecked dates and 60,003 rounded instants.
