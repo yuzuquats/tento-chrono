@@ -28,7 +28,7 @@ export class Weekday {
     if (dse === (dse | 0)) {
       // Ben Joffe's full signed 32-bit shift variant.
       // https://www.benjoffe.com/fast-day-of-week#fn=32unix
-      // MIT license: ../../.docs/content/weekday-performance.md
+      // MIT license: ../../LICENSE-WEEKDAY
       // Math.imul keeps the low product bits; >>> wraps the sum to u32.
       return (((Math.imul(dse, 613566756) +
         0x95000000 +

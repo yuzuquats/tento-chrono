@@ -188,13 +188,25 @@ Direct Deno commands still use the network when needed. The package lock
 defaults to frozen. Pass `--frozen=false` for an intentional dependency
 update. Use the benchmark scope and locks for comparison libraries.
 
-Run the Rust integration suite inside the parent Cargo workspace, with the
+Run the Rust integration suite with Chrono at `tento/tento-chrono` in the
+owner workspace. The parent `tento/` public source tree supplies the Cargo
+workspace, lockfile and vendored dependency patch. See its
+[export and validation instructions](../CONTRIBUTING.md) for the standalone
+workspace layout. Run these commands from `tento-chrono/` to select the
 nightly pinned in `rust-toolchain.toml`. The build-script checks run as a
 Cargo test target, including the subprocess timeout on Unix.
 
 ```sh
 cargo test --locked -p tento-chrono -p tento-chrono-bindings --all-features
 cargo test --locked -p tento-chrono-bindings --test test_package_build
+```
+
+For release validation, run the parity check against the release candidate's
+committed sources. It requires Cargo to discover and execute the strict
+mismatch self-test.
+
+```sh
+sh tests/check_naivedate_parity.sh
 ```
 
 The Rust tests that run TypeScript in Boa need `deno` on `PATH`. Cargo

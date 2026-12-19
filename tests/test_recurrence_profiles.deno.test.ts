@@ -151,15 +151,33 @@ async function readWithClock<T>(
 
 Deno.test("Dateutil compatible mode uses the process-local clock without a host override", async () => {
   const through = NaiveDate.parse("2026-01-06");
-  for (const at of ["2026-01-02T00:00:00Z", "2026-01-02T23:00:00Z"]) {
-    // With the extreme UTC offsets, these instants can fall on Jan 1 or Jan 3 locally.
+  const instants = [
+    // Extreme offsets can move these instants to Jan 1 or Jan 3 locally.
+    "2026-01-02T00:00:00Z",
+    "2026-01-02T23:00:00Z",
+    // The local 13:00 selection falls on a different day than it would in UTC.
+    "2026-01-02T09:00:17Z", // Tokyo is already past the selected hour.
+    "2026-01-02T15:00:17Z", // St. John's is still before the selected hour.
+  ];
+  for (const at of instants) {
     const now = new Date(at);
     const first = new Date(now);
-    first.setHours(13, 0, 0, 0);
+    // BYHOUR replaces only the hour. The minute and second come from the frozen local start.
+    first.setHours(13);
     if (first < now) first.setDate(first.getDate() + 1);
-    const second = new Date(first);
-    second.setDate(second.getDate() + 1);
-    const expected = [first, second].map((day) => `2026-01-${String(day.getDate()).padStart(2, "0")}T13:00:00`);
+    const next = new Date(first);
+    next.setDate(next.getDate() + 1);
+    const expected = [first, next].map((day) => {
+      const fields = [
+        day.getMonth() + 1,
+        day.getDate(),
+        day.getHours(),
+        day.getMinutes(),
+        day.getSeconds(),
+      ].map((field) => String(field).padStart(2, "0"));
+      const [month, date, hour, minute, second] = fields;
+      return `${day.getFullYear()}-${month}-${date}T${hour}:${minute}:${second}`;
+    });
     const series = await readWithClock(at, async () =>
       (await DateutilRecurrence.make({
         source: ["RRULE:FREQ=DAILY;BYHOUR=13;COUNT=2"],

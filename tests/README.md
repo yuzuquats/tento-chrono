@@ -12,7 +12,7 @@ derived expectations with their source revision, provider or timezone-data versi
 
 | Inputs | Reader and ownership |
 | --- | --- |
-| `fixtures/<topic>.<case>.json` | Topic suites use `fixture-runner.deno.ts` to load groups such as `google-expansion.*` and `graph-calendar-view.*`. The signed-date wire fixture is shared by `test_partial_wire.rs` and `test_partial_date_wire.deno.test.ts`. Maintain each corpus with the suite that asserts it. |
+| `fixtures/<topic>.<case>.json` | Topic suites use `fixture-runner.deno.ts` to load groups such as `google-expansion.*` and `graph-calendar-view.*`. The signed-date wire fixture is shared by `test_partial_wire.rs`, `test_partial.rs` and `test_partial_date_wire.deno.test.ts`. Maintain each corpus with the suite that asserts it. |
 | `recurrence_fixtures/dateutil.*.json`, `dateutil-text.*.json` and `dateutil-inventory.json` | The dateutil fixture suite checks translated expectations and coverage of the pinned upstream reference. |
 | Other `recurrence_fixtures/*.json` | `test_recurrence_fixtures.deno.test.ts` and `test_rrulejs_budget_clock_grid.deno.test.ts` exercise the RFC rule, set, selector and clock grids. |
 | `google_recurrence_test_data/<case>.instances.json` | `test_ical_recurrence_real_data.deno.test.ts` enumerates the recorded provider captures. `test_recurrence_composition.deno.test.ts` reads selected cases by name. |
@@ -23,6 +23,12 @@ derived expectations with their source revision, provider or timezone-data versi
 | `rrule_dateutil_time_cases.json` | `test_rrule_instances.deno.test.ts` reads this clock-selector corpus. |
 | `test_datefragment_window.example.json` | `test_datefragment_window.deno.test.ts` checks clipping and date fragments. |
 | `test_ical_recurrence_real_data.json` | Historical provider sample retained alongside the corpus. The current real-data suite loads `google_recurrence_test_data/`. |
+
+`recurrence-readers.deno.ts` supplies shared reader adapters for recurrence
+tests and benchmarks, including `bench/readiness_read_output.ts`.
+`page.deno.ts` sets the page hostname for timezone loader tests that stub
+network requests. `first-entry-worker.deno.ts` starts each module-entry
+order case with an isolated module graph.
 
 Seeded differential suites live under `fuzz/`. Record a failing seed with the
 assertion so the exact case is replayable.

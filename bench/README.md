@@ -48,7 +48,7 @@ lock is frozen and belongs to the package checks.
 
 | Deno entry points | Lock |
 | --- | --- |
-| `recurrence_bench.ts`, `monthly_permutations.ts`, `recurrence_read_bench.ts`, `recurrence_memory.ts`, `filter_pass.ts`, `library_profile.ts`, `operations_bench.ts`, `week_profile.ts`, `dateutil_count_profile.ts`, `calendar_workloads.ts`, `readiness_*.ts`, `peer_profile_dateutil.ts` | `deno.lock` covers the core suites and the original rrule.js filter comparison. |
+| `recurrence_bench.ts`, `monthly_permutations.ts`, `recurrence_read_bench.ts`, `recurrence_memory.ts`, `filter_pass.ts`, `library_profile.ts`, `operations_bench.ts`, `week_profile.ts`, `dateutil_count_profile.ts`, `calendar_workloads.ts`, `calendar_retained.ts`, `readiness_*.ts`, `peer_profile_dateutil.ts` | `deno.lock` covers the core suites and the original rrule.js filter comparison. |
 | `google_instance_profile.ts`, `ical_short_profile.ts`, `datetime_boundaries.ts`, `recurrence_rotations.ts`, `wire_profile.ts`, `peer_bench.ts`, `peer_profile.ts`, `peer_coverage*.ts`, `export_rrule_fixtures.ts` | `peer.lock` also covers ical.js, Luxon, date-fns and Day.js. |
 
 Python runners select the lock for their Deno subprocesses. The native

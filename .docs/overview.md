@@ -1,5 +1,10 @@
 # @tento-chrono
 
+> Retained older guide. The documentation provider reads
+> [the current guide](content/overview.md); edit that source for current APIs.
+> This copy is not synchronized automatically. See
+> [guide maintenance](../README.md#editing-the-guides).
+
 `tento-chrono` provides date, time, timezone, recurrence, and calendar
 primitives for applications and related Tento libraries.
 

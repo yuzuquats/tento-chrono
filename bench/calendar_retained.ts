@@ -1,5 +1,5 @@
 // Heap retained by Google timed cursors after expansion:
-// deno run -A --v8-flags=--expose-gc bench/calendar_retained.ts [tree]
+// deno run -A --cached-only --frozen --lock=bench/deno.lock --v8-flags=--expose-gc bench/calendar_retained.ts
 // Results are dropped; only the cursors stay reachable.
 const { series, read, yearEnd, viewEnd } = await import("./calendar_workloads.ts");
 const gc = (globalThis as { gc?: () => void }).gc!;
