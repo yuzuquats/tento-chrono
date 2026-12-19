@@ -1,23 +1,27 @@
-# Chrono review brief
+# Chrono readiness review brief
 
-Review the development branch independently after the recent publication. Chrono serves
-calendar applications that need date arithmetic, partial dates, bounded
-occurrence expansion, and wall-clock conversion. TypeScript exports the core
-and explicit Google, Graph, dateutil, and rrule.js recurrence profiles. Review
-ordering, inclusivity, filters, exception and addition dates, and timezone
-resolution, including gaps, folds and explicit errors. Rust wraps chrono with
-partial dates and ranges. Rust and TypeScript exchange parsed partial-date
-values, including signed years and both padded and unpadded fields. Rust's Boa
-test harness exercises generated JavaScript alongside native code.
+Qualify the recently published Chrono library for interactive calendar import,
+wall-clock conversion across gaps and folds, recurrence expansion, seeking and
+scrolling, bounded generation with exact failures, and partial-date exchange.
+Exercise timed and all-day rules, exceptions, additions, cursor retries and
+identity across timezone lookups.
 
-The TypeScript contract covers Deno and browser or other JavaScript runtimes
-with the required Intl data. The Rust crate declares nightly for coroutines.
-Execute on Linux x86_64 and check browser-target bundling. Distinguish those
-results from runtime execution on browsers, other JavaScript engines and other
-operating systems. Exercise common recurrence-window queries, calendar and
-timezone conversion, small native operations and one larger expansion.
+The source scope includes the TypeScript root and five recurrence entry points
+(RFC 5545, Google, Graph, dateutil and rrule.js), native Rust date arithmetic and
+ranges, the unpublished Boa verification bindings, tests, docs, packaging and
+benchmark inputs. Preserve public import paths, dialect semantics, legacy
+parsing and Rust SemanticTime compatibility while qualifying opt-in strict
+exchange. Downstream application changes and the deployed benchmark site are
+outside the campaign.
 
-Each dimension needs a verified 9/10 and no blocker. Stop after the baseline
-plus at most three justified remediation rounds, or earlier if the target is met
-or evidence, scope or cost prevents a justified next round. Run representative
-local checks once per relevant state and share them across all five judges.
+Run locked qualification on Linux x86-64 with pinned Deno and Rust nightly.
+Check browser-target bundles and distinguish executed engine smoke from full
+suite coverage. Measure representative mixed calendar, single-series, cursor,
+dense rejection and long-history workloads against prospective budgets. Record
+the conditions that let results apply to the final revision.
+
+Require at least 9/10 in each of five independent reviews (quality,
+architecture, testing, folder structure and performance), with verification
+and no unresolved blocker. Use a shared scoped revision identity and up to
+three remediation rounds after baseline. Stop once each dimension passes or a
+specific evidence, scope or budget limit prevents another justified round.
