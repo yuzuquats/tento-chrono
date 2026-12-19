@@ -8,6 +8,7 @@ import { ICalendar } from "../chrono/recurrence/ical.ts";
 import { GoogleEventGenerator, RecurrenceComposition } from "../chrono/recurrence/recurrence.ts";
 import { NaiveDate } from "../chrono/naive-date.ts";
 import { TimezoneRegion } from "../chrono/timezone-region.ts";
+import { Weekday } from "../chrono/units/weekday.ts";
 import { Utc } from "../chrono/timezone.ts";
 import { installTimezoneLoader } from "./utils.deno.ts";
 
@@ -51,4 +52,26 @@ Deno.test("fromLines returns the parse error for lines that do not parse", async
   const result = await GoogleEventGenerator.fromLines(bad, start);
   assert(result.isErr);
   assertEquals(String(result.asErr()), String(parsed.asErr()));
+});
+
+Deno.test("rule-only windows honor inherited and non-enumerable weekday selectors", async () => {
+  const start = TimezoneRegion.UTC.toTz(Utc.parse("2026-01-05T09:00:00Z")!);
+  for (const inherited of [false, true]) {
+    const raw = (await ICalendar.Raw.parse([
+      "DTSTART:20260105T090000Z",
+      "RRULE:FREQ=DAILY;COUNT=2",
+    ])).exp();
+    const options = raw.rrule!.inner.options!;
+    const byday = [Weekday.MON];
+    if (inherited) {
+      Reflect.deleteProperty(options, "byday");
+      Object.setPrototypeOf(options, { byday });
+    } else {
+      Object.defineProperty(options, "byday", { value: byday, enumerable: false });
+    }
+    assertEquals(options.byday, byday);
+    const generator = new GoogleEventGenerator(raw, start, TimezoneRegion.UTC, RecurrenceComposition.RULE_ONLY);
+    const days = generator.generateUpToDate(NaiveDate.parse("2026-01-31"));
+    assertEquals(days.map((d) => d.ndt.date.day), [5, 12]);
+  }
 });

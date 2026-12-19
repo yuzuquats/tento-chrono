@@ -5,7 +5,6 @@ import { NaiveDate } from "../naive-date.ts";
 import { NaiveDateTime } from "../naive-datetime.ts";
 import { FixedOffset, Utc } from "../timezone.ts";
 import { TimezoneRegion } from "../timezone-region.ts";
-import { DateUnit } from "../units/date-unit.ts";
 import { YearMonthDay } from "../units/year-month-day.ts";
 import {
   calculateGoogleCalendarStartDate,
@@ -1211,22 +1210,6 @@ export function* generateUntilExcl(
     return;
   }
 
-  // One civil day per slot. The outer cursor still resolves wall clocks,
-  // removes exclusions and merges coincident instants after a timezone jump.
-  if (window != null && !excludeDates && !useGoogleCalendarBehavior && firstRuleDay == null &&
-    generationLimit == null && end == null && originalStartDate != null) {
-    const daily = countedDays(inner.rrule);
-    // Larger steps use epoch-day conversion. Keep its boundary checks on the general path.
-    if (daily != null && daily.step <= 365) {
-      for (const day of originalStartDate.succ(DateUnit.days(daily.step), daily.count)) {
-        const valid = day.assertValid();
-        while (valid.dse > window.endDse) yield null;
-        yield valid;
-      }
-      return;
-    }
-  }
-
   // Use the stateless function to calculate the generator start date
   const generatorStartDate = calculateGoogleCalendarStartDate(
     originalStartDate!,
@@ -1284,25 +1267,18 @@ export function* generateUntilExcl(
   );
 }
 
-function countedDays(rrule: RRule): { count: number; step: number } | undefined {
-  const { freq, options } = rrule.inner;
-  if (freq !== "daily") return;
-  const { count, interval, wkst: _weekStart, ...selectors } = options ?? {};
-  const step = interval ?? 1;
-  if (count == null || count <= 0 || !Number.isSafeInteger(count) || step <= 0 || !Number.isSafeInteger(step) ||
-    Object.values(selectors).some((value) => value != null)) return;
-  return { count, step };
-}
-
 /**
  * @internal A counted daily UTC rule with no selectors emits one instant per
  * step, in order, so an unbudgeted query can list them directly. Returns
  * undefined for any other rule.
  */
 export function plainDailyUtcRule(rrule: RRule, local: NaiveDateTime, through: NaiveDate): DateTime<Utc>[] | undefined {
-  const daily = countedDays(rrule);
-  if (daily == null) return;
-  const { count, step } = daily;
+  const { freq, options } = rrule.inner;
+  if (freq !== "daily") return;
+  const { count, interval, wkst: _weekStart, ...selectors } = options ?? {};
+  const step = interval ?? 1;
+  if (count == null || count <= 0 || !Number.isSafeInteger(count) || step <= 0 || !Number.isSafeInteger(step) ||
+    Object.values(selectors).some((value) => value != null)) return;
   const start = local.date;
   const length = Math.min(count, Math.floor((through.dse - start.dse) / step) + 1);
   const dates: DateTime<Utc>[] = [];
