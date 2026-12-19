@@ -141,3 +141,90 @@ identity and set-count fallbacks.
 
 For a new comparison, run `python3 bench/baseline_replay.py --help` and
 choose the CPU assignments for the machine running the benchmark.
+
+## JavaScript library gaps on December 18
+
+In the published `98811f2` C3 capture, Chrono met the fastest JS library
+on 110 of 118 timings, the leanest on 105 of 111 allocation measurements,
+and the lowest observed peak on both measured batches. The peer pool is
+Day.js, date-fns, ical.js, Luxon and rrule.js. Each metric picks its own
+peer. The browser built-ins and other runtimes have separate comparisons.
+Nine workloads missed at least one target. Five missed both.
+
+The following table reproduces the C3 figures and compares them with five
+fresh processes per metric on CPU 6 of the i7-12700K at `cda5e35`. Each cell gives
+Chrono / peer. The i7 replay uses 200 ms warm-up and medians of process
+means for time, with allocation measured separately. Compare competitors
+within a run because the host and warm-up differ.
+
+| Workload | Peer | C3 ns | C3 bytes | Warm ns | Warm bytes |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `civil.reject` | date-fns | 3,106 / 1,276 | 1,208 / 1,476 | 2,607 / 1,952 | 1,209 / 1,476 |
+| `instant.reject` | Day.js | 3,012 / 638 | 1,073 / 691 | 3,183 / 237 | 1,073 / 690 |
+| `clock.duration-build` | date-fns | 86 / 4.7 | 80 / 0 | 54 / 4.1 | 80 / 0 |
+| `clock.duration-add` | date-fns | 92 / 20 | 72 / 32 | 53 / 5.5 | 72 / 32 |
+| `instant.round` | date-fns | 658 / 1,454 | 489 / 464 | 283 / 951 | 451 / 464 |
+| `timezone.fold-range` | date-fns | 1,480 / 812 | 1,124 / 416 | 779 / 514 | 1,060 / 416 |
+| `timezone.get` | ical.js | 216 / 9.0 | 344 / 0 | 93 / 8.8 | 344 / 0 |
+| `timezone.parse-name` | ical.js | 13.5 / 8.9 | 0 / 0 | 19.7 / 14.9 | 0 / 0 |
+| `wire.ical-raw` | ical.js | 13,724 / 11,739 | 6,291 / 8,090 | 1,902 / 3,861 | 6,291 / 8,090 |
+
+`wire.ical-raw` parses a component asynchronously and round-trips its
+properties. The ical.js adapter reads and formats individual properties.
+Chrono led all five warm replay trials. A separate three-process check at
+`9a987c9` under load measured 10.44 / 10.33 µs with Chrono ahead twice.
+The timing depends on run conditions. The original seven other time losses
+persist in all five trials. They compare different operations.
+
+### Equal work on rotating inputs
+
+Four fresh processes per metric rotated adapter order on CPU 10. The probes
+in `bench/datetime_boundaries.ts` check outputs before timing. Use `deno bench`
+for time, or `deno run` with the allocation flags from `bench/peer_profile.ts`
+and arguments `<trial> --memory <group>...` for allocation. Both use UTC,
+`bench/peer.lock`, `--allow-env` and `--allow-read=tests/timezones`. The
+following figures use `fd8ea22` for the first eleven rows and `fbe690f` for
+the last two. Memory is bytes allocated per call, rounded to whole bytes.
+
+| Operation | Fastest JS library | ns, Chrono / peer | Leanest JS library | Bytes, Chrono / peer |
+| --- | --- | ---: | --- | ---: |
+| `NaiveDate.parseOpt` on invalid civil dates | date-fns | 60 / 932 | date-fns | 48 / 1,379 |
+| `DateTime.canParseRfc3339` on invalid clocks | Day.js | 47 / 423 | Day.js | 0 / 689 |
+| `Hms.toMs` | date-fns | 11.2 / 11.8 | date-fns | 0 / 0 |
+| Add two millisecond counts | date-fns | 16.2 / 17.3 | date-fns | 0 / 0 |
+| Build duration object | Luxon | 22 / 218 | Day.js | 40 / 928 |
+| Add to duration object | Day.js | 21 / 176 | Day.js | 40 / 512 |
+| Elapsed time across fall-back | date-fns | 13.6 / 167 | date-fns | 0 / 224 |
+| Project endpoints and return both offsets and elapsed time | Luxon | 1,584 / 11,509 | Luxon | 1,803 / 8,073 |
+| `TimezoneRegion.getLoaded` | ical.js | 13.0 / 14.8 | ical.js | 0 / 0 |
+| Await both registries | ical.js | 183 / 176 | ical.js | 344 / 344 |
+| Warm IANA validation | Luxon | 13.7 / 13.8 | Luxon | 0 / 0 |
+| Round the instant and format | date-fns | 447 / 1,274 | date-fns | 529 / 256 |
+| Whole-second UTC text | Luxon | 230 / 378 | date-fns | 208 / 208 |
+
+The scalar duration probes and awaited registry split their timing trials
+2–2. The awaited comparison wraps the synchronous ical.js registry in an
+async function. Timings on this shared host are noisy. The original reader
+APIs still return fresh errors with stacks. The new predicate at `9a987c9`
+shares the timestamp scanner and skips diagnostics for validity-only callers.
+`cda5e35` removes three unreachable negative checks after digit validation
+to stay within the existing eager bundle budget.
+
+Four alternating trials at `bb9a347` and `9a987c9` showed `instant.round`
+falling from 490 to 450 bytes by resolving the step directly. At `fbe690f`,
+the original row used 451 / 464 bytes and took 275 / 1,038 ns, ahead on
+both in four trials. For rotating dates, constructing the independent rounded
+instant alone cost about 272 bytes. Reusing 60 colon-prefixed strings for
+minutes and seconds reduced general rounding and formatting from 577 to
+529 bytes. It still exceeds date-fns by 273 bytes. Preserving independent
+mutable civil-date caches prevents a trivial same-day reference reuse.
+For callers who only need whole-second UTC text, flooring the clock and
+using the existing civil date reduced 256 to 208 bytes in the separate
+probe at `a60627a` and `fbe690f`. Flooring to a second never carries the day.
+
+The clean `fbe690f` export matched all 111 operation hashes at `bb9a347`,
+passed type checks, 105 doc tests and 11,913 suite tests with seven ignored.
+The formatter matched 259,200 strings spanning every second of a day. The
+new predicate agreed with the diagnostic reader on 54 acceptance cases.
+Run `TZ=UTC deno run --lock=bench/peer.lock --frozen --allow-read=tests/timezones bench/datetime_boundaries.ts 0`
+for the rotating-input timing checks. The final argument sets the trial number.
