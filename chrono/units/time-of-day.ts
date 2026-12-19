@@ -627,6 +627,13 @@ export namespace TimeOfDay {
   }
 }
 
+// Combine each separator with its field so varying clocks do not allocate
+// intermediate strings for the two colons on every call.
+const clockFields = Array.from({ length: 60 }, (_, n) => ":" + formatDigitPair(n));
+function clockField(n: number): string {
+  return clockFields[n] ?? ":" + formatDigitPair(n);
+}
+
 // A recurring appointment typically has the same clock on successive days.
 // Keep the text only, so callers retain independent TimeOfDay instances.
 let lastHour = NaN, lastMinute = NaN, lastSecond = NaN, lastMs = NaN;
@@ -634,7 +641,7 @@ let lastClock = "";
 
 function formatClock(hour: number, minute: number, second: number, ms: number): string {
   if (hour === lastHour && minute === lastMinute && second === lastSecond && ms === lastMs) return lastClock;
-  const base = `${formatDigitPair(hour)}:${formatDigitPair(minute)}:${formatDigitPair(second)}`;
+  const base = formatDigitPair(hour) + clockField(minute) + clockField(second);
   lastClock = ms > 0 ? `${base}.${String(ms).padStart(3, "0")}` : base;
   lastHour = hour;
   lastMinute = minute;
