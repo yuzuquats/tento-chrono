@@ -85,19 +85,25 @@ function dateField(value: number): string {
   return formatDigitPair(value);
 }
 
-// Consecutive dates usually share the same eight-character prefix. Keep
-// only the most recent one, independent of each date's mutable cache.
-let prefixYear = NaN;
-let prefixMonth = NaN;
-let monthPrefix = "";
+function yearText(year: number): string {
+  return year >= 0 && year < 1000 ? String(year).padStart(4, "0") : String(year);
+}
 
-function datePrefix(year: number, month: number): string {
-  if (year === prefixYear && month === prefixMonth) return monthPrefix;
-  const text = year >= 0 && year < 1000 ? String(year).padStart(4, "0") : String(year);
-  monthPrefix = `${text}-${dateField(month)}-`;
-  prefixYear = year;
-  prefixMonth = month;
-  return monthPrefix;
+// A calendar view often interleaves several months. Each month keeps its
+// most recent prefix and day text. No date object or caller cache is shared.
+const monthText = Array.from({ length: 12 }, () => ({ year: NaN, day: NaN, prefix: "", text: "" }));
+
+function dateText(year: number, month: number, day: number): string {
+  const slot = monthText[month - 1];
+  if (!slot) return `${yearText(year)}-${dateField(month)}-${dateField(day)}`;
+  if (slot.year === year && slot.day === day) return slot.text;
+  const prefix = slot.year === year ? slot.prefix : `${yearText(year)}-${dateField(month)}-`;
+  const text = prefix + dateField(day);
+  slot.year = year;
+  slot.day = day;
+  slot.prefix = prefix;
+  slot.text = text;
+  return text;
 }
 
 const civilStepLimit = 365;
@@ -480,13 +486,11 @@ class _YearMonthDay implements Ymd1Like {
 
   rfc3339(): string {
     if (this.cached.rfc3339 != null) return this.cached.rfc3339;
-    return (this.cached.rfc3339 = datePrefix(this.yr, this.month1) + dateField(this.day1));
+    return (this.cached.rfc3339 = dateText(this.yr, this.month1, this.day1));
   }
 
   ical(): string {
-    const year = this.yr;
-    const formattedYear = year >= 0 && year < 1000 ? String(year).padStart(4, "0") : String(year);
-    return formattedYear + formatDigitPair(this.mth) + formatDigitPair(this.day);
+    return yearText(this.yr) + formatDigitPair(this.mth) + formatDigitPair(this.day);
   }
 
   format(): string {

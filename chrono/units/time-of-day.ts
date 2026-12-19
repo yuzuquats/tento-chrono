@@ -573,18 +573,20 @@ function clockField(n: number): string {
   return clockFields[n] ?? ":" + formatDigitPair(n);
 }
 
-// A recurring appointment typically has the same clock on successive days.
-// Keep the text only, so callers retain independent TimeOfDay instances.
-let lastHour = NaN, lastMinute = NaN, lastSecond = NaN, lastMs = NaN;
-let lastClock = "";
+// Retain one formatted clock per hour for interleaved appointments. Compare
+// the individual fields so fractional milliseconds keep their usual spelling.
+const clocks = Array.from({ length: 24 }, () => ({ minute: NaN, second: NaN, ms: NaN, text: "" }));
 
 function formatClock(hour: number, minute: number, second: number, ms: number): string {
-  if (hour === lastHour && minute === lastMinute && second === lastSecond && ms === lastMs) return lastClock;
+  const slot = clocks[hour];
+  if (slot && slot.minute === minute && slot.second === second && slot.ms === ms) return slot.text;
   const base = formatDigitPair(hour) + clockField(minute) + clockField(second);
-  lastClock = ms > 0 ? `${base}.${String(ms).padStart(3, "0")}` : base;
-  lastHour = hour;
-  lastMinute = minute;
-  lastSecond = second;
-  lastMs = ms;
-  return lastClock;
+  const text = ms > 0 ? `${base}.${String(ms).padStart(3, "0")}` : base;
+  if (slot) {
+    slot.minute = minute;
+    slot.second = second;
+    slot.ms = ms;
+    slot.text = text;
+  }
+  return text;
 }

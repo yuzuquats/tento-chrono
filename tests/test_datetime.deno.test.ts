@@ -379,6 +379,27 @@ Deno.test({
   },
 });
 
+Deno.test("interleaved rounded instants keep independent dates and clock text", () => {
+  const source = new DateTime(naivedatetime(2024, 2, 29, 23, 59, 59, 999), Utc);
+  const first = source.nearest({ secs: 1 }, Math.floor);
+  const second = source.nearest({ secs: 1 }, Math.floor);
+  assert(first.date !== source.date && first.date !== second.date);
+  assert(first.date.ymd1 !== source.date.ymd1 && first.date.ymd1 !== second.date.ymd1);
+  first.date.cached.rfc3339 = "2000-01-01";
+  assertEquals(first.rfc3339(), "2000-01-01T23:59:59Z");
+  assertEquals(second.rfc3339(), "2024-02-29T23:59:59Z");
+  assertEquals(source.rfc3339(), "2024-02-29T23:59:59.999Z");
+  assertEquals(source.nearest({ secs: 1 }).rfc3339(), "2024-03-01T00:00:00Z");
+
+  // Exercise a different year in the same month, then replace each clock field.
+  for (const iso of [
+    "2020-02-29T23:59:59.999Z", "2024-02-29T23:59:59.999Z", "2024-02-28T23:59:59.999Z",
+    "2024-02-28T23:58:59.999Z", "2024-02-28T23:58:01.999Z", "2024-02-28T23:58:01.001Z",
+  ]) {
+    assertEquals(DateTime.fromMse(Date.parse(iso) as MsSinceEpoch, Utc).rfc3339(), iso);
+  }
+});
+
 Deno.test({
   name: "datetime/formatting",
   fn() {
