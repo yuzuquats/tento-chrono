@@ -92,11 +92,21 @@ export function weekYearOf(date: NaiveDate, wkst: Weekday): number {
 export namespace YearMonthDayFilter {
   type Filter = YearMonthDayFilter;
 
-  /** Each period's own day. One function, so a caller can recognise it. */
-  const IDENTITY: Filter = ([nd]) => _identity(nd);
+  /** Every filter `identity` made; a caller can change one it holds
+   * without changing another caller's. */
+  const IDENTITIES = new WeakSet<Filter>();
 
   export function identity(): Filter {
-    return IDENTITY;
+    const filter: Filter = ([nd]) => _identity(nd);
+    IDENTITIES.add(filter);
+    return filter;
+  }
+
+  /** @internal Whether `filter` is one `identity` made, still without a
+   * property that changes how a composition reads it. */
+  export function isIdentity(filter: unknown): boolean {
+    return typeof filter === "function" && IDENTITIES.has(filter as Filter) &&
+      Reflect.ownKeys(filter).every((key) => key === "length" || key === "name");
   }
 
   function* _identity(

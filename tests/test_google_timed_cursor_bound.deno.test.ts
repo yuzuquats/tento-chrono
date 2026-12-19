@@ -16,6 +16,7 @@ import { type Tzname, Utc } from "../chrono/timezone.ts";
 import { RRule } from "../chrono/recurrence/rrule.ts";
 import { Weekday } from "../chrono/units/weekday.ts";
 import { DateUnit } from "../chrono/units/date-unit.ts";
+import { Month } from "../chrono/units/month.ts";
 import { readGoogle } from "./recurrence-readers.deno.ts";
 import { GOOGLE_CONTINUOUS_CALENDAR } from "../chrono/recurrence/google-julian-calendar.ts";
 import { random32 } from "./fuzz/random.deno.ts";
@@ -967,6 +968,51 @@ Deno.test("the hint gives way to rule options a walk copies when copying them th
   } finally {
     delete (options as Record<string, unknown>).annotation;
   }
+});
+
+Deno.test("the hint gives way to a zone whose later offsets a callback supplies", async () => {
+  // The zone gate reads the transitions a region lists; a callback's
+  // offsets for later years are read only by the walk that reaches them.
+  const base = new TimezoneRegion("UTC" as Tzname, []);
+  const zone = TimezoneRegion.withFutureRecurrence(base, 2026, () => []);
+  const at = zone.toTz(Utc.parse("2026-01-05T09:00:00Z")!);
+  assertEquals(canSeekZone(at, base), true);
+  assertEquals(canSeekZone(at, zone), false);
+  const raw = (await ICalendar.Raw.parse(["DTSTART:20260105T090000Z", "RRULE:FREQ=DAILY;COUNT=18"])).exp();
+  const { full, bounded } = await hinted(raw, "2026-01-05T09:00:00Z", zone, "2026-01-19", "2026-01-31");
+  assertEquals(full, ["2026-01-19T09:00:00Z", "2026-01-20T09:00:00Z", "2026-01-21T09:00:00Z", "2026-01-22T09:00:00Z"]);
+  assertEquals(bounded, full);
+});
+
+Deno.test("an identity filter one caller marks leaves every other composition as it was", () => {
+  const marked = NaiveDate.Filter.identity();
+  Object.assign(marked, { restrict: () => function* () {} });
+  const january = NaiveDate.Filter.compose([NaiveDate.Filter.byMonthOfYear([Month.JAN]), NaiveDate.Filter.identity()]);
+  const day = NaiveDate.parse("2026-01-05");
+  assertEquals([...january([day, "day"])].map(([at]) => String(at)), ["2026-01-05"]);
+});
+
+Deno.test("a read of a query-stopped series answers its explicit dates as one read through the same day", async () => {
+  // A trial past the query stop ends the rule and every explicit date
+  // after the stop, so a read that stops between them must not merge one.
+  const raw = (await ICalendar.Raw.parse([
+    "DTSTART:20260105T090000Z",
+    "RRULE:FREQ=WEEKLY",
+    "RDATE:20260108T090000Z",
+  ])).exp();
+  const at = TimezoneRegion.UTC.toTz(Utc.parse("2026-01-05T09:00:00Z")!);
+  const composition = { ...RecurrenceComposition.GOOGLE, googleQueryStopAfter: Utc.parse("2026-01-06T00:00:00Z")!.mse };
+  const generator = () => new GoogleEventGenerator(raw, at, TimezoneRegion.UTC, composition);
+  const once = generator().generateUpToDate(NaiveDate.parse("2026-01-15")).map(String);
+  assertEquals(once, ["2026-01-05T09:00:00Z"]);
+  // Each read answers the instances after the previous one.
+  const stepped = generator();
+  const steps = [
+    ...stepped.generateUpToDate(NaiveDate.parse("2026-01-09")),
+    ...stepped.generateUpToDate(NaiveDate.parse("2026-01-15")),
+  ];
+  assertEquals(steps.map(String), once);
+  assertEquals(generator().generateUpToDate(NaiveDate.parse("2026-01-09")).map(String), once);
 });
 
 // These negative checks fail if adding an unclassified option silently

@@ -281,6 +281,15 @@ export class TimezoneRegion {
     return view;
   }
 
+  /** @internal Whether every offset the region can read is one its
+   * transitions list or the platform's zone data gives, each under a day.
+   * A provider's offsets for later years are read only by the walk that
+   * reaches them. */
+  get offsetsListed(): boolean {
+    const recurrence = this.#recurrenceWindows;
+    return recurrence == null || recurrence.platform === true;
+  }
+
   #recurrenceWindow(start: number, end: number): TimezoneRegion | undefined {
     const recurrence = this.#recurrenceWindows;
     if (
