@@ -131,6 +131,17 @@ Deno.test("civil range arrays retain the start and cache each endpoint conventio
   }
 });
 
+Deno.test("civil ranges honor instance overrides relative to the start", () => {
+  for (const method of ["addDays", "addDaysOpt"] as const) {
+    const start = naivedate(2024, 1, 1);
+    const add = start[method].bind(start);
+    Object.defineProperty(start, method, { value: (days: number) => add(2 * days) });
+    const range = new NaiveDate.Range(start, naivedate(2024, 1, 4));
+    assertEquals(range.iter().map((date) => date.day), [1, 3, 5]);
+    assertEquals(range.rangeInclusive().map((date) => date.day), [1, 3, 5, 7]);
+  }
+});
+
 Deno.test("bounded day ranges match an explicit identity filter", () => {
   let seed = 113;
   function pick(n: number) {
