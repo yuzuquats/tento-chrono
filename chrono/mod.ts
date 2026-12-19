@@ -2,6 +2,7 @@ export * from "./result.ts";
 export * from "./range.ts";
 
 export * from "./units/mod.ts";
+export { parsePartialDateWire } from "./units/partial-date-wire.ts";
 export * from "./secondary-calendars/mod.ts";
 
 export * from "./time.ts";

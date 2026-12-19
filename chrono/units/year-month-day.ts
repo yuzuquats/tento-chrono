@@ -688,7 +688,7 @@ export namespace YearMonthDay {
     if (Number.isNaN(mth)) return erm(`parse/mth: ${month1}`);
 
     const day = Number.parseInt(day1);
-    if (Number.isNaN(day)) return erm(`parse/day: ${day}`);
+    if (Number.isNaN(day)) return erm(`parse/day: ${day1}`);
 
     return YearMonthDay.fromYmd1(yr, mth, day);
   }

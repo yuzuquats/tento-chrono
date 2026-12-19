@@ -20,6 +20,8 @@ include = [
   "/examples/*.rs",
   "/tests/test_critical_audit.rs",
   "/tests/test_signed_date_boundaries.rs",
+  "/tests/test_partial_wire.rs",
+  "/tests/fixtures/partial-date-wire.json",
 ]
 
 [features]

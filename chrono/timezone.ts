@@ -6,6 +6,7 @@ import { Epoch } from "./units/epoch.ts";
 import { MsSinceEpoch, Sign } from "./units/units.ts";
 import { TentoMath } from "./utils.ts";
 import type { Option } from "./option.ts";
+import { TimezoneCache } from "./timezone-cache.ts";
 import { linkCycleAlias } from "./cycle-alias.ts";
 
 export type Tzname = string & { type: "iana-timezone-name" }; // "America/New_York", "UTC"
@@ -91,11 +92,7 @@ export interface LogicalTimezone<Id extends string = any> {
 }
 
 export namespace LogicalTimezone {
-  const timezoneCache: Map<string, LogicalTimezone<FixedOffset>> = new Map();
-  const namelessTimezones: Map<
-    Tzabbr,
-    LogicalTimezone<FixedOffset>
-  > = new Map();
+  const timezoneCache = new TimezoneCache<string, LogicalTimezone<FixedOffset>>(1024);
 
   // "Z", "-07:00", "-08:00", etc
   export function parse(
@@ -105,24 +102,13 @@ export namespace LogicalTimezone {
   ): LogicalTimezone<FixedOffset> {
     if (tz === "Z" || tz === "z") return Utc;
 
-    if (tzabbr) {
-      const key = `${tz}$n:${tzname ?? ""}$abbr:${tzabbr}`;
-      let cached = timezoneCache.get(key);
-      if (cached) return cached;
-      cached = uncachedParse(tz, tzname, tzabbr);
-      timezoneCache.set(key, cached);
-      return cached;
-    }
-
-    if (!tzname && !tzabbr) {
-      let cached = namelessTimezones.get(tz);
-      if (cached) return cached;
-      cached = uncachedParse(tz);
-      namelessTimezones.set(tz, cached);
-      return cached;
-    }
-
-    return uncachedParse(tz, tzname, tzabbr);
+    if (tzname && !tzabbr) return uncachedParse(tz, tzname, tzabbr);
+    const key = tzabbr ? `l:${tz}$n:${tzname ?? ""}$abbr:${tzabbr}` : `n:${tz}`;
+    const hit = timezoneCache.get(key);
+    if (hit) return hit;
+    const value = tzabbr ? uncachedParse(tz, tzname, tzabbr) : uncachedParse(tz);
+    timezoneCache.remember(key, value);
+    return value;
   }
 
   function uncachedParse(

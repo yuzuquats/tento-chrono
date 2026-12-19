@@ -57,7 +57,14 @@ assertEquals(winter.toString(), "2024-01-15T09:00:00-05:00");
 
 To use other zone data (your own files or server, pinned to a tzdata
 version), install a loader with `TimezoneRegion.setLoader`; see
-`TimezoneRegion.Loader`.
+`TimezoneRegion.Loader`. The served loader can use pre-1970 transitions from
+the supplied table. Its platform mismatch check samples modern offsets;
+different tzdb builds can disagree about historical offsets before 1970.
+
+On runtimes with weak references, each region keeps up to 512 recent days per
+wall-clock resolver cache, and fixed-offset parsing keeps up to 1,024 recent
+interned offsets. Live date values can still share evicted timezone objects.
+Runtimes without weak references retain interned objects to preserve identity.
 
 ### Examples
 
@@ -96,8 +103,18 @@ assert_eq!(dec.succ().to_string(), "2025-01");
 
 Partial dates have the same text form on both sides (`y-`, `ym-`, `yw-`,
 `ymd-`), except that Rust writes months, weeks and days zero-padded
-(`ym-2024-02`) and TypeScript does not (`ym-2024-2`). Each side parses
-either form, so compare parsed values rather than strings.
+(`ym-2024-02`) and TypeScript does not (`ym-2024-2`). For exchange, use
+`parsePartialDateWire(text)` in TypeScript and `PartialDate::parse(text)`
+(or deserialization) in Rust. Both accept either spelling, including signed
+years and year zero, and require a real Gregorian period or ISO week. Compare
+parsed values rather than strings. The first day must fit Rust chrono's
+calendar, from −262143-01-01 through +262142-12-31. The end is ordinarily
+exclusive and stops at chrono's last day when the following bound is outside
+that range.
+
+TypeScript's `PartialDate.parse` and `PartialDate.parseOptional` keep their
+permissive cell-text grammar. Use the strict reader when a successful parse must
+have usable bounds or a value that can be sent to Rust.
 
 The crate needs a nightly toolchain (it uses coroutines); `rust-toolchain.toml`
 pins one.

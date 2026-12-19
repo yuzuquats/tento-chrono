@@ -229,35 +229,56 @@ impl PartialDate {
   /// padding optional); refuses one that names no real day (`ym-2024-13`,
   /// `yw-2021-53`).
   pub fn parse(s: &str) -> anyhow::Result<PartialDate> {
-    Self::parse_fields(s)?.checked()
+    Self::parse_fields(s)
+      .and_then(Self::checked)
+      .map_err(|error| anyhow!("partial date {s:?}: {error:#}"))
   }
 
   /// `self` when it names a real day (`start` answers), an error otherwise.
   fn checked(self) -> anyhow::Result<PartialDate> {
     match self.start() {
       Some(_) => Ok(self),
-      None => Err(anyhow!("{self} is not a real date")),
+      None => Err(match self {
+        PartialDate::Y(yr) | PartialDate::Ym(YearMonth { yr, .. })
+          if NaiveDate::from_ymd_opt(yr, 1, 1).is_none() =>
+        {
+          anyhow!("year {yr} is outside the native calendar range")
+        }
+        PartialDate::Ym(YearMonth { mth1, .. }) => anyhow!("month {mth1} must be 1..=12"),
+        PartialDate::Yw { yr, week } => {
+          anyhow!("week {week} has no representable Monday in ISO year {yr}")
+        }
+        _ => unreachable!("a NaiveDate is always valid"),
+      }),
     }
   }
 
   fn parse_fields(s: &str) -> anyhow::Result<PartialDate> {
     let (kind, fields) = s
       .split_once('-')
-      .ok_or_else(|| anyhow!("Missing partial-date fields"))?;
+      .ok_or_else(|| anyhow!("missing partial-date prefix or fields"))?;
     match kind {
       "y" => fields
         .parse::<i32>()
         .map(PartialDate::Y)
         .context("Year Invalid"),
-      "ym" => YearMonth::parse(fields).map(PartialDate::Ym),
+      "ym" => YearMonth::parse(fields)
+        .map(PartialDate::Ym)
+        .context("expected year and month"),
       "ymd" => {
         let (year_month, day) = fields
           .rsplit_once('-')
-          .ok_or_else(|| anyhow!("Day Invalid"))?;
-        let ym = YearMonth::parse(year_month)?;
+          .ok_or_else(|| anyhow!("expected year, month, and day"))?;
+        let ym = YearMonth::parse(year_month).context("expected year, month, and day")?;
         let day = day.parse::<u32>().context("Day Invalid")?;
         NaiveDate::from_ymd_opt(ym.yr, ym.mth1, day)
-          .ok_or_else(|| anyhow!("invalid date"))
+          .ok_or_else(|| {
+            if NaiveDate::from_ymd_opt(ym.yr, 1, 1).is_none() {
+              anyhow!("year {} is outside the native calendar range", ym.yr)
+            } else {
+              anyhow!("day {day} does not occur in year {} month {}", ym.yr, ym.mth1)
+            }
+          })
           .map(PartialDate::Ymd)
       }
       "yw" => {
@@ -269,7 +290,7 @@ impl PartialDate {
         Ok(PartialDate::Yw { yr, week })
       }
       _ => Err(anyhow!(
-        "Invalid type, expected one of (y, ym, ymd, yw), found: {kind}"
+        "invalid prefix {kind:?}; expected y, ym, ymd, or yw"
       )),
     }
   }
@@ -288,17 +309,18 @@ impl PartialDate {
       return PartialDate::Yw { yr, week }.checked();
     }
     if let Some(day) = day {
-      let mth1 = mth1.ok_or_else(|| anyhow!("no month"))?;
-      let nd = NaiveDate::from_ymd_opt(yr, mth1 as u32, day as u32)
-        .ok_or_else(|| anyhow!("ymd not valid"))?;
+      let month = mth1.ok_or_else(|| anyhow!("month missing for year {yr}, day {day}"))?;
+      let invalid = || anyhow!("invalid calendar date: year {yr}, month {month}, day {day}");
+      let month = u32::try_from(month).map_err(|_| invalid())?;
+      let day = u32::try_from(day).map_err(|_| invalid())?;
+      let nd = NaiveDate::from_ymd_opt(yr, month, day).ok_or_else(invalid)?;
       return Ok(PartialDate::Ymd(nd));
     }
     if let Some(mth1) = mth1 {
-      return PartialDate::Ym(YearMonth {
-        yr,
-        mth1: mth1 as u32,
-      })
-      .checked();
+      if !(1..=12).contains(&mth1) {
+        return Err(anyhow!("month {mth1} must be 1..=12 for year {yr}"));
+      }
+      return PartialDate::Ym(YearMonth { yr, mth1: mth1 as u32 }).checked();
     }
     PartialDate::Y(yr).checked()
   }

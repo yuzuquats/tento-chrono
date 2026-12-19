@@ -11,6 +11,7 @@ import {
   Tzname,
   Utc,
 } from "./timezone.ts";
+import { TimezoneCache } from "./timezone-cache.ts";
 import { Time } from "./time.ts";
 import { PlatformZone } from "./timezone-platform.ts";
 import { Epoch } from "./units/epoch.ts";
@@ -85,6 +86,7 @@ const platformRecurrenceViews = new WeakMap<TimezoneRegion, Map<number, Timezone
 const platformRecurrenceSources = new WeakMap<TimezoneRegion, TimezoneRegion>();
 const PLATFORM_YEAR_PADDING_MS = 4 * Time.MS_PER_DAY;
 const PLATFORM_YEAR_CACHE_SIZE = 8;
+const WALL_CLOCK_CACHE_DAYS = 512;
 
 function platformTransitions(
   name: Tzname,
@@ -603,8 +605,8 @@ export class TimezoneRegion {
   }
 
   // Cache the offset for civil days with no offset change.
-  private _wallClockTzCache = new Map<number, LogicalTimezone<any>>();
-  private _rfc5545WallClockTzCache = new Map<number, LogicalTimezone<any>>();
+  #wallClockTzCache = new TimezoneCache<number, LogicalTimezone<any>>(WALL_CLOCK_CACHE_DAYS);
+  #rfc5545WallClockTzCache = new TimezoneCache<number, LogicalTimezone<any>>(WALL_CLOCK_CACHE_DAYS);
 
   /**
    * Resolve a wall-clock NaiveDateTime according to RFC 5545 §3.3.5 and
@@ -642,7 +644,7 @@ export class TimezoneRegion {
     notBeforeMse = -Infinity,
   ): DateTime<FixedOffset> {
     const dse = ndt.date.dse;
-    const cached = this._rfc5545WallClockTzCache.get(dse);
+    const cached = this.#rfc5545WallClockTzCache.get(dse);
     if (cached) return ndt.withTz(cached);
 
     const dayStartMse = ndt.date.assertValid().mse;
@@ -656,12 +658,13 @@ export class TimezoneRegion {
 
     if (transitions.length === 0) {
       const tz = this.tzAtMse(ndt.mse);
-      this._rfc5545WallClockTzCache.set(dse, tz);
+      const stable = tz === Utc || tz === this.#calendarInitialTimezone || tz === this.transitions[0]?.before.time.tz;
+      this.#rfc5545WallClockTzCache.remember(dse, tz, stable);
       return ndt.withTz(tz);
     }
 
     const wallMse = ndt.mse;
-    let resolved: LogicalTimezone<any> = this.asAsked(transitions[0]!.before.time.tz);
+    let resolved = transitions[0]!.before.time.tz;
     let hasTransitionOnDay = false;
     let intervalStart = -Infinity;
     let intervalZone = resolved;
@@ -688,7 +691,7 @@ export class TimezoneRegion {
           gapZone = intervalZone;
         }
         intervalStart = tr.before.mse;
-        intervalZone = this.asAsked(tr.after.time.tz);
+        intervalZone = tr.after.time.tz;
       }
       let cutoff = cutoffWall;
       if (useDateutilCutoffs && afterWall > beforeWall) {
@@ -701,7 +704,7 @@ export class TimezoneRegion {
         }
       }
       if (cutoff <= wallMse) {
-        resolved = this.asAsked(tr.after.time.tz);
+        resolved = tr.after.time.tz;
       }
     }
 
@@ -713,10 +716,11 @@ export class TimezoneRegion {
       }
       resolved = preferredMatch ?? firstMatch ?? gapZone ?? resolved;
     }
+    const requested = this.asAsked(resolved);
     if (!hasTransitionOnDay) {
-      this._rfc5545WallClockTzCache.set(dse, resolved);
+      this.#rfc5545WallClockTzCache.remember(dse, requested, requested === resolved);
     }
-    return ndt.withTz(resolved);
+    return ndt.withTz(requested);
   }
 
   /**
@@ -726,7 +730,7 @@ export class TimezoneRegion {
     // Keep the UTC region's existing fixed-offset representation.
     if (this === TimezoneRegion.UTC) return ndt.withTz(this.tzAtMse(ndt.mse));
     const dse = ndt.date.dse;
-    const cached = this._wallClockTzCache.get(dse);
+    const cached = this.#wallClockTzCache.get(dse);
     if (cached) return ndt.withTz(cached);
 
     const dayStart = dse * Time.MS_PER_DAY;
@@ -747,9 +751,9 @@ export class TimezoneRegion {
       if (cutoff <= ndt.mse) resolved = transition.after.time.tz;
     }
 
-    resolved = this.asAsked(resolved);
-    if (!changesOnDay) this._wallClockTzCache.set(dse, resolved);
-    return ndt.withTz(resolved);
+    const requested = this.asAsked(resolved);
+    if (!changesOnDay) this.#wallClockTzCache.remember(dse, requested, requested === resolved);
+    return ndt.withTz(requested);
   }
 
   /**
@@ -1555,10 +1559,9 @@ export namespace TimezoneRegion {
   const HALF_YEAR_MS = 182 * 86_400_000;
 
   /**
-   * The last transition is checked from 1970 on only: before 1968,
-   * `DateTime.fromRfc3339` puts a served transition a day early, so a check
-   * there would rebuild most zones for a parse defect no 2026 viewer sees
-   * (found 2026-10-07, not fixed here).
+   * Before 1970, platform and served tzdb builds can legitimately disagree
+   * on which locations share an offset history. Keep the served historical
+   * data when the modern sample points agree.
    */
   const LAST_TRANSITION_CHECKED_FROM_MS = Date.UTC(1970, 0, 1);
 
