@@ -472,23 +472,40 @@ Deno.test("the hint reads no option the generator does not know", async () => {
   assertEquals(bounded, full);
 });
 
-Deno.test("one generator reads each rule option once, so the hint and the walk see the same rule", async () => {
-  // The first read of BYDAY finds none and later reads find Mondays: the
-  // generator must expand the rule its gate judged.
+Deno.test("the hint gives way to an option the walk never reads when reading it throws", async () => {
+  // Only a library clock reads its reference calendar.
   const raw = await withOptions(["DTSTART:20260105T090000Z", "RRULE:FREQ=DAILY;COUNT=10"], {});
-  let reads = 0;
-  Object.defineProperty(raw.rrule!.inner.options!, "byday", {
-    get: () => reads++ === 0 ? undefined : [Weekday.MON],
-    enumerable: true,
+  Object.defineProperty(raw.rrule!.inner.options!, "referenceCalendar", {
+    get: () => {
+      throw new Error("referenceCalendar read");
+    },
+    enumerable: false,
   });
-  const at = TimezoneRegion.UTC.toTz(Utc.parse("2026-01-05T09:00:00Z")!);
-  const bounded = new GoogleEventGenerator(
-    raw, at, TimezoneRegion.UTC, undefined, undefined, undefined, false, NaiveDate.parse("2026-01-12"),
-  ).generateUpToDate(NaiveDate.parse("2026-01-31"))
-    .filter((instance) => instance.toUtc().date.dse >= NaiveDate.parse("2026-01-12").dse)
-    .map(String);
-  assertEquals(reads, 1);
-  assertEquals(bounded, ["2026-01-12T09:00:00Z", "2026-01-13T09:00:00Z", "2026-01-14T09:00:00Z"]);
+  const { full, bounded } = await hinted(raw, "2026-01-05T09:00:00Z", TimezoneRegion.UTC, "2026-01-12", "2026-01-14");
+  assertEquals(full, ["2026-01-12T09:00:00Z", "2026-01-13T09:00:00Z", "2026-01-14T09:00:00Z"]);
+  assertEquals(bounded, full);
+});
+
+Deno.test("the generator reads explicit dates a caller hides from listings", async () => {
+  const parsed = (await ICalendar.Raw.parse([
+    "DTSTART:20260105T090000Z",
+    "RRULE:FREQ=DAILY;COUNT=4",
+    "EXDATE:20260106T090000Z",
+    "RDATE:20260130T090000Z",
+  ])).exp();
+  const lines = { ...parsed.lines };
+  for (const key of ["exdate", "rdate"] as const) {
+    Object.defineProperty(lines, key, { value: parsed.lines[key], enumerable: false });
+  }
+  const raw = new ICalendar.Raw(lines, parsed.order);
+  const { full, bounded } = await hinted(raw, "2026-01-05T09:00:00Z", TimezoneRegion.UTC, "2026-01-05", "2026-01-31");
+  assertEquals(full, [
+    "2026-01-05T09:00:00Z",
+    "2026-01-07T09:00:00Z",
+    "2026-01-08T09:00:00Z",
+    "2026-01-30T09:00:00Z",
+  ]);
+  assertEquals(bounded, full);
 });
 
 // These negative checks fail if adding an unclassified option silently

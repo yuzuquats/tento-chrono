@@ -33,6 +33,8 @@ export namespace RRuleLike {
 
 export interface RRuleLike {
   freq: Frequency;
+  /** Read by name, as often as a walk needs: every read must return the
+   * same value while a generator built on the rule is in use. */
   options?: Optional<{
     wkst: Weekday;
     interval: number;
