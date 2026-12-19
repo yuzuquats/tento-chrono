@@ -331,20 +331,56 @@ add(
 const floorSecond = (ms: number) => Math.floor(ms / 1000) * 1000;
 const wholeSecondIso = (ms: number) =>
   new Date(ms).toISOString().slice(0, -5) + "Z";
-add(
-  "prepared UTC round and format",
-  epochs.map((ms) => wholeSecondIso(floorSecond(ms))),
-  {
-    Chrono: (i) => preparedInstants[i].nearest(roundStep, Math.floor).rfc3339(),
-    "Date / Intl": (i) => wholeSecondIso(floorSecond(epochs[i])),
-    "date-fns": (i) =>
-      canonicalIso(startOfSecond(nativeInstants[i]).toISOString()),
-    Temporal: (i) =>
-      temporalInstants[i].round({
-        smallestUnit: "second",
-        roundingMode: "floor",
-      }).toString(),
-  },
+// Check typed results by epoch outside the measured loop. Measure the same
+// inputs with formatting separately, including a stream that changes days.
+function roundingCases(
+  times: number[],
+  instants: DateTime<Utc>[],
+  dates: Date[],
+  temporal: Temporal.Instant[],
+  suffix: string,
+) {
+  const chronoRound = (i: number) => instants[i].nearest(roundStep, Math.floor);
+  const temporalRound = (i: number) =>
+    temporal[i].round({ smallestUnit: "second", roundingMode: "floor" });
+  add(
+    `prepared UTC round to a typed instant${suffix}`,
+    times.map(floorSecond),
+    {
+      Chrono: chronoRound,
+      "Date / Intl": (i) => new Date(floorSecond(dates[i].getTime())),
+      "date-fns": (i) => startOfSecond(dates[i]),
+      Temporal: temporalRound,
+    },
+    (result) => {
+      if (result instanceof DateTime) return result.mse;
+      if (result instanceof Date) return result.getTime();
+      if (result instanceof Temporal.Instant) return result.epochMilliseconds;
+      throw new TypeError("Expected a typed instant");
+    },
+  );
+  add(
+    `prepared UTC round and format${suffix}`,
+    times.map((ms) => wholeSecondIso(floorSecond(ms))),
+    {
+      Chrono: (i) => chronoRound(i).rfc3339(),
+      "Date / Intl": (i) => wholeSecondIso(floorSecond(times[i])),
+      "date-fns": (i) => canonicalIso(startOfSecond(dates[i]).toISOString()),
+      Temporal: (i) => temporalRound(i).toString(),
+    },
+  );
+}
+roundingCases(epochs, preparedInstants, nativeInstants, temporalInstants, "");
+const dailyEpochs = Array.from(
+  { length: 512 },
+  (_, i) => Date.UTC(2024, 0, i + 1, 9, 17, 41, 123),
+);
+roundingCases(
+  dailyEpochs,
+  dailyEpochs.map((ms) => DateTime.fromMse(ms as DateTime["mse"], Utc)),
+  dailyEpochs.map((ms) => new Date(ms)),
+  dailyEpochs.map(Temporal.Instant.fromEpochMilliseconds),
+  ", 512 days",
 );
 
 // When the caller only needs text, flooring to a second cannot carry into

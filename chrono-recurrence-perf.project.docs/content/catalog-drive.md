@@ -279,3 +279,30 @@ type checks, 105 doc tests and 11,918 suite tests passed with seven ignored.
 All 111 operation hashes matched `bb9a347`. Differential checks covered
 25,344 weekly selections, 259,200 clock strings, partial inputs, duration
 formatting, unchecked dates and 60,003 rounded instants.
+
+## UTC rounding before formatting · December 19, 2026
+
+`bench/datetime_boundaries.ts` checks the epoch of each typed result before
+measurement. It then measures returning the rounded object and returning
+formatted text separately. Both use four prepared instants around the Unix
+epoch and leap day, then 512 consecutive UTC days at 09:17:41.123 starting
+January 1, 2024. Changing days exercises the date cache while the time of
+day stays fixed.
+
+Median allocated bytes per call on an i7-12700K, rotating engine order
+across four fresh allocation processes, with the library at `bebbc4c`.
+
+| Result | Inputs | Chrono | date-fns | Date / Intl | Temporal |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Typed instant | 4 | 279 | 104 | 104 | 88 |
+| Typed instant | 512 | 272 | 112 | 112 | 88 |
+| Formatted text | 4 | 369 | 256 | 208 | 192 |
+| Formatted text | 512 | 402 | 264 | 216 | 192 |
+
+All engines passed the value checks. The four separate timing processes
+showed large swings across engines, so this study reports allocations only.
+The extra allocation is already present when returning a typed instant.
+Rounding keeps an independent civil date and mutable cache for each result.
+The eight TypeScript fixture notes in the benchmark page explain input
+preparation, validation, duration arithmetic and timezone handling. These
+focused checks sit outside the ranked catalog.
