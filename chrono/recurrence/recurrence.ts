@@ -800,25 +800,23 @@ export function seekHint<T>(decide: () => Option<T>): T | undefined {
 }
 
 
-/** Each option's value, read by name, or undefined when a read throws:
- * the walk may never read that option, so the gate keeps the full walk
- * rather than fail where the walk would not. */
-function ruleOptionEntries(options: object): Option<[RuleOptionKey, unknown][]> {
+/** Whether the generator can skip whole periods and still reproduce the
+ * suffix, including the number of COUNT slots left at the new period. The
+ * gate reads options and bounds the walk may never read, so a read that
+ * throws keeps the full walk rather than fail where the walk would not. */
+export function canSeekRulePeriods(raw: ICalendar.Raw): boolean {
   try {
-    return RULE_OPTION_KEYS.map((key) => [key, (options as Record<string, unknown>)[key]]);
+    return rulePeriodsSeekable(raw);
   } catch {
-    return undefined;
+    return false;
   }
 }
 
-/** Whether the generator can skip whole periods and still reproduce the
- * suffix, including the number of COUNT slots left at the new period. */
-export function canSeekRulePeriods(raw: ICalendar.Raw): boolean {
+function rulePeriodsSeekable(raw: ICalendar.Raw): boolean {
   const rule = raw.rrule?.inner;
   if (rule == null) return true;
   const options = rule.options ?? {};
-  const entries = ruleOptionEntries(options);
-  if (entries == null) return false;
+  const entries = RULE_OPTION_KEYS.map((key) => [key, (options as Record<string, unknown>)[key]] as const);
   const interval = options.interval ?? 1;
   if (options.count != null) {
     // A bound daily or weekly rule without selectors consumes exactly one

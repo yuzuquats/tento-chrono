@@ -2,7 +2,7 @@ import { assertEquals, assertThrows } from "@std/assert";
 import { NaiveDate } from "../chrono/naive-date.ts";
 import { RecurrenceExpansionLimitError } from "../chrono/recurrence/generation-limit.ts";
 import { ICalendar } from "../chrono/recurrence/ical.ts";
-import { GoogleEventGenerator, RecurrenceComposition, type UnclassifiedSeekComposition, type UnownedDialectOption } from "../chrono/recurrence/recurrence.ts";
+import { canSeekRulePeriods, GoogleEventGenerator, RecurrenceComposition, type UnclassifiedSeekComposition, type UnownedDialectOption } from "../chrono/recurrence/recurrence.ts";
 import { TimezoneRegion } from "../chrono/timezone-region.ts";
 import { type Tzname, Utc } from "../chrono/timezone.ts";
 import { RRule } from "../chrono/recurrence/rrule.ts";
@@ -485,6 +485,26 @@ Deno.test("the hint gives way to an option the walk never reads when reading it 
   assertEquals(full, ["2026-01-12T09:00:00Z", "2026-01-13T09:00:00Z", "2026-01-14T09:00:00Z"]);
   assertEquals(bounded, full);
 });
+
+for (const rule of ["RRULE:FREQ=DAILY;COUNT=10", "RRULE:FREQ=DAILY"]) {
+  Deno.test(`the hint gives way to a calendar bound the walk never reads when reading it throws (${rule})`, async () => {
+    // A continuous calendar keeps dates on their true days, so the walk
+    // never asks how far it shifts them; only the seek's lookbehind does.
+    const raw = await withOptions(["DTSTART:20260105T090000Z", rule], {
+      calendar: {
+        ...GOOGLE_CONTINUOUS_CALENDAR,
+        get maxShiftDays(): number {
+          throw new Error("maxShiftDays read");
+        },
+      },
+    });
+    // The series cursor asks the gate before it builds a generator.
+    assertEquals(canSeekRulePeriods(raw), false);
+    const { full, bounded } = await hinted(raw, "2026-01-05T09:00:00Z", TimezoneRegion.UTC, "2026-01-12", "2026-01-14");
+    assertEquals(full, ["2026-01-12T09:00:00Z", "2026-01-13T09:00:00Z", "2026-01-14T09:00:00Z"]);
+    assertEquals(bounded, full);
+  });
+}
 
 Deno.test("the generator reads explicit dates a caller hides from listings", async () => {
   const parsed = (await ICalendar.Raw.parse([
