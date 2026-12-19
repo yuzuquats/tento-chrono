@@ -347,6 +347,24 @@ add(
   },
 );
 
+// When the caller only needs text, flooring to a second cannot carry into
+// another day. Keep the general nearest() measurement above for typed rounding.
+const utcLuxon = epochs.map((ms) => Luxon.fromMillis(ms, { zone: "utc" }));
+add(
+  "prepared UTC whole-second text",
+  epochs.map((ms) => wholeSecondIso(floorSecond(ms))),
+  {
+    Chrono: (i) => {
+      const instant = preparedInstants[i];
+      return `${instant.date.rfc3339()}T${instant.time.floor(roundStep)}Z`;
+    },
+    "date-fns": (i) => formatISO(nativeInstants[i]),
+    "date-fns startOfSecond": (i) =>
+      startOfSecond(nativeInstants[i]).toISOString().slice(0, -5) + "Z",
+    Luxon: (i) => utcLuxon[i].toISO({ precision: "second" }),
+  },
+);
+
 const rangeStarts = ["1968-01-01", "1970-01-01", "2000-01-01", "2026-01-01"];
 const rangeEnds = rangeStarts.map((s) => s.slice(0, 4) + "-12-31");
 const firstDays = rangeStarts.map(NaiveDate.parse);
