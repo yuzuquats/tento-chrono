@@ -1,0 +1,143 @@
+# Comparing all 153 benchmark rows on December 18, 2026
+
+Revision labels refer to archival builds that included concurrent Google
+recurrence changes. The review covered all 153 workloads, including the
+seven rows that time both
+Chrono implementations. On the i7-12700K, `98811f2` matched or beat the fastest
+eligible peer on 86 of the 87 ranked timings, including 75 in every round.
+The published C3 candidate `78121a9` scored 86 of 87, with 80 in every round.
+The machines and timing conditions differ. Use the paired studies below
+to attribute changes to code.
+
+| Workloads | At or ahead | Every round | At or below leanest peer in allocated bytes |
+| --- | ---: | ---: | ---: |
+| Date and time | 64/73 | 59/73 | 38/73 |
+| Recurrence | 25/25 | 21/25 | 25/25 |
+| Filters | 11/11 | 11/11 | 11/11 |
+| python-dateutil | 13/13 | 13/13 | Different memory metric |
+| Batches | 9/9 | 9/9 | 2/2 |
+| Native Rust | 28/29 | 21/29 | 28/29 |
+| Total | 150/160 | 134/160 | 104/140 |
+
+The replay used CPU 6, Deno 2.9.8, CPython 3.12.3 with dateutil 2.8.2,
+five rounds per workload and six for native Rust. Times are medians of
+process means. Using the site’s memory comparison against the
+fastest timing peer, Chrono allocated the same or fewer bytes on 111 of 140
+workloads. The table above uses the lowest allocation across eligible peers.
+It excludes peak and retained memory. Two large remaining gaps are 61,397
+versus 8,267 bytes for 256 rotating timestamps and 103,374 versus 79,923
+bytes for a year of civil dates.
+
+## Where the rankings change
+
+* `native.civil-convert` was the only ranked miss. It took 58.24 ns
+  against 55.80 ns for Rust chrono and used 34 bytes on both sides. Both
+  call `NaiveDate::from_ymd_opt`. Eight alternating trials on mixed valid
+  and invalid fields measured 1.715 versus 1.691 ns for typed results
+  and 38.76 versus 40.58 ns with JSON materialization.
+* `wire.ical-raw` took 5.61 µs against 6.23 µs for ical.js, ahead in
+  three of five rounds. The previous run at `ad5893c` went the other way
+  at 6.88 versus 5.99 µs. After warm-up at `98811f2`, Chrono led in all
+  four trials at 1.58 versus 3.36 µs by median.
+* `instant.parse-256` took 40.02 µs against 31.18 µs for Date. Chrono led
+  in three of five rounds. The median of within-round ratios was 0.976×,
+  while the ratio of the two medians was 1.284×. With 200 ms of warm-up
+  per adapter the same row took 19.99 versus 31.95 µs and led in all four
+  trials. The separate batch took 21.76 versus 32.60 µs and led in all five
+  rounds.
+* The other eight date and time misses were `civil.reject`, `instant.reject`,
+  `clock.duration-build`, `clock.duration-add`, `partial.semantic-read`,
+  `timezone.fold-range`, `timezone.get` and `timezone.parse-name`. The site
+  excludes the 73 datetime timings from ranking because setup varies.
+  The fastest adapters return failure values, compute scalar durations,
+  extract an existing key, omit zone projection or read a synchronous registry.
+  With warm-up, `partial.semantic-read` took 232 versus 256 ns, leading in
+  all four trials despite constructing the key inside the timed call.
+
+With 200 ms of warm-up per adapter, Chrono led the fastest eligible
+JavaScript peer on all 25 recurrence and 11 filter workloads in each of
+four trials. The closest was formatting a prepared RRULE at 24.51 ns
+against 27.12 ns for ical.js.
+
+Six rotating trials at `98811f2` required equivalent input and output work.
+Chrono had the lowest median on all eleven probes in `datetime_boundaries.ts`.
+
+| Probe | Chrono ns | Fastest peer ns | At or ahead |
+| --- | ---: | --- | ---: |
+| Typed duration construction | 16.26 | Luxon 125.53 | 6/6 |
+| Typed addition | 16.13 | Day.js 125.42 | 6/6 |
+| Instant construction and UTC format | 273.52 | Date 450.81 | 6/6 |
+| Prepared UTC round and format | 262.22 | Date 435.49 | 6/6 |
+| Prepared timestamp to UTC day | 130.12 | Date 239.66 | 6/6 |
+| Registered zone | 9.76 | ical.js 11.87 | 5/6 |
+| Awaited registered zone | 126.51 | ical.js 129.81 | 4/6 |
+| Warm valid IANA name | 10.62 | Luxon 10.81 | 4/6 |
+| Fold range with both offsets | 1,070.76 | Temporal 3,766.37 | 6/6 |
+| Civil rejection with Error | 2,491.94 | Temporal 2,790.38 | 6/6 |
+| Clock rejection with Error | 2,607.95 | Temporal 2,844.57 | 6/6 |
+
+## Which changes mattered
+
+For TypeScript, rotating workloads ran in alternating revision order, six
+pairs for warmed timings and four for allocation. Each column shows the
+median for that build. The set rows use `dd675a9` as the control, the offset
+rows use `56c8c04` and the calendar rows use `0c43e11`. The date parser and
+partial date rows compare with `27bc1aa`.
+
+| Operation | Revision | Before → after | Bytes before → after |
+| --- | --- | ---: | ---: |
+| UTC daily set build and count | `8becc65` | 66.16 µs → 531 ns | 262,832 → 2,962 |
+| UTC daily membership | `8becc65` | 488 → 160 ns | 1,309 → 592 |
+| Flexible ISO date | `98811f2` | 170 → 96 ns | 624 → 224 |
+| Fixed-width date | `98811f2` | 78 → 75 ns | 240 → 192 |
+| Naive datetime parse | `98811f2` | 133 → 134 ns | 368 → 320 |
+| Subdivide partial date | `98811f2` | 2.68 → 2.51 µs | 14,251 → 12,809 |
+| Offset format | `dd675a9` | 151 → 79 ns | 312 → 168 |
+| Zone projection | `dd675a9` | 287 → 188 ns | 624 → 457 |
+| Chinese calendar | `cf0eaa6` | 50 → 23 ns | 632 → 134 |
+| Hebrew calendar | `cf0eaa6` | 157 → 63 ns | 368 → 56 |
+
+The calendar differential against `0c43e11` matched on 585,848 observations.
+Chinese conversion used 336 bytes in the wider matrix, so its allocation
+varies with execution context. The naive datetime parser traded a 3.2%
+median paired timing increase for 48 fewer bytes. Paired runs showed an early
+strict parser slowdown. A fixed-width branch and direct success return
+restored its timing and kept fresh errors on failure.
+
+The dateutil shortcut counts distinct exclusions on one uncached, counted
+UTC daily rule. Full traversal measured 116 versus 120 µs. Budgets, caches,
+zone and fold identity, mixed awareness and additional rules retain traversal.
+
+Rust month walking at `ad5893c` took 713 ns against 1,057 ns at `27bc1aa` and
+1,273 ns for the nearest peer, the `time` crate. These sequential runs
+had 4.3% median peer drift. Month formatting saved one byte per result on
+five rows. The confirmation measured 710 ns for the walk. Cargo initially reused a stale
+library after an archive extraction. `9be16f6` isolates source paths by
+revision and `e85dd9f` records the requested source tree and binary digest.
+The figures use the second run, which compiled both libraries separately.
+
+## Cross-runtime results and evidence
+
+The Rust rrule 0.14 comparison returned 27 equal fixtures, three different
+outputs and 19 unavailable cases. TypeScript matched or beat Rust on seven
+timings and four comparisons of allocated bytes. The largest timing gaps were
+LA seven-day expansion (7.91×), 365 cursor reads (6.94×) and the composed
+lunch filter (6.91×). With warmed TypeScript, 12 of 27 were at or ahead.
+The largest warmed gaps were the RFC reader (3.60×) and 365 cursor reads
+(3.55×). These cross-runtime results sit outside the site ranking.
+The fixture export at `98811f2` recorded a dirty checkout. Its 49 fixtures
+matched a clean `98811f2` export byte for byte (SHA-256 `e7d3db9199a4…`).
+V8 heap allocation and Rust allocator requests measure different costs.
+
+The site change at `0c4547f017` counts the same seven pairs in the
+headline and filter. It identifies the 13 ranked Python comparisons, partial cache,
+provider compositions, extra DTSTART and the two calls that include count.
+The site passed 46 Python and 35 Deno tests. The public data is still
+the December 18 C3 candidate. On the final library export, all 111 operation
+hashes matched the control. Type checking, 105 doc tests and 11,894 tests
+passed with seven ignored. The selected Rust suites passed 41 tests and
+two doctests. Follow-up tests covered the parser, namespace export, native build
+identity and set-count fallbacks.
+
+For a new comparison, run `python3 bench/baseline_replay.py --help` and
+choose the CPU assignments for the machine running the benchmark.

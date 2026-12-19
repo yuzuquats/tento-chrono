@@ -1,5 +1,8 @@
 # Date filters can spend less time on candidates they discard
 
+The [row-by-row follow-up](catalog-drive.md) covers the 153 published
+workloads, the ten remaining timing gaps and the matched-work checks.
+
 The [December 18 benchmark review](competitive.md) covers the full peer
 catalog, the allocation results and the cost of returning equivalent values.
 
