@@ -155,3 +155,92 @@ Deno.test("UTC and composed cursors keep the thrown value when a rule trial fail
     }
   }
 });
+
+Deno.test("fresh UTC secondly budgets agree with an incremental RFC cursor", async () => {
+  const startDay = NaiveDate.parse("1969-12-31");
+  const nextDay = NaiveDate.parse("1970-01-01");
+  const previousDay = NaiveDate.parse("1969-12-30");
+  for (const count of [undefined, 1, 2, 3, 5]) {
+    const series = (await readRfc5545([
+      "DTSTART:19691231T235958Z", "RRULE:FREQ=SECONDLY" + (count == null ? "" : ";COUNT=" + count),
+    ])).exp();
+    for (const [through, available] of [[previousDay, 0], [startDay, 2]] as const) {
+      const expected = Math.min(count ?? Infinity, available);
+      for (const generationLimit of [0, 1, 2, 3, 5]) {
+        const cursor = series.cursor(generationLimit);
+        const query = () => series.occurrences({ through, generationLimit });
+        if (expected <= generationLimit) {
+          const result = query();
+          assertEquals(result.map(String), cursor.generateUpToDate(through).map(String));
+          assertEquals(result.length, expected);
+        } else {
+          const failure = assertThrows(() => cursor.generateUpToDate(through), RecurrenceExpansionLimitError);
+          const fresh = assertThrows(query, RecurrenceExpansionLimitError);
+          assertEquals(fresh.name, failure.name);
+          assertEquals(fresh.message, failure.message);
+          assertEquals(fresh.limit, generationLimit);
+          assertEquals(fresh.eventId, undefined);
+          assertStrictEquals(assertThrows(() => cursor.generateUpToDate(previousDay)), failure);
+        }
+      }
+    }
+    const cursor = series.cursor(5);
+    for (const generationLimit of [-1, 0.25, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+      const old = assertThrows(() => series.cursor(generationLimit), RangeError);
+      assertThrows(() => series.occurrences({ through: startDay, generationLimit }), RangeError, old.message);
+    }
+    if (count != null) {
+      const bounded = series.occurrences({ through: nextDay, generationLimit: count });
+      assertEquals(bounded.map(String), series.occurrences({ through: nextDay }).map(String));
+      assertEquals(bounded.map(String), cursor.generateUpToDate(nextDay).map(String));
+      assertEquals(bounded.length, count);
+    }
+  }
+});
+
+Deno.test("nonplain UTC secondly budgets keep the RFC cursor semantics", async () => {
+  const through = NaiveDate.parse("1970-01-01");
+  const count = "RRULE:FREQ=SECONDLY;COUNT=4";
+  const readers = [
+    readRfc5545([count], { dtstart: { dateTime: "1969-12-31T23:59:58.125Z" } }),
+    readRfc5545([count], { dtstart: { dateTime: "1970-01-01T00:59:58+01:00" } }),
+    readRfc5545(["DTSTART:19691231T235958Z", count + ";INTERVAL=2;BYHOUR=0,23;BYSETPOS=1"]),
+    readRfc5545(["DTSTART:19691231T235958Z", count + ";BYSECOND=0,1,2,3"]),
+    readRfc5545([
+      "DTSTART:19691231T235958Z", count, "RDATE:19700101T000005Z", "EXDATE:19700101T000000Z",
+    ], { rfcDateMode: "written" }),
+  ];
+  for (const reader of readers) {
+    const series = (await reader).exp();
+    assertEquals(
+      series.occurrences({ through, generationLimit: 10 }).map(String),
+      series.cursor(10).generateUpToDate(through).map(String),
+    );
+    assertThrows(() => series.occurrences({ through, generationLimit: 3 }), RecurrenceExpansionLimitError);
+  }
+});
+
+Deno.test("an intercepted UTC wall conversion wins over a later budget failure", async () => {
+  const series = (await readRfc5545(["DTSTART:20260101T000000Z", "RRULE:FREQ=SECONDLY"])).exp();
+  const withTz = NaiveDateTime.prototype.withTz;
+  const failure = { cause: "custom UTC conversion" };
+  let calls = 0;
+  try {
+    NaiveDateTime.prototype.withTz = function <Tz extends string>(
+      this: NaiveDateTime,
+      _offset: LogicalTimezone<Tz>,
+    ): DateTime<Tz> {
+      calls++;
+      throw failure;
+    };
+    try {
+      series.occurrences({ through: end, generationLimit: 1 });
+      throw new Error("query unexpectedly returned");
+    } catch (error) {
+      assertStrictEquals(error, failure);
+    }
+    assertEquals(calls, 1);
+  } finally {
+    NaiveDateTime.prototype.withTz = withTz;
+  }
+});

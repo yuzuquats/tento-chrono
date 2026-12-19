@@ -1344,15 +1344,13 @@ export function* generateUntilExcl(
     ignoreTimeParts,
     useGoogleYearlyWeeks ? originalStartDate : undefined,
   );
-  if (window != null) {
+  if (window != null || generationLimit != null) {
     props.options ??= {};
-    // The moving window bounds the scan without the legacy range output cap.
-    props.options.recurLimit = Number.POSITIVE_INFINITY;
-  }
-  if (generationLimit != null) {
-    props.options ??= {};
-    props.options.recurLimit = generationLimit;
-    props.options.onExhausted = () => { throw new RecurrenceExpansionLimitError(generationLimit); };
+    // The moving window needs no legacy output cap unless a budget was supplied.
+    props.options.recurLimit = generationLimit ?? Infinity;
+    if (generationLimit != null) {
+      props.options.onExhausted = () => { throw new RecurrenceExpansionLimitError(generationLimit); };
+    }
   }
   if (firstRuleDay != null) {
     props.options ??= {};

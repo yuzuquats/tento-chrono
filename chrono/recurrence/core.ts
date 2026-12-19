@@ -19,8 +19,9 @@ import { err, ok, type Result } from "../result.ts";
 import { Time } from "../time.ts";
 import type { MsSinceEpoch } from "../units/units.ts";
 import { TimezoneRegion } from "../timezone-region.ts";
-import { type FixedOffset, Tzname, type Utc } from "../timezone.ts";
+import { type FixedOffset, Tzname, Utc } from "../timezone.ts";
 import { ContentLines } from "./content-lines.ts";
+import { RecurrenceExpansionLimitError } from "./generation-limit.ts";
 import { ICalendar, readCalendarLines } from "./ical.ts";
 import { icalPropertyName, splitICalProperty } from "./ical-attributes.ts";
 import {
@@ -41,6 +42,9 @@ import {
   validateRfc5545,
 } from "./rfc5545.ts";
 import { RRule } from "./rrule.ts";
+
+// A custom wall conversion can change the candidate or throw before exhaustion.
+const builtinWithTz = /* @__PURE__ */ (() => NaiveDateTime.prototype.withTz)();
 
 export { ContentLines };
 
@@ -75,7 +79,7 @@ export abstract class Recurrence {
    * @throws {RangeError} When the query exceeds calendar timezone coverage or a reader rejects a comparison.
    */
   occurrences(query: Recurrence.Query): Recurrence.Occurrence[] {
-    if (query.generationLimit == null) {
+    if (query.generationLimit == null || this instanceof Rfc5545Recurrence) {
       const direct = this.fastOccurrences?.(query);
       if (direct != null) return direct;
     }
@@ -96,12 +100,12 @@ export abstract class Recurrence {
 
   /**
    * A cursor that expands successive, nondecreasing dates under one
-   * generation budget, which counts every occurrence the cursor returns.
+   * generation budget, which can also charge work that produces no output.
    */
   protected abstract createCursor(generationLimit?: number): Recurrence.Cursor;
 
   /**
-   * A direct expansion for an unbudgeted query, when the reader has one.
+   * A direct expansion when the reader can preserve the query semantics.
    * Returning undefined falls back to the cursor.
    */
   protected fastOccurrences?(query: Recurrence.Query): Recurrence.Occurrence[] | undefined;
@@ -177,28 +181,18 @@ export class Rfc5545Recurrence extends Recurrence {
       const preserveDateForms = rfcDateMode === "written";
 
       const regions = new Map<string, TimezoneRegion>();
-      const missingRegions = new Set<string>();
-      const findZone = async (name: string): Promise<TimezoneRegion | null> => {
+      const loadZone = async (name: string): Promise<TimezoneRegion> => {
         const existing = regions.get(name);
         if (existing != null) return existing;
-        if (missingRegions.has(name)) return null;
-        const calendarZone = await timeZone?.(name);
-        if (calendarZone != null) {
-          regions.set(name, calendarZone);
-          return calendarZone;
+        let zone = await timeZone?.(name);
+        if (zone == null) {
+          const iana = Tzname.parseOpt(name);
+          const platform = iana == null ? null : await TimezoneRegion.getOpt(iana);
+          if (platform == null) throw new Error("Unknown recurrence timezone: " + name);
+          zone = TimezoneRegion.forPlatformRecurrence(platform);
         }
-        const iana = Tzname.parseOpt(name);
-        let zone = iana == null ? null : await TimezoneRegion.getOpt(iana);
-        if (zone != null) zone = TimezoneRegion.forPlatformRecurrence(zone);
-        // An IANA alias must not mask a calendar definition under a
-        // different written TZID, so only the requested key is kept.
-        if (zone == null) missingRegions.add(name);
-        else regions.set(name, zone);
-        return zone;
-      };
-      const loadZone = async (name: string): Promise<TimezoneRegion> => {
-        const zone = await findZone(name);
-        if (zone == null) throw new Error("Unknown recurrence timezone: " + name);
+        // Calendar definitions take priority under each written name.
+        regions.set(name, zone);
         return zone;
       };
 
@@ -207,13 +201,13 @@ export class Rfc5545Recurrence extends Recurrence {
         lines = observance.lines;
         regions.set(observance.zone.fullname, observance.zone);
       }
-      let startLines = lines.filter((line) => icalPropertyName(line) === "DTSTART");
+      const startLines = lines.filter((line) => icalPropertyName(line) === "DTSTART");
       let bound: BoundStart | undefined;
       if (external != null) {
-        if (startLines.length > 0) throw new Error("DTSTART supplied twice");
+        if (startLines.length) throw new Error("DTSTART supplied twice");
         const parsed = await bindExternalStart(external, loadZone);
         bound = parsed.start;
-        startLines = [parsed.line];
+        startLines.push(parsed.line);
         lines.unshift(parsed.line);
       }
       if (startLines.length !== 1) throw new Error("Expected one DTSTART");
@@ -289,20 +283,22 @@ export class Rfc5545Recurrence extends Recurrence {
     return { start: this.start, raw: this.raw };
   }
 
-  protected override fastOccurrences({ through }: Recurrence.Query): Recurrence.Occurrence[] | undefined {
-    const { rrule, rdate, exdate } = this.raw.lines;
+  protected override fastOccurrences({ through, generationLimit }: Recurrence.Query): Recurrence.Occurrence[] | undefined {
+    const { rrule, rdate, exdate, dtstart } = this.raw.lines;
     const { zone, local, instant, kind } = this.start;
     if (rrule == null || kind !== "instant" || zone != null || local.mse !== instant.mse ||
       rdate?.length || exdate?.length) return;
-    return plainUtcRule(rrule, local, through);
+    if (generationLimit != null &&
+      (instant.tz !== Utc || Utc.info.offset.toMs !== 0 || dtstart?.region != null ||
+        NaiveDateTime.prototype.withTz !== builtinWithTz)) return;
+    return plainUtcRule(rrule, local, through, generationLimit);
   }
 
   protected override createCursor(generationLimit?: number): Recurrence.Cursor {
     const cursor = this.ruleCursor(generationLimit);
     const coverageEnd = recurrenceCoverageEnd(this.raw.lines, this.start.zone);
-    if (coverageEnd === Infinity) return cursor;
-    return {
-      generateUpToDate(through: NaiveDate): Recurrence.Occurrence[] {
+    return coverageEnd === Infinity ? cursor : {
+      generateUpToDate(through) {
         requireRecurrenceCoverage(through, coverageEnd);
         return cursor.generateUpToDate(through);
       },
@@ -311,21 +307,16 @@ export class Rfc5545Recurrence extends Recurrence {
 
   private ruleCursor(generationLimit?: number): Recurrence.Cursor {
     const { kind, zone, local, instant } = this.start;
-    const toOccurrence = (value: DateTime<Utc>): Recurrence.Occurrence =>
-      kind === "date" ? value.ndt.date : kind === "floating" ? value.ndt : value;
-    let composition: RecurrenceComposition = {
+    // An explicit external offset can select the later occurrence in a fold.
+    // Keep that side of the initial overlap while the RFC instant is earlier
+    // than the bound start. Later transitions use ordinary RFC resolution.
+    const composition: RecurrenceComposition = {
       ...RecurrenceComposition.RULE_ONLY,
       wallOffsetBound: rfcWallOffsetBound,
+      resolveWallTime: zone != null && zone.toRfc5545WallClock(local).mse < instant.mse
+        ? (zone, wall, start) => zone.toRfc5545WallClock(wall, start.mse)
+        : undefined,
     };
-    if (zone != null && zone.toRfc5545WallClock(local).mse < instant.mse) {
-      // An explicit external offset can select the later occurrence in a fold.
-      // Keep that side of the initial overlap while the RFC instant is earlier
-      // than the bound start. Later transitions use ordinary RFC resolution.
-      composition = {
-        ...composition,
-        resolveWallTime: (zone, wall, start) => zone.toRfc5545WallClock(wall, start.mse),
-      };
-    }
     const build = (raw: ICalendar.Raw) =>
       new RecurrenceGenerator(raw, instant, zone, composition, generationLimit, local);
     const { rdate, exdate, ...ruleLines } = this.raw.lines;
@@ -335,29 +326,24 @@ export class Rfc5545Recurrence extends Recurrence {
       return rfcDateSetGenerator(
         rdate ?? [],
         exdate ?? [],
-        (through) => rule.generateUpToDate(through).map(toOccurrence),
+        (through) => rule.generateUpToDate(through).map((value) =>
+          kind === "date" ? value.ndt.date : kind === "floating" ? value.ndt : value
+        ),
         generationLimit,
       );
     }
     const rule = build(this.raw);
-    if (
-      kind === "instant" && zone == null && local.mse === instant.mse &&
-      generationLimit == null && this.raw.rrule != null && !rdate?.length && !exdate?.length
-    ) {
-      // The generator already returns this UTC rule in instant order with unique keys.
-      return { generateUpToDate: (through: NaiveDate) => rule.generateUpToDate(through) };
-    }
+    // The generator already emits unique, ordered instants and latches failures.
     return {
-      generateUpToDate: stickyRecurrenceRead((through: NaiveDate): Recurrence.Occurrence[] => {
-        // The rule-only generator enforces the cumulative budget and emits
-        // unique instants in order. Only DATE has a coarser identity.
-        const instants = rule.generateUpToDate(through);
-        if (kind === "instant") return instants;
-        if (kind === "floating") return instants.map((value) => value.ndt);
-        const days = new Map<number, NaiveDate>();
-        for (const { date } of instants) days.set(date.dse, date);
-        return [...days.values()];
-      }),
+      generateUpToDate: kind === "instant"
+        ? rule.generateUpToDate.bind(rule)
+        : stickyRecurrenceRead((through: NaiveDate): Recurrence.Occurrence[] => {
+          const instants = rule.generateUpToDate(through);
+          if (kind === "floating") return instants.map((value) => value.ndt);
+          const days = new Map<number, NaiveDate>();
+          for (const { date } of instants) days.set(date.dse, date);
+          return [...days.values()];
+        }),
     };
   }
 }
@@ -418,26 +404,36 @@ async function bindExternalStart(
 }
 
 /**
- * A counted UTC rule with no selectors emits a unique, ordered stream, so a
- * one-shot query can collect it directly.
+ * A plain UTC rule emits a unique, ordered stream, so a fresh read can
+ * collect it directly.
  */
-function plainUtcRule(rrule: RRule, local: NaiveDateTime, through: NaiveDate): DateTime<Utc>[] | undefined {
+function plainUtcRule(
+  rrule: RRule,
+  local: NaiveDateTime,
+  through: NaiveDate,
+  limit?: number,
+): DateTime<Utc>[] | undefined {
   const { freq, options } = rrule.inner;
-  if (freq === "secondly") {
-    const { count, ...selectors } = options ?? {};
-    if (count == null || count <= 0 || Object.values(selectors).some((value) => value != null)) return;
-    const start = local.mse;
-    const end = (through.dse + 1) * Time.MS_PER_DAY - 1;
-    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) return;
-    // No selectors or zone changes can move a slot. Include the written
-    // millisecond and stop at whichever comes first, COUNT or the UTC day.
-    const dates: DateTime<Utc>[] = [];
-    for (let i = 0; i < count; ++i) {
-      const mse = start + i * Time.MS_PER_SEC;
-      if (mse > end) break;
-      dates.push(NaiveDateTime.fromMse(mse as MsSinceEpoch).asUtc());
-    }
-    return dates;
+  if (freq !== "secondly") return limit == null ? plainDailyUtcRule(rrule, local, through) : undefined;
+  const { count: writtenCount, ...selectors } = options ?? {};
+  const count = writtenCount ?? (limit == null ? 0 : Infinity);
+  if (count <= 0 || Object.values(selectors).some((value) => value != null)) return;
+  const start = local.mse;
+  const end = (through.dse + 1) * Time.MS_PER_DAY - 1;
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) return;
+  // At a whole-second DTSTART every period yields one candidate (including
+  // DTSTART) and contributes one unique instant. COUNT ends the scan
+  // before examining another period. The window pauses before charging
+  // the first period outside it. Other clocks keep the general walker.
+  if (limit != null) {
+    if (!Number.isSafeInteger(limit) || limit < 0 || start % Time.MS_PER_SEC !== 0) return;
+    const periods = Math.floor(end / Time.MS_PER_SEC) - start / Time.MS_PER_SEC + 1;
+    if (Math.min(count, periods) > limit) throw new RecurrenceExpansionLimitError(limit);
   }
-  return plainDailyUtcRule(rrule, local, through);
+  const dates: DateTime<Utc>[] = [];
+  let mse: number = start;
+  for (let i = 0; i < count && mse <= end; ++i, mse += Time.MS_PER_SEC) {
+    dates.push(NaiveDateTime.fromMse(mse as MsSinceEpoch).asUtc());
+  }
+  return dates;
 }

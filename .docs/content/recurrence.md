@@ -1312,12 +1312,25 @@ Provider queries can additionally reproduce validation deferred by the
 provider, such as a dateutil comparison between aware and naive values
 or rrule.js encountering an unresolved TZID during rezoning.
 
-Budgeted cursors count work over the full lifetime of the cursor. See the
-[README example](../../README.md#typescript) for a starting budget and
-error handling. Retrying a cursor after a generation failure rethrows the
-original failure. Make a fresh cursor to retry with a different budget.
-A coverage rejection before the cursor starts a read still permits a
-query within the compiled interval.
+A budget must be a nonnegative safe integer. It can cap examined periods,
+candidate trials and buffered instances separately. A filtered period, a
+candidate consumed by an exclusion, or lookahead can cost work without
+adding a returned occurrence. Exhaustion throws without returning a
+partial window. See the [README example](../../README.md#typescript) for
+a starting budget and error handling.
+
+Budgeted cursors count work over the full lifetime of the cursor. A
+generation failure latches the original thrown value, including errors
+from a wall-time resolver. Later reads within coverage rethrow that value. A coverage
+rejection before generation starts leaves the cursor usable within the
+compiled interval. Use a fresh cursor to retry with a different budget.
+Each call to `occurrences()` starts an independent query.
+
+A fresh RFC 5545 query for a whole-second UTC SECONDLY rule with no
+selectors or date-set edits can count its work before it builds results.
+Other rules can use the general scan with separate period, candidate and
+buffer checks. A budget caps work counts. The time and memory per unit
+of work depend on the shape of the rule and its timezone resolution.
 
 The shared recurrence modules serve the RFC and all four provider
 readers. File prefixes `google-`, `graph-`, `dateutil-` and `rrule-js-`
