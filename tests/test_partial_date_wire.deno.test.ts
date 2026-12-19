@@ -29,3 +29,12 @@ Deno.test("invalid day strings retain the original day in diagnostics", () => {
     "parse/day: abc",
   );
 });
+
+Deno.test("signed ISO weeks keep their Monday across partial-date arithmetic", () => {
+  const week = parsePartialDateWire("yw--100-1").exp();
+  const monday = NaiveDate.fromYmd1Exp(-100, 1, 1);
+  assertEquals(week.start.dse, monday.dse);
+  assertEquals(week.add(0).start.dse, monday.dse);
+  assertEquals(week.add(1).start.dse, monday.dse + 7);
+  assertEquals(week.add(1).end.dse, monday.dse + 14);
+});

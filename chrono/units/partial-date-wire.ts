@@ -1,6 +1,7 @@
 import { NaiveDate } from "../naive-date.ts";
 import { erm, ok, type Result } from "../result.ts";
 import { PartialDate } from "./partial-date.ts";
+import { Year } from "./year.ts";
 
 // chrono::NaiveDate::MIN/MAX. An ISO week's Monday may lie in an adjacent year.
 const MIN_YEAR = -262_143;
@@ -58,17 +59,14 @@ export function parsePartialDateWire(text: string): Result<PartialDate> {
   let start: NaiveDate;
   if (kind === "yw") {
     if (first < 1 || first > 53) return fail("week must be between 1 and 53");
-    const weekOne = NaiveDate.fromYmd1Exp(year, 1, 4).toStartOfWeekMon();
-    const nextWeekOne = NaiveDate.fromYmd1Exp(year + 1, 1, 4)
-      .toStartOfWeekMon();
-    start = weekOne.addDays((first - 1) * 7);
-    if (start.dse >= nextWeekOne.dse) {
+    if (first > Year.numWeeks(year)) {
       return fail("week does not occur in this ISO year");
     }
+    partial = PartialDate.fromWeek(year, first);
+    start = partial.start;
     if (start.yr < MIN_YEAR || start.yr > MAX_YEAR) {
       return fail("week starts outside the native calendar range");
     }
-    partial = PartialDate.fromWeek(year, first);
   } else {
     const month = kind === "y" ? 1 : first;
     const day = kind === "ymd" ? Number(rest[1]) : 1;

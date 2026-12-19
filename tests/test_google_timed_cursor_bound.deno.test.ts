@@ -332,7 +332,7 @@ type _NewCompositionOption = SeekCoverage<UnclassifiedSeekComposition<Recurrence
 type _NewDialectOption = SeekCoverage<UnownedDialectOption<"googleEarlierTrials">>;
 
 Deno.test("a direct hint respects inherited and proxy-hidden composition callbacks", async () => {
-  const raw = (await ICalendar.Raw.parse(["DTSTART:20260105T090000Z", "RRULE:FREQ=DAILY;COUNT=10"])).exp();
+  const raw = (await ICalendar.Raw.parse(["DTSTART:20260105T090000Z", "RRULE:FREQ=DAILY"])).exp();
   const start = Utc.parse("2026-01-05T09:00:00Z")!;
   const first = NaiveDate.parse("2026-01-12");
   for (const wrap of [

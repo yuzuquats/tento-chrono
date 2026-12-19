@@ -27,6 +27,20 @@ requirements, and checked eager bundle integrity and reproducible package
 contents. Round 3 added workload evidence and test coverage over the same
 runtime source and locks that round 2 reviewed.
 
+## Publication scope
+
+The scores, timings and test counts below describe the original assessed
+revision. The publication replay starts at the published comparator and
+excludes a separate series of local Google Calendar drafts. COUNT rules
+therefore keep the published full walk. The inherited-callback test uses
+an uncounted daily rule so a seek is possible on this base.
+
+Pre-publication review also found that adding zero weeks to `yw--100-1`
+moved its Monday from January 1 to January 8. The wire reader and week
+arithmetic now share the same ISO week start. The regression failed before
+the fix and passed afterward. January 4 bounds and week counts agreed over
+524,288 years including the native range and adjacent ISO years.
+
 ## Qualification
 
 - Nine first attempts at cached, frozen `deno task test` passed across UTC,

@@ -1,8 +1,6 @@
 import { Weekday } from "./weekday.ts";
 import { NaiveDate } from "../naive-date.ts";
-import { Time } from "../time.ts";
 import {
-  MsSinceEpoch,
   WeekOfYear,
   WeekOfYear1,
   WeeksSinceEpoch1,
@@ -116,48 +114,10 @@ export namespace Week {
     return ((week1Monday + 3) / 7 + wno) as WeeksSinceEpoch1;
   }
 
-  // Helper function: calculate the day of the week for Jan 1
-  // Returns 0 for Sunday, 1 for Monday, ..., 6 for Saturday
-  function getDayOfWeek(year: number, month: number, day: number): number {
-    const a = Math.floor((14 - month) / 12);
-    const y = year - a;
-    const m = month + 12 * a - 2;
-    return (
-      (day +
-        y +
-        Math.floor(y / 4) -
-        Math.floor(y / 100) +
-        Math.floor(y / 400) +
-        Math.floor((31 * m) / 12)) %
-      7
-    );
-  }
-
   export function dateFromWeekno(
     { yr, wno }: Yw1Like,
     weekday: Weekday
   ): NaiveDate {
-    // Day of the week for January 1 (0 = Sunday, 1 = Monday, ..., 6 = Saturday)
-    const jan1Day = getDayOfWeek(yr, 1, 1);
-
-    // Determine the ISO week start date (Monday of week 1)
-    // If Jan 1 is:
-    // - Monday (1): week starts on Jan 1
-    // - Tuesday (2) to Thursday (4): week starts on the previous Monday
-    // - Friday (5), Saturday (6) or Sunday (0): week starts on the next Monday
-    //   (week 1 is the week that holds January 4)
-    const isoWeekStartOffset = jan1Day <= 4 ? jan1Day - 1 : jan1Day - 8;
-    const firstWeekStart = NaiveDate.fromYmd1Exp(yr, 1, 1).addDays(
-      -isoWeekStartOffset
-    );
-
-    // Calculate the target date
-    // (weekNo - 1) * 7 gives the offset in days to the start of the week
-    // (weekday - 1) gives the offset within the week (Monday = 1)
-    return NaiveDate.fromMse(
-      (firstWeekStart.mse +
-        (wno - 1) * 7 * Time.MS_PER_DAY +
-        weekday.isoDow * Time.MS_PER_DAY) as MsSinceEpoch
-    );
+    return Year.isoStartMon(yr).addDays((wno - 1) * 7 + weekday.isoDow);
   }
 }
