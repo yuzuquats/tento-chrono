@@ -75,20 +75,8 @@ export class DurationTime
     seconds: Option<string> = null,
     sign: number = 1,
   ): Result<DurationTime> {
-    const hrs = hours ? TentoMath.int(hours) : 0;
-    if (Number.isNaN(hrs)) return erm(`parse/hrs: ${hours}`);
-
-    const mins = minutes ? TentoMath.int(minutes) : 0;
-    if (Number.isNaN(mins)) return erm(`parse/mins: ${minutes}`);
-
-    const secs = seconds ? TentoMath.int(seconds) : 0;
-    if (Number.isNaN(secs)) return erm(`parse/secs: ${seconds}`);
-
-    const hms = {
-      hrs,
-      mins,
-      secs,
-    };
+    // TentoMath.int supplies zero for absent and non-numeric fields.
+    const hms = { hrs: TentoMath.int(hours), mins: TentoMath.int(minutes), secs: TentoMath.int(seconds) };
     if (!Hms.isStrict(hms)) {
       return erm(`parse/strict: ${JSON.stringify(hms)}`);
     }
@@ -387,27 +375,12 @@ export class DurationTime
     }
 
     // Standard format (HH:MM:SS)
-    const hoursStr = padValues
-      ? absHrs.toString().padStart(2, "0")
-      : absHrs.toString();
-    const minsStr = padValues
-      ? absMins.toString().padStart(2, "0")
-      : absMins.toString();
-
-    let formatted = `${hoursStr}:${minsStr}`;
-    if (!showSeconds) return sign + formatted;
-
-    const secsStr = padValues
-      ? absSecs.toString().padStart(2, "0")
-      : absSecs.toString();
-    formatted += `:${secsStr}`;
-    if (!showMilliseconds || absMs <= 0) return sign + formatted;
-
-    const msStr = padValues
-      ? absMs.toString().padStart(3, "0")
-      : absMs.toString();
-    formatted += `.${msStr}`;
-    return sign + formatted;
+    const field = padValues ? formatDigitPair : String;
+    let formatted = `${sign}${field(absHrs)}:${field(absMins)}`;
+    if (!showSeconds) return formatted;
+    formatted += `:${field(absSecs)}`;
+    if (!showMilliseconds || absMs <= 0) return formatted;
+    return formatted + "." + (padValues ? String(absMs).padStart(3, "0") : absMs);
   }
 
   formatReadable(): string {
@@ -432,9 +405,9 @@ export class DurationTime
     return (
       (this.sign === -1 ? "-" : "") +
       [
-        Math.floor(Math.abs(this.toHrsF)).toString().padStart(2, "0"),
-        Math.abs(this.mins).toString().padStart(2, "0"),
-        Math.abs(this.secs).toString().padStart(2, "0"),
+        formatDigitPair(Math.floor(Math.abs(this.toHrsF))),
+        formatDigitPair(Math.abs(this.mins)),
+        formatDigitPair(Math.abs(this.secs)),
       ].join(":")
     );
   }
@@ -541,13 +514,10 @@ export namespace DurationTime {
       min: number,
       options?: Options,
     ): string {
-      const { allCaps, includeAmPm, includeMinutes, use24Hours } = {
-        allCaps: options?.allCaps ?? true,
-        includeAmPm: options?.includeAmPm ?? true,
-        includeMinutes: options?.includeMinutes ?? true,
-        use24Hours: options?.use24Hours ?? false,
-      };
-      const hoursMod = use24Hours ? 24 : 12;
+      const allCaps = options?.allCaps ?? true;
+      const includeAmPm = options?.includeAmPm ?? true;
+      const includeMinutes = options?.includeMinutes ?? true;
+      const hoursMod = options?.use24Hours ? 24 : 12;
 
       let amPm = hour >= 12 ? "pm" : "am";
       if (allCaps) {
@@ -559,7 +529,7 @@ export namespace DurationTime {
       if (min === 0 && !includeMinutes) {
         return includeAmPm ? `${displayHour} ${amPm}` : String(displayHour);
       } else {
-        const timeStr = `${displayHour}:${min.toString().padStart(2, "0")}`;
+        const timeStr = `${displayHour}:${formatDigitPair(min)}`;
         return includeAmPm ? `${timeStr} ${amPm}` : timeStr;
       }
     }

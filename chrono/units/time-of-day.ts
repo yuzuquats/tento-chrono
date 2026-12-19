@@ -91,80 +91,28 @@ export class TimeOfDay {
         return erm("Invalid characters in time component");
     }
 
-    // Parse the hours (first part)
-    if (parts[0] === "") {
-      // Just a colon at the start is invalid
-      if (parts.length > 1) return erm("Missing hours");
-      return ok(null); // Empty string case (already handled above but for clarity)
-    }
-
+    if (parts[0] === "") return erm("Missing hours");
     const hrs = Number.parseInt(parts[0], 10);
-
-    // If only one part (no colon yet)
+    // Two digits without a colon represent minutes past midnight.
     if (parts.length === 1) {
-      // Single digit is always incomplete
       if (trimmed.length === 1) return ok(null);
-
-      // Two digits without colon - interpret as minutes (00:XX format)
-      if (trimmed.length === 2 && !trimmed.endsWith(":")) {
-        // Can't be valid minutes
-        if (hrs > 59) return erm("Minutes must be less than 60");
-        // Interpret as 00:XX (XX minutes)
-        return ok(TimeOfDay.wrap({ hrs: 0, mins: hrs }));
-      }
-
-      // If it ends with colon, check if hours are valid
-      if (trimmed.endsWith(":")) {
-        if (hrs > 23) return erm("Hours must be less than 24");
-        return ok(null); // Need minutes
-      }
-
-      // Three or more digits without colon - likely invalid
-      if (trimmed.length >= 3) return erm("Invalid time format");
+      if (trimmed.length > 2) return erm("Invalid time format");
+      if (hrs > 59) return erm("Minutes must be less than 60");
+      return ok(TimeOfDay.wrap({ hrs: 0, mins: hrs }));
     }
 
-    // We have a colon, so first part is definitely hours
     if (hrs > 23) return erm("Hours must be less than 24");
-
-    // Parse minutes (second part)
-    if (parts.length >= 2) {
-      // Has colon but no minutes yet (e.g., "12:")
-      if (parts[1] === "") return ok(null);
-
-      // Check minute validity
-      const mins = Number.parseInt(parts[1], 10);
-      if (mins > 59) return erm("Minutes must be less than 60");
-
-      // If minutes are incomplete (single digit), it's still potentially valid
-      if (parts[1].length === 1 && parts.length === 2 && !trimmed.endsWith(":"))
-        return ok(null);
-
-      // If we have complete hours and minutes with no seconds
-      // This is a complete HH:MM format
-      if (parts.length === 2 && parts[1].length === 2)
-        return ok(TimeOfDay.wrap({ hrs, mins }));
-
-      // If there's a trailing colon, expecting seconds
-      if (parts.length === 2 && trimmed.endsWith(":")) return ok(null);
-
-      // Parse seconds (third part) - only if we have 3 parts
-      if (parts.length === 3) {
-        // Has second colon but no seconds yet (e.g., "12:34:")
-        if (parts[2] === "") return ok(null);
-        // Check second validity
-        const secs = Number.parseInt(parts[2], 10);
-        if (secs > 59) return erm("Seconds must be less than 60");
-
-        // If seconds are incomplete (single digit)
-        if (parts[2].length === 1) return ok(null);
-        // Complete HH:MM:SS format
-        if (parts[2].length === 2)
-          return ok(TimeOfDay.wrap({ hrs, mins, secs }));
-      }
+    if (parts[1] === "") return ok(null);
+    const mins = Number.parseInt(parts[1], 10);
+    if (mins > 59) return erm("Minutes must be less than 60");
+    // Only the final field needs two digits to complete the input.
+    if (parts.length === 2) {
+      return parts[1].length === 2 ? ok(TimeOfDay.wrap({ hrs, mins })) : ok(null);
     }
-
-    // Default to incomplete
-    return ok(null);
+    if (parts[2] === "") return ok(null);
+    const secs = Number.parseInt(parts[2], 10);
+    if (secs > 59) return erm("Seconds must be less than 60");
+    return parts[2].length === 2 ? ok(TimeOfDay.wrap({ hrs, mins, secs })) : ok(null);
   }
 
   /**
@@ -463,21 +411,12 @@ export class TimeOfDay {
       if (hour === 0) hour = 12; // 12-hour clock: 0 becomes 12
     }
 
-    const builder: string[] = [];
-    builder.push(padHours ? hour.toString().padStart(2, "0") : hour.toString());
-
-    const renderMins = includeMins || this.mins !== 0;
-    if (renderMins) {
-      builder.push(
-        padMins ? this.mins.toString().padStart(2, "0") : this.mins.toString(),
-      );
+    let result = padHours ? formatDigitPair(hour) : String(hour);
+    if (includeMins || this.mins !== 0) {
+      result += padMins ? clockField(this.mins) : ":" + this.mins;
+      if (includeSeconds) result += clockField(this.secs);
     }
 
-    if (renderMins && includeSeconds) {
-      builder.push(`${this.secs.toString().padStart(2, "0")}`);
-    }
-
-    let result = builder.join(":");
     // Add AM/PM indicator
     if (includeAmPm && !use24Hour) {
       const ampm = this.meridiem;

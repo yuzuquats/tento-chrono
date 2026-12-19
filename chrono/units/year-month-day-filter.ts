@@ -844,40 +844,28 @@ export namespace YearMonthDayFilter {
       );
   }
 
+  function weekBounds(cand: YearMonthDay.MaybeValid, unit: DateUnit.Type): Option<NaiveDate.Range> {
+    if (unit === "year") {
+      const start = NaiveDate.fromYmd1Exp(cand.yr, 1, 1);
+      return new NaiveDate.Range(start, start.add({ yrs: 1 }));
+    }
+    if (unit === "month") {
+      const start = NaiveDate.fromYmd1Exp(cand.yr, cand.month1, 1);
+      return new NaiveDate.Range(start, start.add({ mths: 1 }));
+    }
+    const start = NaiveDate.fromYmd1(cand.yr, cand.month1, cand.day1).asOk();
+    if (!start) return null;
+    return new NaiveDate.Range(start, start.add({ days: unit === "week" ? 7 : 1 }));
+  }
+
   function* _byWeekNo(
     [cand, unit]: PartialDate.Tuple,
     weekno1: WeekOfYear1,
     useCalendarYear: boolean = false,
     wkst: Weekday = Weekday.MON,
   ): Generator<PartialDate.Tuple> {
-    let bounds: NaiveDate.Range;
-    
-    switch (unit) {
-      case "year": {
-        const start = NaiveDate.fromYmd1Exp(cand.yr, 1, 1);
-        bounds = new NaiveDate.Range(start, start.add({ yrs: 1 }));
-        break;
-      }
-      case "month": {
-        const start = NaiveDate.fromYmd1Exp(cand.yr, cand.month1, 1);
-        bounds = new NaiveDate.Range(start, start.add({ mths: 1 }));
-        break;
-      }
-      case "day": {
-        const maybeStart = NaiveDate.fromYmd1(cand.yr, cand.month1, cand.day1);
-        if (maybeStart.isErr) return;
-        const start = maybeStart.exp();
-        bounds = new NaiveDate.Range(start, start.add({ days: 1 }));
-        break;
-      }
-      case "week": {
-        const maybeStart = NaiveDate.fromYmd1(cand.yr, cand.month1, cand.day1);
-        if (maybeStart.isErr) return;
-        const start = maybeStart.exp();
-        bounds = new NaiveDate.Range(start, start.add({ days: 7 }));
-        break;
-      }
-    }
+    const bounds = weekBounds(cand, unit);
+    if (!bounds) return;
 
     if (!useCalendarYear) {
       yield* isoWeekDates(cand.yr, bounds, weekno1, wkst);
@@ -1056,35 +1044,9 @@ export namespace YearMonthDayFilter {
     wkst: Weekday,
     seriesStart?: NaiveDate,
   ): Generator<PartialDate.Tuple> {
-    let bounds: NaiveDate.Range;
-    
-    // Google Calendar behavior: BYWEEKNO with monthly frequency spans entire year
-    if (unit === "month") {
-      const start = NaiveDate.fromYmd1Exp(cand.yr, 1, 1);
-      bounds = new NaiveDate.Range(start, start.add({ yrs: 1 }));
-    } else {
-      switch (unit) {
-        case "year": {
-          const start = NaiveDate.fromYmd1Exp(cand.yr, 1, 1);
-          bounds = new NaiveDate.Range(start, start.add({ yrs: 1 }));
-          break;
-        }
-        case "day": {
-          const maybeStart = NaiveDate.fromYmd1(cand.yr, cand.month1, cand.day1);
-          if (maybeStart.isErr) return;
-          const start = maybeStart.exp();
-          bounds = new NaiveDate.Range(start, start.add({ days: 1 }));
-          break;
-        }
-        case "week": {
-          const maybeStart = NaiveDate.fromYmd1(cand.yr, cand.month1, cand.day1);
-          if (maybeStart.isErr) return;
-          const start = maybeStart.exp();
-          bounds = new NaiveDate.Range(start, start.add({ days: 7 }));
-          break;
-        }
-      }
-    }
+    // Google monthly BYWEEKNO considers the entire year.
+    const bounds = weekBounds(cand, unit === "month" ? "year" : unit);
+    if (!bounds) return;
 
     if (!useCalendarYear) {
       yield* isoWeekDates(cand.yr, bounds, weekno1);

@@ -1,5 +1,5 @@
 import { Time } from "../time.ts";
-import { TentoMath } from "../utils.ts";
+import { formatDigitPair, TentoMath } from "../utils.ts";
 import { Signed } from "./units.ts";
 import type { Optional } from "../option.ts";
 
@@ -45,11 +45,10 @@ export namespace Hms {
   }
 
   export function toRfc3339(hms: Optional<Hms.Parts>): string {
-    return [
-      hms.hrs ? hms.hrs.toString().padStart(2, "0") : "00",
-      hms.mins ? hms.mins.toString().padStart(2, "0") : "00",
-      hms.secs ? hms.secs.toString().padStart(2, "0") : "00",
-    ].join(":");
+    const hours = hms.hrs ? formatDigitPair(hms.hrs) : "00";
+    const minutes = hms.mins ? formatDigitPair(hms.mins) : "00";
+    const seconds = hms.secs ? formatDigitPair(hms.secs) : "00";
+    return `${hours}:${minutes}:${seconds}`;
   }
 
   export function isStrict(hms: Hms.Parts): boolean {
