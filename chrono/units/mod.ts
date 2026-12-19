@@ -14,6 +14,6 @@ export * from "./month.ts";
 export * from "./year.ts";
 export * from "./year-month.ts";
 export * from "./year-month-day.ts";
-export * from "./partial-date.ts";
+export { PartialDate } from "./partial-date.ts";
 export * from "./time-of-day.ts";
 export * from "./ms.ts";

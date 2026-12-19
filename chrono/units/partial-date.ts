@@ -2,7 +2,6 @@ import { NaiveDate } from "../naive-date.ts";
 import { GenericRange } from "../range.ts";
 import { Result, erm, ok } from "../result.ts";
 import { TimezoneRegion } from "../timezone-region.ts";
-import { TentoMath } from "../utils.ts";
 import { DateUnit } from "./date-unit.ts";
 import { Month } from "./month.ts";
 import { DayOfMonth1, Month0, Month1, WeekOfYear1 } from "./units.ts";
@@ -341,13 +340,13 @@ export namespace PartialDate {
     }
   }
 
+  /** Read a complete Gregorian year, month, day or ISO week. Bounds stay lazy. */
   export function parse(s: string): Result<PartialDate> {
     return parseRecognized(s) ?? erm("unknown ty");
   }
 
   /** Probe the same partial-date grammar without constructing an error for a
-   * different format (for example RFC3339). Recognized malformed partials
-   * still use the regular parser; validation and permissive parsing stay equal. */
+   * different format (for example RFC3339). Invalid periods return null. */
   export function parseOptional(s: string): Option<PartialDate> {
     if (!s.startsWith("y")) return null;
     return parseRecognized(s)?.asOk() ?? null;
@@ -385,22 +384,17 @@ export namespace PartialDate {
   }
 
   function parseText(s: string): Option<Result<PartialDate>> {
-    // Retain published permissive fields; the sign belongs to the year.
-    const [ty, ...fields] = s.split("-");
-    let yr = fields.shift()!;
-    if (yr === "" && /^\d+$/.test(fields[0] ?? "")) {
-      yr = `-${fields.shift()}`;
-    }
-    const [mw, d] = fields;
-    switch (ty) {
+    const [kind, ...fields] = s.split("-");
+    let year = fields.shift() ?? "";
+    if (year === "") year = `-${fields.shift() ?? ""}`;
+    const [first, day, extra] = fields;
+    switch (kind) {
       case "ymd":
-        return PartialDate.fromStr("day", yr, mw, d, null);
-      case "ym":
-        return PartialDate.fromStr("month", yr, mw, null, null);
-      case "y":
-        return PartialDate.fromStr("year", yr, null, null, null);
-      case "yw":
-        return PartialDate.fromStr("week", yr, null, null, mw);
+        if (extra != null) return erm("incorrect date fields");
+        return fromStr("day", year, first, day, null);
+      case "ym": return fromStr("month", year, first, day, null);
+      case "y": return fromStr("year", year, first, day, null);
+      case "yw": return fromStr("week", year, null, day, first);
     }
     return null;
   }
@@ -432,46 +426,42 @@ export namespace PartialDate {
     dom1: Option<string>,
     wk1: Option<string>,
   ): Result<PartialDate> {
-    const _yr = parseYear(yr);
-    if (_yr.isErr) return _yr.expeCast();
-
-    let _mth1 = parse1idx(mth1);
-    if (_mth1.isErr) return _mth1.expeCast();
-
-    let _dom1 = parse1idx(dom1);
-    if (_dom1.isErr) return _dom1.expeCast();
-
-    let _wk1 = parse1idx(wk1);
-    if (_wk1.isErr) return _wk1.expeCast();
-
-    return ok(
-      new PartialDate(
-        type,
-        _yr.exp()!,
-        _mth1.exp()! as Month1,
-        _dom1.exp()! as DayOfMonth1,
-        _wk1.exp()! as WeekOfYear1,
-      ),
+    if (!/^[+-]?\d+$/.test(yr)) return erm("<1");
+    const partial = new PartialDate(
+      type,
+      Number(yr),
+      field(mth1) as Month1 | null,
+      field(dom1) as DayOfMonth1 | null,
+      field(wk1) as WeekOfYear1 | null,
     );
+    const error = partialDateError(partial);
+    return error == null ? ok(partial) : erm(error);
   }
 
-  // Astronomical years include zero and BCE; month/day/week stay 1-indexed.
-  function parseYear(s: string): Result<number> {
-    if (/^[+-]?\d+$/.test(s ?? "")) {
-      const num = Number(s);
-      if (Number.isSafeInteger(num)) return ok(num);
-    }
-    // Preserve legacy parseInt-style positive years and their diagnostics.
-    return parse1idx(s) as Result<number>;
+  function field(text: Option<string>): number | null {
+    if (text == null) return null;
+    return /^\+?\d+$/.test(text) ? Number(text) : NaN;
   }
+}
 
-  function parse1idx(s: Option<string>): Result<Option<number>> {
-    if (s == null) return ok(null);
-    const num = TentoMath.int(s);
-    if (Number.isNaN(num)) return erm("not a number");
-    if (num < 1) return erm("<1");
-    return ok(num);
+/** @internal Check parsed fields and directly constructed SemanticTime inputs alike. */
+export function partialDateError({ type, yr, mth, day, wno }: PartialDate): string | undefined {
+  // Leave room for a full ISO week-year (53 weeks) in the integer day axis.
+  if (!Number.isSafeInteger(yr) || Math.abs(Year.dseFromYear(yr)) > Number.MAX_SAFE_INTEGER - 371) {
+    return "year/bounds";
   }
+  const needsMonth = type === "day" || type === "month";
+  if (needsMonth !== (mth != null) || (type === "day") !== (day != null) || (type === "week") !== (wno != null)) {
+    return "incorrect date fields";
+  }
+  for (const value of [mth, day, wno]) {
+    if (value != null && (!Number.isInteger(value) || value < 1)) return "<1";
+  }
+  if (mth != null) {
+    if (mth > 12) return "month/bounds";
+    if (day != null && !YearMonth.isDayValid({ yr, mth }, day)) return "day/bounds";
+  }
+  if (wno != null && wno > 52 && (wno !== 53 || Year.numWeeks(yr) !== 53)) return "week/bounds";
 }
 
 export namespace PartialDate {

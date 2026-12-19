@@ -173,6 +173,30 @@ The design is approved. Implementation is pending. At `b60002e7` the shared
 query and cursor types in `chrono/recurrence/core.ts` lack `from`. Google
 already offers `fromUtcDate` and `fromDate` on its typed cursors.
 
+## Validate partial dates before returning success
+
+**chrono-wire-r1-1 — operator approved validation by default on December 19, 2026.**
+Previously `ym-2026-13` parsed successfully and reading `start` threw.
+The TypeScript parser now checks every field and the calendar period before
+caching a success. `parse` returns an error and `parseOptional` returns `null`
+for invalid dates, incomplete fields and ignored suffixes such as `y-2026-extra`.
+`SemanticTime` applies the same calendar checks to directly supplied partials.
+Bounds still compute on first use.
+
+The exchange reader introduced in `8c44b3e7` still enforces Rust's narrower
+calendar and final-period end bound. The downstream SDK now skips malformed
+cells and reports invalid operation dates at decode time. We found no consumer
+that needed a separate permissive reader. Restoring permissive parsing would
+require restoring downstream validation before accessing the bounds.
+
+A 400-year comparison checked 30,400 cases. All 22,168 valid periods retained
+their published bounds and all 8,232 invalid periods were rejected. The 52
+exchange fixtures also passed. Six of the rejected native inputs name valid
+periods outside Rust's calendar in the ordinary TypeScript reader. The local
+implementation (`I001e00905e7346f7a57834c0a88b202c`) passed type checking,
+112 documentation tests and 11,967 integration tests with seven ignored.
+All ten bundle checks passed within their existing limits.
+
 ## Decisions pending operator review
 
 - **chrono-zone-r2-1 — agent-chosen, pending operator review.** Commit
@@ -190,12 +214,6 @@ already offers `fromUtcDate` and `fromDate` on its typed cursors.
   verification. The capacity regression test passed and caught both 2,696
   and unbounded mutations. This closes FS-15 and the decision-documentation
   findings. Operator approval of the capacity is still pending.
-- **chrono-wire-r1-1 — agent-chosen, pending operator review.** Commit
-  `27b1b2a72e88c2d7e2604aa7f660c287c80b036c` added strict exchange readers.
-  The shared fixture has 21 accepted and 31 rejected texts. Parsed values
-  interoperate even when the two runtimes emit different spelling. Tightening
-  the legacy readers instead would impose a compatibility change. Reverting
-  strict exchange requires handling any adopters of the opt-in public API.
 - **chrono-test-r3-1 — agent-chosen, pending operator review.** The assessed
   revision separates the full-Date correctness scan from its strict timing
   ceiling and keeps the three focused recurrence timing guards. This removes

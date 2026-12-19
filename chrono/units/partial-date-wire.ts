@@ -40,7 +40,7 @@ class WirePartialDate extends PartialDate {
 /**
  * Reads the native PartialDate wire form, including optional zero padding.
  * Successful values name a Gregorian period with representable bounds.
- * Use PartialDate.parse for the legacy permissive cell-text grammar.
+ * Use PartialDate.parse for ordinary cell dates with an exclusive end.
  */
 export function parsePartialDateWire(text: string): Result<PartialDate> {
   const fail = (reason: string) =>

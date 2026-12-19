@@ -155,9 +155,14 @@ calendar, from −262143-01-01 through +262142-12-31. The end is ordinarily
 exclusive and stops at chrono's last day when the following bound is outside
 that range.
 
-TypeScript's `PartialDate.parse` and `PartialDate.parseOptional` keep their
-permissive cell-text grammar. Use the strict reader when a successful parse must
-have usable bounds or a value that can be sent to Rust.
+`PartialDate.parse(text)` checks the whole string and validates the calendar
+period before returning success. `PartialDate.parseOptional(text)` returns
+`null` for the same invalid inputs. Older versions accepted some missing,
+extra or malformed fields and impossible dates such as `ym-2026-13` and
+`ymd-2026-2-30`. Handle these errors at parse time. Valid signed years,
+year zero and optional zero padding still work. The year must leave room
+for a full ISO week-year within JavaScript's safe integer day range. Use
+`parsePartialDateWire` for Rust's narrower range and final-period end bound.
 
 The crate needs a nightly toolchain (it uses coroutines); `rust-toolchain.toml`
 pins one.

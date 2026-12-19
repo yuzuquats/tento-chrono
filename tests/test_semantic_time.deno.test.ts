@@ -55,7 +55,7 @@ Deno.test("SemanticTime partial-first probing preserves normalized partials and 
     ["pt-2026-09-09T05:34:56-07:00", "2026-09-09T12:34:56Z"],
   ] as const;
   for (const [raw, expected] of cases) assertEquals<string>(SemanticTime.parse(raw), expected);
-  for (const raw of ["ymd-bad-9-9", "ymd-2026-0-9", "yw-2026-0", "not-a-time"]) {
+  for (const raw of ["ymd-bad-9-9", "ymd-2026-0-9", "yw-2026-0", "not-a-time", "2026-02-30", "ym-2026-13", "yw-2025-53"]) {
     const error = assertThrows(() => SemanticTime.parse(raw), Error);
     assertEquals(error.message, `SemanticTime.parse: invalid semantic time "${raw}"`);
   }
