@@ -800,16 +800,21 @@ export function seekHint<T>(decide: () => Option<T>): T | undefined {
 }
 
 
-/** Whether the generator can skip whole periods and still reproduce the
- * suffix, including the number of COUNT slots left at the new period. The
- * gate reads options and bounds the walk may never read, so a read that
- * throws keeps the full walk rather than fail where the walk would not. */
-export function canSeekRulePeriods(raw: ICalendar.Raw): boolean {
+/** Every seek gate reads options, bounds and transitions the walk may
+ * never read, so a read that throws keeps the full walk rather than fail
+ * where the walk would not. */
+function orFullWalk(seekable: () => boolean): boolean {
   try {
-    return rulePeriodsSeekable(raw);
+    return seekable();
   } catch {
     return false;
   }
+}
+
+/** Whether the generator can skip whole periods and still reproduce the
+ * suffix, including the number of COUNT slots left at the new period. */
+export function canSeekRulePeriods(raw: ICalendar.Raw): boolean {
+  return orFullWalk(() => rulePeriodsSeekable(raw));
 }
 
 function rulePeriodsSeekable(raw: ICalendar.Raw): boolean {
@@ -841,7 +846,9 @@ function rulePeriodsSeekable(raw: ICalendar.Raw): boolean {
  * seek's lookbehind assumes; a custom timezone can exceed it. */
 export function canSeekZone(master: DateTime, zone: Option<TimezoneRegion>): boolean {
   const fits = (at: DateTime) => Math.abs(at.tz.info.offset.toMs) < MS_PER_DAY;
-  return fits(master) && (zone?.transitions.every(({ before, after }) => fits(before.time) && fits(after.time)) ?? true);
+  return orFullWalk(() =>
+    fits(master) && (zone?.transitions.every(({ before, after }) => fits(before.time) && fits(after.time)) ?? true)
+  );
 }
 
 /** A UTC offset under a day moves a date by one day, and a skipped

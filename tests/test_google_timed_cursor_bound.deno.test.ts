@@ -2,7 +2,14 @@ import { assertEquals, assertThrows } from "@std/assert";
 import { NaiveDate } from "../chrono/naive-date.ts";
 import { RecurrenceExpansionLimitError } from "../chrono/recurrence/generation-limit.ts";
 import { ICalendar } from "../chrono/recurrence/ical.ts";
-import { canSeekRulePeriods, GoogleEventGenerator, RecurrenceComposition, type UnclassifiedSeekComposition, type UnownedDialectOption } from "../chrono/recurrence/recurrence.ts";
+import {
+  canSeekRulePeriods,
+  canSeekZone,
+  GoogleEventGenerator,
+  RecurrenceComposition,
+  type UnclassifiedSeekComposition,
+  type UnownedDialectOption,
+} from "../chrono/recurrence/recurrence.ts";
 import { TimezoneRegion } from "../chrono/timezone-region.ts";
 import { type Tzname, Utc } from "../chrono/timezone.ts";
 import { RRule } from "../chrono/recurrence/rrule.ts";
@@ -505,6 +512,61 @@ for (const rule of ["RRULE:FREQ=DAILY;COUNT=10", "RRULE:FREQ=DAILY"]) {
     assertEquals(bounded, full);
   });
 }
+
+Deno.test("a bounded cursor gives way to a zone transition the walk never reads when reading it throws", async () => {
+  // A 2026 read never looks at 2050, but the seek's zone check reads every
+  // transition's offsets.
+  const zone = await TimezoneRegion.get("America/Los_Angeles" as Tzname);
+  // Read the series first: loading the zone's recurrence data walks
+  // every transition once, and the cursors below are what is under test.
+  const series = (await readGoogle(["RRULE:FREQ=DAILY;COUNT=10"], {
+    dtstart: { dateTime: "2026-01-05T09:00:00-08:00", timeZone: "America/Los_Angeles" },
+    startMode: "stored",
+  })).exp();
+  const index = zone.transitions.findIndex(({ before }) => before.time.toUtc().date.yr === 2050 && before.time.toUtc().date.mth >= 10);
+  const original = zone.transitions[index];
+  const after = Object.create(original.after, {
+    time: {
+      get(): never {
+        throw new Error("after.time read");
+      },
+    },
+  });
+  zone.transitions[index] = Object.create(original, { after: { value: after } });
+  try {
+    const at = zone.toTz(Utc.parse("2026-01-05T17:00:00Z")!);
+    assertEquals(canSeekZone(at, zone), false);
+    const first = NaiveDate.parse("2026-01-12");
+    const through = NaiveDate.parse("2026-01-14");
+    const full = series.timedCursor().generateUpToDate(through).filter((at) => at.date.dse >= first.dse).map(String);
+    assertEquals(full, ["2026-01-12T17:00:00Z", "2026-01-13T17:00:00Z", "2026-01-14T17:00:00Z"]);
+    assertEquals(series.timedCursor({ fromUtcDate: first }).generateUpToDate(through).map(String), full);
+  } finally {
+    zone.transitions[index] = original;
+  }
+});
+
+Deno.test("the hint gives way to a composition bound the walk never reads when reading it throws", async () => {
+  // Without a region the walk resolves floating wall times itself; only
+  // the seek asks the composition how far a wall offset can reach.
+  const raw = (await ICalendar.Raw.parse(["DTSTART:20260105T090000", "RRULE:FREQ=DAILY;COUNT=10"])).exp();
+  const composition: RecurrenceComposition = {
+    ...RecurrenceComposition.GOOGLE,
+    get wallOffsetBound(): never {
+      throw new Error("wallOffsetBound read");
+    },
+  };
+  const at = TimezoneRegion.UTC.toTz(Utc.parse("2026-01-05T09:00:00Z")!);
+  const first = NaiveDate.parse("2026-01-12");
+  const read = (hint?: NaiveDate) =>
+    new GoogleEventGenerator(raw, at, undefined, composition, undefined, undefined, false, hint)
+      .generateUpToDate(NaiveDate.parse("2026-01-14"))
+      .filter((instance) => instance.toUtc().date.dse >= first.dse)
+      .map(String);
+  const full = read();
+  assertEquals(full, ["2026-01-12T09:00:00Z", "2026-01-13T09:00:00Z", "2026-01-14T09:00:00Z"]);
+  assertEquals(read(first), full);
+});
 
 Deno.test("the generator reads explicit dates a caller hides from listings", async () => {
   const parsed = (await ICalendar.Raw.parse([
