@@ -715,7 +715,7 @@ export namespace DateTime {
       }
     }
 
-    const result = scanRfc3339(rfc3339, false, cacheable ? lookup : undefined, tzname, tzabbr);
+    const result = scanRfc3339(rfc3339, "datetime", cacheable ? lookup : undefined, tzname, tzabbr);
     return typeof result === "string" ? err(new Error(result)) : result;
   }
 
@@ -726,8 +726,16 @@ export namespace DateTime {
    * The value is derived from the text independently of cached DateTimes.
    */
   export function epochFromRfc3339(rfc3339: string): Result<MsSinceEpoch> {
-    const result = scanRfc3339(rfc3339, true);
+    const result = scanRfc3339(rfc3339, "epoch");
     return typeof result === "string" ? err(new Error(result)) : result;
+  }
+
+  /**
+   * Checks whether `fromRfc3339` accepts the text, including a bare civil date
+   * or an omitted offset. Use this when only validity is needed.
+   */
+  export function canParseRfc3339(text: string): boolean {
+    return scanRfc3339(text, "validate") === true;
   }
 
   const invalidRfc3339Format = "DateTime.fromRfc3339: Invalid format";
@@ -735,21 +743,22 @@ export namespace DateTime {
 
   // Return syntax diagnostics to the public reader so each rejection gets a
   // fresh Error whose stack starts at the API call.
-  function scanRfc3339(rfc3339: string, epochOnly: true): Result<MsSinceEpoch> | string;
+  function scanRfc3339(rfc3339: string, mode: "validate"): boolean | string;
+  function scanRfc3339(rfc3339: string, mode: "epoch"): Result<MsSinceEpoch> | string;
   function scanRfc3339(
     rfc3339: string,
-    epochOnly: false,
+    mode: "datetime",
     lookup: number | undefined,
     tzname?: Option<string>,
     tzabbr?: Option<string>,
   ): Result<DateTime<FixedOffset>> | string;
   function scanRfc3339(
     rfc3339: string,
-    epochOnly: boolean,
+    mode: "datetime" | "epoch" | "validate",
     lookup?: number,
     tzname?: Option<string>,
     tzabbr?: Option<string>,
-  ): Result<DateTime<FixedOffset> | MsSinceEpoch> | string {
+  ): Result<DateTime<FixedOffset> | MsSinceEpoch> | boolean | string {
     // Scan fixed fields without match arrays, field slices or offset splits.
     // Every separator/digit and the final cursor are checked before construction.
     const len = rfc3339.length;
@@ -803,7 +812,7 @@ export namespace DateTime {
             cursor += 3;
           }
           const offsetSign = sign === "-" ? -1 : 1;
-          if (epochOnly) {
+          if (mode === "epoch") {
             offsetMs = ((oh * 60 + om) * 60 + Math.max(os, 0)) * 1000 * offsetSign;
           } else {
             offsetStart = begin;
@@ -818,12 +827,14 @@ export namespace DateTime {
     // Preserve the general validator's diagnostics for invalid fields.
     const fields = { yr: year, mth: month as Month1, day: day as DayOfMonth1 };
     if (month < 1 || month > 12 || day < 1 || (day > 28 && day > YearMonth.daysInMonth(fields))) {
+      if (mode === "validate") return false;
       return YearMonthDay.fromYmd1Unchecked(year, month, day).toResult().expeCast();
     }
+    if (mode === "validate") return true;
     let timeMs = (h * 3600 + m * 60 + sec) * 1000 + fractionMs;
     // At the upper RFC 3339 boundary, retain the closest representable timestamp.
     if (timeMs === Time.MS_PER_DAY && year === 9999 && month === 12 && day === 31) timeMs--;
-    if (epochOnly) {
+    if (mode === "epoch") {
       return ok((Ymd1Like.daysSinceEpoch(fields) * Time.MS_PER_DAY + timeMs - offsetMs) as MsSinceEpoch);
     }
     let timezone: LogicalTimezone<FixedOffset> = Utc;

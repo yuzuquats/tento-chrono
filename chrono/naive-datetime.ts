@@ -97,15 +97,15 @@ export class NaiveDateTime {
     unit: DurationTime.Parts.Opt,
     op: (n: number) => number = Math.round,
   ): NaiveDateTime {
-    const duration = Duration.Time.from(unit);
-    if (duration.toMs <= 0) return this;
+    const step = unit instanceof Duration.Time ? unit.toMs : Ms.resolve(unit);
+    if (step <= 0) return this;
 
     // Only round the time portion within the day
     const dayStart = this.date.daysSinceEpoch * Time.MS_PER_DAY;
     const timeMs = this.time.toMs;
 
     // Round only the time portion
-    const roundedTimeMs = op(timeMs / duration.toMs) * duration.toMs;
+    const roundedTimeMs = op(timeMs / step) * step;
 
     // Calculate the new total milliseconds with rounded time
     const roundedMs = dayStart + roundedTimeMs;

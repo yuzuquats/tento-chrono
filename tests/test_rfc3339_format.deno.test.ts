@@ -358,3 +358,15 @@ Deno.test("RFC 3339 syntax errors carry a fresh stack at each public reader", ()
     }
   }
 });
+
+Deno.test("RFC 3339 validity agrees with the diagnostic reader across date and clock boundaries", () => {
+  for (const date of ["0000-01-01", "1900-02-29", "2000-02-29", "2023-02-29", "2026-00-10", "2026-04-31", "9999-12-31"]) {
+    for (const suffix of ["", "T03:00:00", "t03:00:00z", "T24:01:00Z", "T23:59:59.9999Z", "T00:00:00+05:30:01", "T00:00:00-24:00"]) {
+      const text = date + suffix;
+      assertEquals(DateTime.canParseRfc3339(text), DateTime.fromRfc3339(text).isOk, text);
+    }
+  }
+  for (const text of ["", "bad", "2024-2-9", "2026-05-01T00:00:00.Z", "2026-05-01T00:00:00Z "]) {
+    assertEquals(DateTime.canParseRfc3339(text), false, text);
+  }
+});
