@@ -225,6 +225,12 @@ interface RecurrenceGenerationState {
   lastMergedRdateMse?: number;
   startHandled: boolean;
   generationComplete: boolean; // Track if we've exhausted the generator
+  /** The last instant whose RDATEs merge once the generator has finished:
+   * every one when the rule ran out, through the stop when a query stopped
+   * it, none when a library profile ended the series. Each read merges them
+   * only through its own end, so a budget counts them when a read reaches
+   * them, wherever the generator started. */
+  rdatesAfterCompletion?: number;
   googleQueryStopAfter?: number;
   googleYearlyOrdinalRewind: boolean;
   googleExclusionFloor?: number;
@@ -477,7 +483,7 @@ function ensureEventsGenerated(
   // The first literal post-cutover year can precede all encoded 1900s
   // starts. Keep the encoded starts buffered while the early counter runs.
   if (state.referenceCalendar?.counterIsEarly && safeStopWallMse < state.referenceCalendar.firstLiteralMse) {
-    flushRdates(state, endInstantMse);
+    flushRdates(state, rdatesThrough(state, endInstantMse));
     return;
   }
 
@@ -494,9 +500,8 @@ function ensureEventsGenerated(
     if (state.wallGenerator != null) {
       const wall = state.wallGenerator.next();
       if (wall.done) {
-        state.generationComplete = true;
-        flushRdates(state, Infinity);
-        return;
+        completeGeneration(state, Infinity);
+        break;
       }
       if (wall.value == null) {
         flushRdates(state, endInstantMse);
@@ -507,15 +512,14 @@ function ensureEventsGenerated(
       // A rewinding rule must still visit its DTSTART trial for query stopping.
       if (!state.googleYearlyOrdinalRewind && wall.value.mse === state.startLocal.mse &&
         state.composition.dtstartAlwaysInstance) continue;
-      if (placeInstance(state, wall.value)) return;
+      if (placeInstance(state, wall.value)) break;
       continue;
     }
 
     const result = state.generator.next();
     if (result.done) {
-      state.generationComplete = true;
-      flushRdates(state, Infinity);
-      return;
+      completeGeneration(state, Infinity);
+      break;
     }
 
     const dateInstance = result.value;
@@ -531,8 +535,19 @@ function ensureEventsGenerated(
 
     const local = dateInstance.withTime(state.startLocal.time);
     state.lastCandidateWallMse = local.mse;
-    if (placeInstance(state, local)) return;
+    if (placeInstance(state, local)) break;
   }
+  if (state.generationComplete) flushRdates(state, rdatesThrough(state, endInstantMse));
+}
+/** The last RDATE instant a read through `endInstantMse` merges. */
+function rdatesThrough(state: RecurrenceGenerationState, endInstantMse: number): number {
+  return state.generationComplete ? Math.min(state.rdatesAfterCompletion ?? -Infinity, endInstantMse) : endInstantMse;
+}
+/** End the rule's instances; RDATEs through `through` still merge,
+ * each when a read reaches it. */
+function completeGeneration(state: RecurrenceGenerationState, through: number): void {
+  state.generationComplete = true;
+  state.rdatesAfterCompletion = through;
 }
 /**
  * Place the rule instance at wall time `local` (a rule with time parts:
@@ -554,8 +569,7 @@ function placeInstance(state: RecurrenceGenerationState, local: NaiveDateTime): 
   if (rewound && state.composition.googleSkipRewoundExclusions) return false;
   const queryStop = state.googleQueryStopAfter;
   if (queryStop != null && event.mse > queryStop && !excluded) {
-    state.generationComplete = true;
-    flushRdates(state, queryStop);
+    completeGeneration(state, queryStop);
     return true;
   }
   const pastWallUntil = state.composition.untilUsesWallTime &&
@@ -568,13 +582,12 @@ function placeInstance(state: RecurrenceGenerationState, local: NaiveDateTime): 
     if (state.wallUntilBound != null && local.mse <= state.wallUntilBound.mse) {
       return false;
     }
-    state.generationComplete = true;
-    flushRdates(state, Infinity);
+    completeGeneration(state, Infinity);
     return true;
   }
   if (state.rruleJsQueryAccept != null) {
     if (state.rruleJsQueryAccept(event, local)) return false;
-    state.generationComplete = true;
+    completeGeneration(state, -Infinity);
     return true;
   }
   if (state.rruleJsExruleLatest != null) {
@@ -591,8 +604,7 @@ function placeInstance(state: RecurrenceGenerationState, local: NaiveDateTime): 
     // trial stops the stream once a rule or explicit start has survived.
     const first = state.allGeneratedEvents[0];
     if (state.composition.googleHasEarlyAlternateRdate || (first != null && first.instant.mse !== event.mse)) {
-      state.generationComplete = true;
-      flushRdates(state, Infinity);
+      completeGeneration(state, Infinity);
       return true;
     }
   }
@@ -822,6 +834,13 @@ export function canSeekRulePeriods(raw: ICalendar.Raw): boolean {
  * replace them on the prototype a rule inherits from. */
 const STANDARD_FILTER_PROPS = RRule.prototype.toFilterProps;
 const STANDARD_TIME_PARTS = RRule.prototype.hasTimeParts;
+/** The filter that keeps each period's own day, the only one under which a
+ * counted rule fills one COUNT slot per period. */
+const IDENTITY_FILTER = NaiveDate.Filter.identity();
+/** The zone implementation the lookbehind is derived for: the resolver
+ * places each wall time within the offsets its transitions list. */
+const STANDARD_ZONE = Object.getOwnPropertyNames(TimezoneRegion.prototype)
+  .map((name) => [name, Object.getOwnPropertyDescriptor(TimezoneRegion.prototype, name)!] as const);
 
 function rulePeriodsSeekable(raw: ICalendar.Raw): boolean {
   if (raw.rrule == null) return true;
@@ -830,6 +849,8 @@ function rulePeriodsSeekable(raw: ICalendar.Raw): boolean {
   if (raw.rrule.toFilterProps !== STANDARD_FILTER_PROPS) return false;
   const rule = raw.rrule.inner;
   const options = rule.options ?? {};
+  // A walk can copy the options, reading every enumerable one, listed or not.
+  void { ...options };
   const entries = RULE_OPTION_KEYS.map((key) => [key, (options as Record<string, unknown>)[key]] as const);
   const interval = options.interval ?? 1;
   if (options.count != null) {
@@ -859,8 +880,21 @@ function rulePeriodsSeekable(raw: ICalendar.Raw): boolean {
 export function canSeekZone(master: DateTime, zone: Option<TimezoneRegion>): boolean {
   const fits = (at: DateTime) => Math.abs(at.tz.info.offset.toMs) < MS_PER_DAY;
   return orFullWalk(() =>
-    fits(master) && (zone?.transitions.every(({ before, after }) => fits(before.time) && fits(after.time)) ?? true)
+    fits(master) && (zone == null || (
+      standardZone(zone) && zone.transitions.every(({ before, after }) => fits(before.time) && fits(after.time))
+    ))
   );
+}
+
+/** Whether the walk reads `zone` through the implementation the offsets
+ * bound: chrono's own region, its methods as loaded, none shadowed. */
+function standardZone(zone: TimezoneRegion): boolean {
+  if (Object.getPrototypeOf(zone) !== TimezoneRegion.prototype) return false;
+  return STANDARD_ZONE.every(([name, held]) => {
+    const now = Object.getOwnPropertyDescriptor(TimezoneRegion.prototype, name);
+    return now != null && now.value === held.value && now.get === held.get &&
+      !Object.hasOwn(zone, name);
+  });
 }
 
 /** A UTC offset under a day moves a date by one day, and a skipped
@@ -1389,11 +1423,13 @@ export function* generateUntilExcl(
       props.options.onExhausted = () => { throw new RecurrenceExpansionLimitError(generationLimit); };
     }
   }
-  if (firstRuleDay != null) {
+  const count = inner.rrule.inner.options?.count;
+  // One period fills one COUNT slot only under the identity filter; the
+  // filter the walk receives decides, however the rule came to build it.
+  if (firstRuleDay != null && (count == null || props.options?.filter === IDENTITY_FILTER)) {
     props.options ??= {};
     // The scan aligns weekly periods before calling periods. Its DTSTART
     // bound and filters still use the original dates.
-    const count = inner.rrule.inner.options?.count;
     props.options.periods = (start) => {
       const { period, skipped } = seekRulePeriod(start, props.step, firstRuleDay);
       // Each skipped period consumed one slot before exclusions or DST

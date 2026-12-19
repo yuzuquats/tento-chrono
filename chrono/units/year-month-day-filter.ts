@@ -92,8 +92,11 @@ export function weekYearOf(date: NaiveDate, wkst: Weekday): number {
 export namespace YearMonthDayFilter {
   type Filter = YearMonthDayFilter;
 
+  /** Each period's own day. One function, so a caller can recognise it. */
+  const IDENTITY: Filter = ([nd]) => _identity(nd);
+
   export function identity(): Filter {
-    return ([nd]) => _identity(nd);
+    return IDENTITY;
   }
 
   function* _identity(

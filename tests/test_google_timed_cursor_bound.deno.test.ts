@@ -782,6 +782,193 @@ Deno.test("a timed window keeps the days it returns the way the full walk reads 
   }
 });
 
+for (const kind of ["all-day", "timed"] as const) {
+  Deno.test(`a ${kind} counted rule the hint has run out of leaves its explicit dates to the reads that reach them`, async () => {
+    // The hint reaches the end of COUNT before the walk does. The explicit
+    // dates after it count toward the budget once a read reaches them.
+    const rdate = kind === "all-day"
+      ? "RDATE;VALUE=DATE:20260201,20260202,20260203,20260204,20260205"
+      : "RDATE:20260201T090000Z,20260202T090000Z,20260203T090000Z,20260204T090000Z,20260205T090000Z";
+    const series = (await readGoogle(
+      ["RRULE:FREQ=DAILY;COUNT=4", rdate],
+      kind === "all-day"
+        ? { dtstart: { date: "2026-01-05" } }
+        : { dtstart: { dateTime: "2026-01-05T09:00:00Z", timeZone: "UTC" }, startMode: "stored" },
+    )).exp();
+    const first = NaiveDate.parse("2026-01-19");
+    const open = (hint?: NaiveDate) =>
+      kind === "all-day"
+        ? series.allDayCursor({ generationLimit: 4, fromDate: hint })
+        : series.timedCursor({ generationLimit: 4, fromUtcDate: hint });
+    const day = (at: NaiveDate | DateTime) => at instanceof DateTime ? at.toUtc().date : at;
+    const full = open();
+    const bounded = open(first);
+    for (const through of ["2026-01-05", "2026-01-19"]) {
+      const end = NaiveDate.parse(through);
+      const expected = full.generateUpToDate(end).filter((at) => day(at).dse >= first.dse).map(String);
+      assertEquals(expected, [], through);
+      assertEquals(bounded.generateUpToDate(end).map(String), expected, through);
+    }
+    const last = NaiveDate.parse("2026-02-05");
+    assertThrows(() => full.generateUpToDate(last), RecurrenceExpansionLimitError);
+    assertThrows(() => bounded.generateUpToDate(last), RecurrenceExpansionLimitError);
+  });
+}
+
+Deno.test("the master's exclusion probe gives way to a zone offset only it reads when reading it throws", async () => {
+  // The probe reads the master's day, which the walk's exclusion stream
+  // reads only as part of a later day.
+  const series = (await readGoogle(["RRULE:FREQ=DAILY;COUNT=10", "EXRULE:FREQ=WEEKLY;COUNT=1"], {
+    dtstart: { dateTime: "2026-01-05T09:00:00Z", timeZone: "UTC" },
+    startMode: "stored",
+  })).exp();
+  const first = NaiveDate.parse("2026-01-12");
+  const through = NaiveDate.parse("2026-01-14");
+  const original = TimezoneRegion.prototype.tzAtMse;
+  const masterDayEnd = Date.UTC(2026, 0, 5, 23, 59, 59, 999);
+  TimezoneRegion.prototype.tzAtMse = function (this: TimezoneRegion, mse) {
+    if (mse === masterDayEnd) throw new Error("master day offset read");
+    return original.call(this, mse);
+  };
+  try {
+    const full = series.timedCursor().generateUpToDate(through).map(String).filter((at) => at >= "2026-01-12");
+    assertEquals(full, ["2026-01-12T09:00:00Z", "2026-01-13T09:00:00Z", "2026-01-14T09:00:00Z"]);
+    assertEquals(series.timedCursor({ fromUtcDate: first }).generateUpToDate(through).map(String), full);
+  } finally {
+    TimezoneRegion.prototype.tzAtMse = original;
+  }
+});
+
+/** A filter that keeps only Mondays, added to the one the rule builds. */
+function mondaysOnly(original: RRule["toFilterProps"]): RRule["toFilterProps"] {
+  return function (this: RRule, ...args: Parameters<RRule["toFilterProps"]>) {
+    const props = original.apply(this, args);
+    const own = props.options?.filter;
+    const filters = own == null ? [] : Array.isArray(own) ? own : [own];
+    return { ...props, options: { ...props.options, filter: [...filters, NaiveDate.Filter.byWeekday([Weekday.MON])] } };
+  };
+}
+
+Deno.test("the hint gives way to a rule filter replaced before the seek's module loads", async () => {
+  // A replacement installed first is the one the gate holds as standard;
+  // only the filter the walk receives says what each period selects.
+  const original = RRule.prototype.toFilterProps;
+  RRule.prototype.toFilterProps = mondaysOnly(original);
+  try {
+    const fresh = await import("../chrono/recurrence/recurrence.ts?before-load");
+    const raw = (await ICalendar.Raw.parse(["DTSTART:20260105T090000Z", "RRULE:FREQ=DAILY;COUNT=4"])).exp();
+    const at = TimezoneRegion.UTC.toTz(Utc.parse("2026-01-05T09:00:00Z")!);
+    const first = NaiveDate.parse("2026-01-19");
+    const read = (hint?: NaiveDate) =>
+      new fresh.GoogleEventGenerator(raw, at, undefined, fresh.RecurrenceComposition.GOOGLE, undefined, undefined, false, hint)
+        .generateUpToDate(NaiveDate.parse("2026-01-31"))
+        .filter((instance) => instance.toUtc().date.dse >= first.dse)
+        .map(String);
+    const full = read();
+    assertEquals(full, ["2026-01-19T09:00:00Z", "2026-01-26T09:00:00Z"]);
+    assertEquals(read(first), full);
+  } finally {
+    RRule.prototype.toFilterProps = original;
+  }
+});
+
+Deno.test("the hint gives way to a rule filter replaced before the walk first builds it", async () => {
+  // The generator builds its filter on the first read, after the gate ran.
+  const raw = (await ICalendar.Raw.parse(["DTSTART:20260105T090000Z", "RRULE:FREQ=DAILY;COUNT=4"])).exp();
+  const at = TimezoneRegion.UTC.toTz(Utc.parse("2026-01-05T09:00:00Z")!);
+  const first = NaiveDate.parse("2026-01-19");
+  const open = (hint?: NaiveDate) =>
+    new GoogleEventGenerator(raw, at, undefined, RecurrenceComposition.GOOGLE, undefined, undefined, false, hint);
+  const fullWalk = open();
+  const hintedWalk = open(first);
+  const original = RRule.prototype.toFilterProps;
+  RRule.prototype.toFilterProps = mondaysOnly(original);
+  try {
+    const read = (walk: GoogleEventGenerator) =>
+      walk.generateUpToDate(NaiveDate.parse("2026-01-31"))
+        .filter((instance) => instance.toUtc().date.dse >= first.dse)
+        .map(String);
+    const full = read(fullWalk);
+    assertEquals(full, ["2026-01-19T09:00:00Z", "2026-01-26T09:00:00Z"]);
+    assertEquals(read(hintedWalk), full);
+  } finally {
+    RRule.prototype.toFilterProps = original;
+  }
+});
+
+for (const jump of ["steps", "throws"] as const) {
+  Deno.test(`the hint gives way to a replaced identity filter when the jump ${jump}`, async () => {
+    // The rule's own methods are intact; the filter they build is not the
+    // one that fills a COUNT slot in every period.
+    const raw = (await ICalendar.Raw.parse(["DTSTART:20260105T090000Z", "RRULE:FREQ=DAILY;COUNT=4"])).exp();
+    const first = NaiveDate.parse("2026-01-19");
+    const identity = NaiveDate.Filter.identity;
+    const mult = DateUnit.prototype.mult;
+    NaiveDate.Filter.identity = () => NaiveDate.Filter.byWeekday([Weekday.MON]);
+    if (jump === "throws") {
+      DateUnit.prototype.mult = function (): never {
+        throw new Error("mult read");
+      };
+    }
+    try {
+      const { full, hinted } = hintedAndFull(raw, "2026-01-05T09:00:00Z", first, "2026-01-31");
+      assertEquals(full, ["2026-01-19T09:00:00Z", "2026-01-26T09:00:00Z"]);
+      assertEquals(hinted(), full);
+    } finally {
+      NaiveDate.Filter.identity = identity;
+      DateUnit.prototype.mult = mult;
+    }
+  });
+}
+
+Deno.test("the hint gives way to a zone whose wall-time resolver is not the standard one", async () => {
+  // Transition offsets bound the lookbehind only when the resolver uses them.
+  class LateRegion extends TimezoneRegion {
+    override googleDatetimeResolved(...[ndt, ...rest]: Parameters<TimezoneRegion["googleDatetimeResolved"]>) {
+      // Every rule instance lands two weeks after its wall time.
+      return super.googleDatetimeResolved(ndt.add({ days: 14 }), ...rest);
+    }
+  }
+  const zone = new LateRegion("UTC" as Tzname, []);
+  const raw = (await ICalendar.Raw.parse(["DTSTART:20260105T090000Z", "RRULE:FREQ=DAILY;COUNT=4"])).exp();
+  const { full, bounded } = await hinted(raw, "2026-01-05T09:00:00Z", zone, "2026-01-19", "2026-01-31");
+  assertEquals(full, ["2026-01-20T09:00:00Z", "2026-01-21T09:00:00Z", "2026-01-22T09:00:00Z"]);
+  assertEquals(bounded, full);
+  assertEquals(canSeekZone(Utc.parse("2026-01-05T09:00:00Z")!, zone), false);
+});
+
+Deno.test("the hint gives way to rule options a walk copies when copying them throws", async () => {
+  // A walk that copies the options reads every enumerable one, including
+  // those the gate does not list.
+  const raw = (await ICalendar.Raw.parse(["DTSTART:20260105T090000Z", "RRULE:FREQ=DAILY;COUNT=10"])).exp();
+  const options = raw.rrule!.inner.options!;
+  Object.defineProperty(options, "annotation", {
+    enumerable: true,
+    configurable: true,
+    get(): never {
+      throw new Error("annotation read");
+    },
+  });
+  try {
+    assertEquals(canSeekRulePeriods(raw), false);
+    const at = TimezoneRegion.UTC.toTz(Utc.parse("2026-01-05T09:00:00Z")!);
+    const first = NaiveDate.parse("2026-01-12");
+    const outcome = (hint?: NaiveDate) => {
+      try {
+        return new GoogleEventGenerator(raw, at, undefined, RecurrenceComposition.RULE_ONLY, undefined, undefined, false, hint)
+          .generateUpToDate(NaiveDate.parse("2026-01-14"))
+          .filter((instance) => instance.toUtc().date.dse >= first.dse)
+          .map(String);
+      } catch (error) {
+        return String(error);
+      }
+    };
+    assertEquals(outcome(first), outcome());
+  } finally {
+    delete (options as Record<string, unknown>).annotation;
+  }
+});
+
 // These negative checks fail if adding an unclassified option silently
 // becomes legal. The module has the corresponding guard on its real type.
 type SeekCoverage<T extends never> = T;

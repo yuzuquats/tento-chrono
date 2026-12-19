@@ -53,14 +53,14 @@ const CASES: Case[] = [
     budget: 100_000,
   },
   {
-    // Measured at 160,936 bytes: the RFC 5545 reader through the core entry,
+    // Measured at 165,206 bytes: the RFC 5545 reader through the core entry,
     // with no dialect loaded.
     name: "Rfc5545Recurrence from recurrence/core.ts",
     source: `import { ContentLines, Rfc5545Recurrence } from "${chrono}recurrence/core.ts";
 const lines = ContentLines.make(["DTSTART:20260105T090000Z", "RRULE:FREQ=WEEKLY;COUNT=2"]).exp();
 console.log(await Rfc5545Recurrence.make({ lines }));\n`,
     forbidden: ["google", "rruleJs", "dateutil", "graphWindowsZones", "dateutilTzifData"],
-    budget: 165_000,
+    budget: 166_000,
   },
   {
     // Measured at 204,782 bytes: the Graph reader with its Windows zone table
@@ -78,7 +78,7 @@ console.log(await GraphRecurrence.make({
     budget: 210_000,
   },
   {
-    // Measured at 189,169 bytes: the Google reader with its zone names and
+    // Measured at 195,026 bytes: the Google reader with its zone names and
     // Julian calendar.
     name: "GoogleRecurrence from recurrence/google.ts",
     source: `import { ContentLines } from "${chrono}recurrence/core.ts";
@@ -86,7 +86,7 @@ import { GoogleRecurrence } from "${chrono}recurrence/google.ts";
 const lines = ContentLines.make(["RRULE:FREQ=WEEKLY;COUNT=2"]).exp();
 console.log(await GoogleRecurrence.make({ lines, dtstart: { dateTime: "2026-01-05T09:00:00", timeZone: "UTC" } }));\n`,
     forbidden: ["rruleJs", "dateutil", "graphWindowsZones", "dateutilTzifData"],
-    budget: 195_000,
+    budget: 196_000,
   },
   {
     // Measured at 195,154 bytes: the rrule.js reader with its calendar, its own
@@ -98,7 +98,7 @@ console.log(await RruleJsRecurrence.make({ source: ["DTSTART:20260105T090000Z", 
     budget: 196_000,
   },
   {
-    // Measured at 210,747 bytes: the dateutil reader with its set traversal,
+    // Measured at 215,002 bytes: the dateutil reader with its set traversal,
     // clock, POSIX and TZif readers. Its date reader and bundled TZif data
     // stay lazy.
     name: "DateutilRecurrence from recurrence/dateutil.ts",
@@ -106,7 +106,7 @@ console.log(await RruleJsRecurrence.make({ source: ["DTSTART:20260105T090000Z", 
 console.log(await DateutilRecurrence.make({ source: ["DTSTART:20260105T090000Z", "RRULE:FREQ=WEEKLY;COUNT=2"] }));\n`,
     forbidden: ["google", "rruleJs", "graphWindowsZones", "dateutilTzifData"],
     lazy: ["dateutilTzifData"],
-    budget: 215_000,
+    budget: 216_000,
   },
   {
     // Measured at 144,923 bytes. mod.ts exports no reader, so no reader is
