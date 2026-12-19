@@ -94,10 +94,15 @@ version), install a loader with `TimezoneRegion.setLoader`; see
 the supplied table. Its platform mismatch check samples modern offsets;
 different tzdb builds can disagree about historical offsets before 1970.
 
-On runtimes with weak references, each region keeps up to 512 recent days per
-wall-clock resolver cache, and fixed-offset parsing keeps up to 1,024 recent
-interned offsets. Live date values can still share evicted timezone objects.
-Runtimes without weak references retain interned objects to preserve identity.
+With `WeakRef` and `FinalizationRegistry`, each region caches up to 512 recent
+days for ordinary wall clocks and up to 4,096 for RFC 5545 and dateutil
+recurrence, which can revisit several years of days across series. Fixed-offset
+parsing caches up to 1,024 recent offsets. Live date values can still share
+evicted timezone objects. Weak references can keep additional answers alive
+until the current JavaScript job ends, and cleanup of dead entries depends on the
+runtime. Without either API, interning retains per-day answers and offsets
+strongly for the life of their cache, and table-owned answers are reused
+directly from the table.
 
 ### Examples
 

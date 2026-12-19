@@ -606,7 +606,8 @@ export class TimezoneRegion {
 
   // Cache the offset for civil days with no offset change.
   #wallClockTzCache = new TimezoneCache<number, LogicalTimezone<any>>(WALL_CLOCK_CACHE_DAYS);
-  #rfc5545WallClockTzCache = new TimezoneCache<number, LogicalTimezone<any>>(WALL_CLOCK_CACHE_DAYS);
+  // Recurrence queries revisit several years of civil days across series.
+  #rfc5545WallClockTzCache = new TimezoneCache<number, LogicalTimezone<any>>(4096);
 
   /**
    * Resolve a wall-clock NaiveDateTime according to RFC 5545 §3.3.5 and
