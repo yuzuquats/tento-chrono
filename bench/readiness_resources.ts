@@ -115,14 +115,15 @@ if (mode === "time") {
     }
     return bytes;
   };
-  // Single-call counter includes allocator-buffer rounding and instrument overhead.
-  // Calibrate the counter and preserve the readings instead of subtracting noisy samples.
+  // Calibrate above V8's allocation-buffer granularity. Filling with a
+  // small integer keeps one element backing store on the qualified runtime.
+  // Preserve the raw counter delta rather than subtracting it from samples.
   const beforeCalibration = allocated();
-  const known = new Array(20_000).fill(0.5);
+  const known = new Array<number>(1_000_000).fill(37);
   const calibrationBytes = allocated() - beforeCalibration;
   if (
-    known.length !== 20_000 || calibrationBytes < 160_000 ||
-    calibrationBytes > 256_000
+    known.at(-1) !== 37 || calibrationBytes < 8_000_000 ||
+    calibrationBytes > 10_000_000
   ) {
     throw new Error(`Counter calibration failed: ${calibrationBytes} bytes`);
   }
