@@ -145,8 +145,33 @@ Plain whole-second UTC RFC expansions can calculate work directly when
 conversion retains its built-in behavior. The operator kept that implementation
 and declined a general planner and automatic selector rewriting. Sharing
 more arithmetic is worthwhile only where it removes duplication and passes
-existing output, budget and performance checks. Date-range queries are a
-separate design question.
+existing output, budget and performance checks.
+
+## Ask for occurrence starts in an inclusive date range
+
+**chrono-range-1 — confirmed by the operator on December 19, 2026.** A
+caller opening November should be able to ask for November directly.
+Today the shared cursor requires a read through October 31 whose results
+the caller discards. The approved API accepts an optional `from` date on
+`series.occurrences({ from, through })` and `series.cursor({ from })`.
+The cursor advances with `generateUpToDate(through)` and returns only new
+starts. Omitting `from` keeps the existing calls and behavior.
+
+Both bounds include the named day and apply to occurrence starts. Use UTC
+days for instants and civil days for floating and all-day values, just as
+`through` does today. In a published-reader check, October 31, 2026 at
+23:30 in Los Angeles fell on November 1 UTC. The floating 23:30 start
+and the October 31 all-day start both belonged to October 31.
+
+Readers may skip history where their semantics allow it. A lower bound
+limits the returned starts, while a full walk can still charge earlier work
+to `generationLimit`. Preserve the existing provider-specific range and
+overlap methods. Before shipping, compare bounded reads with filtered full
+reads across all readers, including successive windows and budget failures.
+
+The design is approved. Implementation is pending. At `b60002e7` the shared
+query and cursor types in `chrono/recurrence/core.ts` lack `from`. Google
+already offers `fromUtcDate` and `fromDate` on its typed cursors.
 
 ## Decisions pending operator review
 
