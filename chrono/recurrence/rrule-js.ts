@@ -28,10 +28,11 @@ import { ICalDateLine } from "./ical-date-line.ts";
 import { ICalendar, readCalendarLines } from "./ical.ts";
 import { IsoDate } from "./iso-date.ts";
 import {
-  GoogleEventGenerator,
+  RecurrenceGenerator,
   maxOffsetMsNear,
   minOffsetMsNear,
   RecurrenceComposition,
+  stickyRecurrenceRead,
 } from "./recurrence.ts";
 import { rruleJsReferenceCalendar } from "./rrule-js-calendar.ts";
 import { UtcDaily } from "./utc-daily.ts";
@@ -580,7 +581,7 @@ export class RruleJsRecurrence extends Recurrence {
     }
     const composition = rruleJsComposition(this.hostZone, invalidZone);
     const build = (raw: ICalendar.Raw, policy: RecurrenceComposition) =>
-      new GoogleEventGenerator(
+      new RecurrenceGenerator(
         raw, this.start.instant, this.start.zone, policy, generationLimit, this.start.local,
       );
     if (this.standalone) {
@@ -593,44 +594,37 @@ export class RruleJsRecurrence extends Recurrence {
     const generators = this.rules.map((rule) => build(rule, composition));
     const exclusions = this.exclusionRules.map((rule) => build(rule, exclusionComposition));
     let total = 0;
-    let failure: Error | undefined;
     return {
       startDateExcluded: false,
-      generateUpToDate: (through: NaiveDate): Recurrence.Occurrence[] => {
-        if (failure != null) throw failure;
+      generateUpToDate: stickyRecurrenceRead((through: NaiveDate): Recurrence.Occurrence[] => {
         const instances = new Map<number | string, DateTime<Utc>>();
-        try {
-          let lastPositiveDay: NaiveDate | undefined;
-          for (const cursor of generators) {
-            for (const { instant: instance, key } of cursor.generateOccurrencesUpToDate(through)) {
-              instances.set(key, instance);
-              const day = instance.ndt.date;
-              if (lastPositiveDay == null || day.dse > lastPositiveDay.dse) {
-                lastPositiveDay = day;
-              }
-              if (
-                generationLimit != null &&
-                total + instances.size > generationLimit
-              ) {
-                throw new RecurrenceExpansionLimitError(generationLimit);
-              }
+        let lastPositiveDay: NaiveDate | undefined;
+        for (const cursor of generators) {
+          for (const { instant: instance, key } of cursor.generateOccurrencesUpToDate(through)) {
+            instances.set(key, instance);
+            const day = instance.ndt.date;
+            if (lastPositiveDay == null || day.dse > lastPositiveDay.dse) {
+              lastPositiveDay = day;
+            }
+            if (
+              generationLimit != null &&
+              total + instances.size > generationLimit
+            ) {
+              throw new RecurrenceExpansionLimitError(generationLimit);
             }
           }
-          if (lastPositiveDay != null) {
-            for (const exclusion of exclusions) {
-              for (const { key } of exclusion.generateOccurrencesUpToDate(lastPositiveDay)) {
-                instances.delete(key);
-              }
+        }
+        if (lastPositiveDay != null) {
+          for (const exclusion of exclusions) {
+            for (const { key } of exclusion.generateOccurrencesUpToDate(lastPositiveDay)) {
+              instances.delete(key);
             }
           }
-        } catch (error) {
-          failure = error instanceof Error ? error : new Error(String(error));
-          throw failure;
         }
         total += instances.size;
         const ordered = [...instances.values()].sort((a, b) => a.mse - b.mse);
         return ordered.map(toOccurrence);
-      },
+      }),
     };
   }
 
@@ -682,7 +676,7 @@ export class RruleJsRecurrence extends Recurrence {
     const composition = rruleJsComposition(this.hostZone, invalidZone);
     const cursorFor = (raw: ICalendar.Raw) => {
       const lines = { ...raw.lines, rdate: undefined, exdate: undefined };
-      return new GoogleEventGenerator(
+      return new RecurrenceGenerator(
         new ICalendar.Raw(lines, raw.order),
         instant,
         zone,

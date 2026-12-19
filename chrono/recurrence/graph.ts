@@ -23,7 +23,7 @@ import { captureGraphInput } from "./graph-input.ts";
 import { formatICalParameter, unquoteICalParameter } from "./ical-attributes.ts";
 import { ICalendar, readCalendarLines } from "./ical.ts";
 import { ICalDateLine } from "./ical-date-line.ts";
-import { GoogleEventGenerator, plainDailyUtcRule, RecurrenceComposition } from "./recurrence.ts";
+import { RecurrenceGenerator, plainDailyUtcRule, RecurrenceComposition, stickyRecurrenceRead } from "./recurrence.ts";
 import { RRule } from "./rrule.ts";
 import {
   graphArgentinaAnchor,
@@ -959,35 +959,28 @@ export class GraphRecurrence extends Recurrence {
     // DATE values that share a civil day are one occurrence.
     const allDay = kind === "date";
     let total = 0;
-    let failure: Error | undefined;
     return {
-      generateUpToDate: (through: NaiveDate): Recurrence.Occurrence[] => {
-        if (failure != null) throw failure;
+      generateUpToDate: stickyRecurrenceRead((through: NaiveDate): Recurrence.Occurrence[] => {
         const instances = new Map<number | string, DateTime<Utc>>();
-        try {
-          for (const { instant: value, key } of rule.generateOccurrencesUpToDate(through)) {
-            instances.set(allDay ? value.ndt.date.dse : key, value);
-            if (generationLimit != null && total + instances.size > generationLimit) {
-              throw new RecurrenceExpansionLimitError(generationLimit);
-            }
+        for (const { instant: value, key } of rule.generateOccurrencesUpToDate(through)) {
+          instances.set(allDay ? value.ndt.date.dse : key, value);
+          if (generationLimit != null && total + instances.size > generationLimit) {
+            throw new RecurrenceExpansionLimitError(generationLimit);
           }
-        } catch (error) {
-          failure = error instanceof Error ? error : new Error(String(error));
-          throw failure;
         }
         total += instances.size;
         return [...instances.values()].sort((a, b) => a.mse - b.mse).map(toOccurrence);
-      },
+      }),
     };
   }
 
-  private ruleGenerator(generationLimit?: number, preserveRuleWallTime = false): GoogleEventGenerator {
+  private ruleGenerator(generationLimit?: number, preserveRuleWallTime = false): RecurrenceGenerator {
     const composition: RecurrenceComposition = {
       ...RecurrenceComposition.RULE_ONLY,
       resolveWallTime: this.resolveWallTime,
     };
     const { instant, zone, local } = this.start;
-    return new GoogleEventGenerator(
+    return new RecurrenceGenerator(
       this.raw, instant, zone, composition, generationLimit, local, preserveRuleWallTime,
     );
   }

@@ -2,6 +2,7 @@ import { DateTime } from "../datetime.ts";
 import type { NaiveDate } from "../naive-date.ts";
 import { NaiveDateTime } from "../naive-datetime.ts";
 import { Time } from "../time.ts";
+import { stickyRecurrenceRead } from "./recurrence.ts";
 import { RecurrenceExpansionLimitError } from "./generation-limit.ts";
 import { ICalDateLine } from "./ical-date-line.ts";
 import type { Recurrence } from "./core.ts";
@@ -582,29 +583,22 @@ export function rfcDateSetGenerator(
   const explicit = [...inclusions.values()].sort((a, b) => a.mse - b.mse);
   let next = 0;
   let total = 0;
-  let failure: Error | undefined;
   return {
-    generateUpToDate(through: NaiveDate): Recurrence.Occurrence[] {
-      if (failure != null) throw failure;
-      try {
-        const end = (through.dse + 1) * Time.MS_PER_DAY;
-        const starts = new Map<string, Recurrence.Occurrence>();
-        for (const value of ruleStarts(through)) {
-          starts.set(occurrenceKey(value), value);
-        }
-        while (next < explicit.length && explicit[next].mse < end) {
-          const value = explicit[next++];
-          starts.set(occurrenceKey(value), value);
-        }
-        total += starts.size;
-        if (generationLimit != null && total > generationLimit) {
-          throw new RecurrenceExpansionLimitError(generationLimit);
-        }
-        return [...starts.values()].sort((a, b) => a.mse - b.mse);
-      } catch (error) {
-        failure = error instanceof Error ? error : new Error(String(error));
-        throw failure;
+    generateUpToDate: stickyRecurrenceRead((through: NaiveDate): Recurrence.Occurrence[] => {
+      const end = (through.dse + 1) * Time.MS_PER_DAY;
+      const starts = new Map<string, Recurrence.Occurrence>();
+      for (const value of ruleStarts(through)) {
+        starts.set(occurrenceKey(value), value);
       }
-    },
+      while (next < explicit.length && explicit[next].mse < end) {
+        const value = explicit[next++];
+        starts.set(occurrenceKey(value), value);
+      }
+      total += starts.size;
+      if (generationLimit != null && total > generationLimit) {
+        throw new RecurrenceExpansionLimitError(generationLimit);
+      }
+      return [...starts.values()].sort((a, b) => a.mse - b.mse);
+    }),
   };
 }

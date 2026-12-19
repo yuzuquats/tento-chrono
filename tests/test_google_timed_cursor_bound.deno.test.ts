@@ -2,7 +2,12 @@ import { assertEquals, assertThrows } from "@std/assert";
 import { NaiveDate } from "../chrono/naive-date.ts";
 import { RecurrenceExpansionLimitError } from "../chrono/recurrence/generation-limit.ts";
 import { ICalendar } from "../chrono/recurrence/ical.ts";
-import { GoogleEventGenerator, RecurrenceComposition } from "../chrono/recurrence/recurrence.ts";
+import {
+  GoogleEventGenerator,
+  RecurrenceComposition,
+  type UnclassifiedSeekComposition,
+  type UnownedDialectOption,
+} from "../chrono/recurrence/recurrence.ts";
 import { TimezoneRegion } from "../chrono/timezone-region.ts";
 import { type Tzname, Utc } from "../chrono/timezone.ts";
 import { RRule } from "../chrono/recurrence/rrule.ts";
@@ -316,4 +321,40 @@ Deno.test("the hint ignores a calendar shift bound on a counted rule", async () 
   );
   assertEquals(full, ["2020-01-10T09:00:00Z"]);
   assertEquals(bounded, full);
+});
+
+// These negative checks fail if adding an unclassified option silently
+// becomes legal. The module has the corresponding guard on its real type.
+type SeekCoverage<T extends never> = T;
+// @ts-expect-error Every composition member must have a seek classification.
+type _NewCompositionOption = SeekCoverage<UnclassifiedSeekComposition<RecurrenceComposition & { earlierTrials: boolean }>>;
+// @ts-expect-error Every vendor-named option must have an explicit owner.
+type _NewDialectOption = SeekCoverage<UnownedDialectOption<"googleEarlierTrials">>;
+
+Deno.test("a direct hint respects inherited and proxy-hidden composition callbacks", async () => {
+  const raw = (await ICalendar.Raw.parse(["DTSTART:20260105T090000Z", "RRULE:FREQ=DAILY;COUNT=10"])).exp();
+  const start = Utc.parse("2026-01-05T09:00:00Z")!;
+  const first = NaiveDate.parse("2026-01-12");
+  for (const wrap of [
+    (policy: RecurrenceComposition): RecurrenceComposition => Object.create(policy),
+    (policy: RecurrenceComposition): RecurrenceComposition => new Proxy(policy, { ownKeys: () => [] }),
+  ]) {
+    const trials = (hint?: NaiveDate) => {
+      const visited: string[] = [];
+      const composition = wrap({
+        ...RecurrenceComposition.GOOGLE,
+        googleExcludedByRule: (at) => {
+          visited.push(String(at));
+          return false;
+        },
+      });
+      const generator = new GoogleEventGenerator(raw, start, undefined, composition, undefined, undefined, false, hint);
+      const starts = generator.generateUpToDate(first).filter((at) => at.date.dse >= first.dse).map(String);
+      return { starts, visited };
+    };
+    const full = trials();
+    assertEquals(full.starts, ["2026-01-12T09:00:00Z"]);
+    assertEquals(full.visited.includes("2026-01-06T09:00:00Z"), true);
+    assertEquals(trials(first), full);
+  }
 });

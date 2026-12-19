@@ -24,11 +24,12 @@ import { ContentLines } from "./content-lines.ts";
 import { ICalendar, readCalendarLines } from "./ical.ts";
 import { icalPropertyName, splitICalProperty } from "./ical-attributes.ts";
 import {
-  GoogleEventGenerator,
+  RecurrenceGenerator,
   plainDailyUtcRule,
   RecurrenceComposition,
   recurrenceCoverageEnd,
   requireRecurrenceCoverage,
+  stickyRecurrenceRead,
   rfcWallOffsetBound,
 } from "./recurrence.ts";
 import {
@@ -326,7 +327,7 @@ export class Rfc5545Recurrence extends Recurrence {
       };
     }
     const build = (raw: ICalendar.Raw) =>
-      new GoogleEventGenerator(raw, instant, zone, composition, generationLimit, local);
+      new RecurrenceGenerator(raw, instant, zone, composition, generationLimit, local);
     const { rdate, exdate, ...ruleLines } = this.raw.lines;
     if (this.preserveDateForms && (rdate?.length || exdate?.length)) {
       const exclusions = filterDateLineValues(exdate ?? [], (value) => value === kind);
@@ -346,24 +347,17 @@ export class Rfc5545Recurrence extends Recurrence {
       // The generator already returns this UTC rule in instant order with unique keys.
       return { generateUpToDate: (through: NaiveDate) => rule.generateUpToDate(through) };
     }
-    let failure: Error | undefined;
     return {
-      generateUpToDate: (through: NaiveDate): Recurrence.Occurrence[] => {
-        if (failure != null) throw failure;
-        try {
-          // The rule-only generator enforces the cumulative budget and emits
-          // unique instants in order. Only DATE has a coarser identity.
-          const instants = rule.generateUpToDate(through);
-          if (kind === "instant") return instants;
-          if (kind === "floating") return instants.map((value) => value.ndt);
-          const days = new Map<number, NaiveDate>();
-          for (const { date } of instants) days.set(date.dse, date);
-          return [...days.values()];
-        } catch (error) {
-          failure = error instanceof Error ? error : new Error(String(error));
-          throw failure;
-        }
-      },
+      generateUpToDate: stickyRecurrenceRead((through: NaiveDate): Recurrence.Occurrence[] => {
+        // The rule-only generator enforces the cumulative budget and emits
+        // unique instants in order. Only DATE has a coarser identity.
+        const instants = rule.generateUpToDate(through);
+        if (kind === "instant") return instants;
+        if (kind === "floating") return instants.map((value) => value.ndt);
+        const days = new Map<number, NaiveDate>();
+        for (const { date } of instants) days.set(date.dse, date);
+        return [...days.values()];
+      }),
     };
   }
 }

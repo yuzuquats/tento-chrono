@@ -18,73 +18,11 @@ import { ICalendar } from "./ical.ts";
 import { Result } from "../result.ts";
 import { RRuleInstances } from "./instances.ts";
 import type { RruleJsCalendar } from "./rrule-js-calendar.ts";
-import type { RRule } from "./rrule.ts";
+import type { RRule, RRuleLike } from "./rrule.ts";
 import type { MsSinceEpoch } from "../units/units.ts";
 import type { Option } from "../option.ts";
 
-/**
- * Google Calendar-specific recurrence rule implementation
- *
- * This implementation handles Google Calendar's specific behavior for recurrence
- * rules, which differs from the standard RFC 5545 iCalendar specification in
- * several key ways:
- *
- * ## DST (Daylight Saving Time) Handling
- *
- * Google Calendar preserves local time across DST transitions rather than UTC time.
- * This means:
- * - When DST begins (spring forward): Events maintain their local time, effectively
- *   shifting earlier in UTC
- * - When DST ends (fall back): Events maintain their local time, effectively
- *   shifting later in UTC
- *
- * Example:
- * - Event at 10:00 AM EST before DST → 10:00 AM EDT after DST
- * - UTC time changes from 15:00 to 14:00, but local time stays 10:00
- *
- * ## UNTIL Date Handling
- *
- * Google Calendar treats UNTIL dates differently based on whether they include
- * a time component:
- * - **Date-only UNTIL** (e.g., `20250610`): Exclusive of the entire day
- * - **DateTime UNTIL** (e.g., `20150209T043000Z`): Inclusive up to exact datetime
- *
- * This differs from RFC 5545 which specifies UNTIL as always inclusive.
- *
- * ## BYDAY Parsing
- *
- * Google Calendar supports nth-weekday patterns in BYDAY rules:
- * - `2TU` = second Tuesday of the month
- * - `-1FR` = last Friday of the month
- * - `TU` = every Tuesday (regular weekday pattern)
- *
- * The implementation detects the pattern type and uses appropriate filtering.
- *
- * ## Implementation Details
- *
- * - Uses `GoogleEventGenerator` class for Google-specific event generation
- * - Leverages `TimezoneRegion.googleDatetimeResolved()` for DST handling
- * - Implements proper date-only vs datetime UNTIL distinction in RRule parsing
- * - Handles nth-weekday patterns via `bynthday` field in RRuleLike interface
- *
- * ## Key Learnings
- *
- * During implementation, we discovered that Google Calendar's behavior differs
- * significantly from RFC 5545 in subtle but important ways:
- *
- * 1. **UNTIL Date Interpretation**: The presence or absence of a time component
- *    in the UNTIL value completely changes the semantic meaning (inclusive vs exclusive)
- *
- * 2. **DST Transition Handling**: Google Calendar prioritizes user experience
- *    (consistent local time) over strict UTC time preservation
- *
- * 3. **Test-Driven Discovery**: Many of these behaviors were discovered through
- *    systematic testing against real Google Calendar API responses rather than
- *    being documented in official specifications
- *
- * These differences highlight the importance of testing against actual API
- * behavior rather than relying solely on standards documentation.
- */
+// Shared recurrence generation and set composition for the RFC and provider readers.
 
 export interface QueryRange {
   start: string;
@@ -92,10 +30,8 @@ export interface QueryRange {
 }
 /**
  * How a recurrence set is composed where RFC 5545 leaves the choice open or
- * where a provider is known to differ. A series is generated with one
- * composition (`GoogleEventGenerator`, `Recurrence.generateEvents`); the SDK
- * picks it in one place (`recurrenceCompositionOf`), and today every series
- * uses `GOOGLE` (operator ruling 2026-10-03: "Google for everything").
+ * where a provider is known to differ. Readers select a composition when
+ * binding a series. The legacy generator defaults to GOOGLE.
  */
 export interface RecurrenceComposition {
   readonly name: "rule-only" | "google";
@@ -215,6 +151,36 @@ export namespace RecurrenceComposition {
     return useGoogleCalendarBehavior ? GOOGLE : RULE_ONLY;
   }
 }
+/** Compatibility defaults for callers that still supply a composition by name.
+ * Explicit resolver hooks on the composition take precedence. */
+const COMPOSITION_DEFAULTS = {
+  "rule-only": {
+    namedWall: (zone, local) => zone.toRfc5545WallClock(local),
+    seriesWall: resolveRfc5545WallTime,
+    legacyDateLines: false,
+    useStartOffset: false,
+    selectLateMaster: false,
+  },
+  google: {
+    namedWall: (zone, local) => zone.toWallClock(local),
+    seriesWall: (zone, local, start) => zone.googleDatetimeResolved(local, start),
+    legacyDateLines: true,
+    useStartOffset: true,
+    selectLateMaster: true,
+  },
+} satisfies Record<RecurrenceComposition["name"], {
+  namedWall: (zone: TimezoneRegion, local: NaiveDateTime) => DateTime<FixedOffset>;
+  seriesWall: NonNullable<RecurrenceComposition["resolveWallTime"]>;
+  legacyDateLines: boolean;
+  useStartOffset: boolean;
+  selectLateMaster: boolean;
+}>;
+
+/** @internal Select the legacy date-line reader at the editing boundary. */
+export function usesLegacyGoogleDateLines(composition: RecurrenceComposition): boolean {
+  return COMPOSITION_DEFAULTS[composition.name].legacyDateLines;
+}
+
 interface GeneratedOccurrence {
   readonly instant: DateTime<Utc>;
   readonly key: number | string;
@@ -264,7 +230,7 @@ interface RecurrenceGenerationState {
   googleExclusionFloor?: number;
   generationLimit?: number;
   candidates: number;
-  failure?: RecurrenceExpansionLimitError;
+  failure?: { error: unknown };
   lastReturnedIndex: number; // Track how many events we've returned so far
 }
 /**
@@ -353,9 +319,7 @@ export function resolveNamedWall(
   ndt: NaiveDateTime,
 ): DateTime<Utc> {
   if (composition.resolveNamedDate != null) return composition.resolveNamedDate(region, ndt);
-  return composition.name === "rule-only"
-    ? region.toRfc5545WallClock(ndt).toUtc()
-    : region.toWallClock(ndt).toUtc();
+  return COMPOSITION_DEFAULTS[composition.name].namedWall(region, ndt).toUtc();
 }
 /** `recurrence`'s EXDATEs for a series whose wall clock is `timezone` (null: the DTSTART offset / UTC frame). */
 export function exclusionsOf(
@@ -385,12 +349,12 @@ export function exclusionsOf(
         instants.add(line.region.toRfc5545WallClock(ndt).mse);
       } else if (
         line.region != null &&
-        (composition.resolveNamedDate != null || composition.name === "rule-only" ||
+        (composition.resolveNamedDate != null || !usesLegacyGoogleDateLines(composition) ||
           line.region.fullname !== timezone?.fullname)
       ) {
         // Calendar-defined TZIDs can share a region name but supply different transitions.
         instants.add(resolveNamedWall(composition, line.region, ndt).mse);
-      } else if (composition.name === "rule-only" && timezone != null) {
+      } else if (!usesLegacyGoogleDateLines(composition) && timezone != null) {
         // The legacy rule-only reader resolves a floating exclusion in the series zone.
         instants.add(timezone.toRfc5545WallClock(ndt).toUtc().mse);
       } else localTimes.add(ndt.mse);
@@ -418,9 +382,7 @@ function resolveSeriesWall(
 ): DateTime<Utc> {
   if (timezone == null) return local.withTz(startDateTime.tz).toUtc();
   if (composition.resolveWallTime != null) return composition.resolveWallTime(timezone, local, startDateTime).toUtc();
-  return composition.name === "rule-only"
-    ? resolveRfc5545WallTime(timezone, local).toUtc()
-    : timezone.googleDatetimeResolved(local, startDateTime).toUtc();
+  return COMPOSITION_DEFAULTS[composition.name].seriesWall(timezone, local, startDateTime).toUtc();
 }
 function appendGenerated(
   state: RecurrenceGenerationState,
@@ -480,7 +442,7 @@ function ensureEventsGenerated(
       maxOffsetMsNear(
         state.timezone,
         endInstantMse,
-        state.composition.name === "rule-only" ? undefined : state.startDateTime.tz.info.offset.toMs,
+        COMPOSITION_DEFAULTS[state.composition.name].useStartOffset ? state.startDateTime.tz.info.offset.toMs : undefined,
       ))
     : endInstantMse + state.startDateTime.tz.info.offset.toMs;
   if (state.wallWindow != null) {
@@ -499,7 +461,7 @@ function ensureEventsGenerated(
     // The composed series selects a late fallback after the capped scan.
     // A rewinding rule can retain a late master along with earlier trials.
     const ceiling = state.composition.lastRecurrenceInstant;
-    const suppressLateMaster = state.composition.name === "google" && ceiling?.isBefore(start) &&
+    const suppressLateMaster = COMPOSITION_DEFAULTS[state.composition.name].selectLateMaster && ceiling?.isBefore(start) &&
       (state.googleYearlyOrdinalRewind
         ? state.allGeneratedEvents.length > 0 || state.composition.googleHasEarlyAlternateRdate
         : state.composition.googleSelectFallback || state.rdates.length > 0);
@@ -759,12 +721,82 @@ function generateEventsUpToDate(
  * carry state from one period to the next or walk another axis, so it
  * keeps the full walk. A calendar qualifies only with a bound on its shift.
  */
-const SEEKABLE_RULE_OPTIONS: ReadonlySet<string> = new Set([
+type RuleOptionKey = keyof NonNullable<RRuleLike["options"]>;
+
+// Compatibility options have one declared owner. This table is type-only:
+// tracking ownership adds no code to the published reader bundles.
+type DialectOptions = {
+  google:
+    | "googleQueryStopAfter" | "googleQueryIncludesRdate" | "googleHasEarlyAlternateRdate" | "googleSelectFallback"
+    | "googleExcludedByRule" | "googleSkipRewoundExclusions" | "scanGoogleYearlyHorizon" | "googleByweekno"
+    | "useGoogleYearlyWeeks" | "googleWeeklyCadence" | "googleYearlyOrdinalRewind" | "googlePositiveWeeklyPositions"
+    | "ordinalWeekdayPeriod" | "implicitYearlyMonth" | "yearlyDayWrap";
+  dateutil:
+    | "useDateutilWallIdentity" | "dateutilOrdinalMaskError" | "dateutilCheckUntilBeforeStart"
+    | "dateutilUntilOffsetMs" | "dateutilUntilUsesWall" | "dateutilBoundedCalendar" | "dateutilSinglePeriod"
+    | "dateutilPeriodStart" | "dateutilNegativeInterval" | "dateutilClockIntegers" | "dateutilEmptyClock"
+    | "dateutilEmptyClockPhase" | "dateutilValidateEmptyCalendar" | "dateutilOrdinalIntegers" | "backwardClock"
+    | "libraryWeekNumberStart" | "byeaster";
+  "rrule.js":
+    | "preserveRruleJsDuplicates" | "rruleJsExruleWindow" | "rruleJsEasterOffset" | "rruleJsClock" | "rruleJsClockText"
+    | "rruleJsIntervalText" | "rruleJsWeekNumbers" | "rruleJsHostZone" | "referenceCalendar" | "countRepeatedSetPositions";
+};
+type OwnedDialectOption = DialectOptions[keyof DialectOptions];
+type VendorName = "google" | "dateutil" | "rrulejs" | "graph";
+/** @internal Checked by the recurrence type tests and this module. */
+export type UnownedDialectOption<K extends string> = Exclude<
+  Extract<Lowercase<K>, `${string}${VendorName}${string}`>,
+  Lowercase<OwnedDialectOption>
+>;
+type RecurrenceOptionKey = RuleOptionKey | keyof RecurrenceComposition;
+const _everyDialectOptionOwned: Record<UnownedDialectOption<RecurrenceOptionKey>, never> = {};
+const _everyOwnedOptionExists: Record<Exclude<OwnedDialectOption, RecurrenceOptionKey>, never> = {};
+
+
+// Every option must be classified. Iterate these lists by name so inherited
+// or proxy-backed values participate even when they are not enumerable.
+const SEEKABLE_RULE_OPTIONS = [
   "wkst", "interval", "bysetpos", "byday", "bynthday", "ordinalWeekdayPeriod",
   "calendar", "bymonth", "implicitYearlyMonth",
   "bymonthday", "byweekno", "byyearday", "byhour", "byminute", "bysecond",
   "until", "tzid",
-]);
+] as const satisfies readonly RuleOptionKey[];
+const ORDERED_RULE_OPTIONS = [
+  "count",
+  "dateutilOrdinalMaskError", "dateutilCheckUntilBeforeStart", "dateutilUntilOffsetMs", "dateutilUntilUsesWall",
+  "dateutilBoundedCalendar", "dateutilSinglePeriod", "dateutilPeriodStart", "dateutilNegativeInterval",
+  "backwardClock", "dateutilClockIntegers", "dateutilEmptyClock", "dateutilEmptyClockPhase",
+  "dateutilValidateEmptyCalendar", "dateutilOrdinalIntegers", "intersectWeekdaySelectors",
+  "googleWeeklyCadence", "yearlyDayWrap", "googleYearlyOrdinalRewind", "googlePositiveWeeklyPositions",
+  "libraryWeekNumberStart", "rfcWeekYear", "byeaster", "rruleJsEasterOffset", "rruleJsClock", "referenceCalendar",
+  "rruleJsClockText", "rruleJsIntervalText", "rruleJsWeekNumbers", "rruleJsHostZone",
+] as const satisfies readonly RuleOptionKey[];
+const RULE_OPTION_KEYS = [...SEEKABLE_RULE_OPTIONS, ...ORDERED_RULE_OPTIONS];
+// Fails to compile when the rule type gains an option this list lacks.
+const _everyRuleOptionListed: Record<Exclude<RuleOptionKey, typeof RULE_OPTION_KEYS[number]>, never> = {};
+
+/** @internal Keep a composed cursor failed if a read partially advances it. */
+export function stickyRecurrenceRead<T>(read: (through: NaiveDate) => T): (through: NaiveDate) => T {
+  let failure: { error: unknown } | undefined;
+  return (through) => {
+    if (failure) throw failure.error;
+    try {
+      return read(through);
+    } catch (error) {
+      failure = { error };
+      throw error;
+    }
+  };
+}
+
+/** @internal A failed window calculation leaves the cursor on its full walk. */
+export function tryWindow<T>(calculate: () => T | undefined): T | undefined {
+  try {
+    return calculate();
+  } catch {
+    return undefined;
+  }
+}
 
 /** Whether a rule's periods are independent of the periods before them, so
  * a generator can begin at a later period and emit the same instances from
@@ -778,8 +810,11 @@ export function canSeekRulePeriods(raw: ICalendar.Raw): boolean {
   const boundedCalendar = options.calendar == null ||
     (maxShiftDays != null && maxShiftDays >= 0 && Number.isFinite(maxShiftDays));
   const stateless = Object.entries(options).every(([key, value]) =>
-    value == null || value === false || SEEKABLE_RULE_OPTIONS.has(key)
-  );
+    value == null || value === false || (SEEKABLE_RULE_OPTIONS as readonly string[]).includes(key)
+  ) && ORDERED_RULE_OPTIONS.every((key) => {
+    const value = options[key];
+    return value == null || value === false;
+  });
   return boundedCalendar && stateless && (rule.freq === "daily" || rule.freq === "weekly" || rule.freq === "monthly" ||
     (rule.freq === "yearly" && interval < 20_000));
 }
@@ -791,28 +826,109 @@ export function canSeekZone(master: DateTime, zone: Option<TimezoneRegion>): boo
   return fits(master) && (zone?.transitions.every(({ before, after }) => fits(before.time) && fits(after.time)) ?? true);
 }
 
-/** How far before the first requested day a seek begins its rule. A UTC
- * offset under a day moves a date by one day, and a skipped wall span
- * between two such offsets by under two more. Numbered weeks can start a
- * week earlier, and a rule written in another calendar can sit up to that
- * calendar's shift from its true day. */
-function seekLookbehindDays(raw: ICalendar.Raw): number {
-  const options = raw.rrule?.inner.options;
-  return 3 + (options?.byweekno?.length ? 7 : 0) + Math.ceil(options?.calendar?.maxShiftDays ?? 0);
-}
+/** A UTC offset under a day moves a date by one day, and a skipped
+ * wall span between two such offsets by under two more. */
+const MIN_SEEK_LOOKBEHIND_DAYS = 3;
+
+type SeekNeutralComposition =
+  // Start, EXDATE and RDATE are handled independently of rule periods.
+  | "name" | "dtstartAlwaysInstance" | "includeStartWithoutRule"
+  | "namedExdatesMatchInstants" | "resolveNamedDate" | "resolveExdate" | "resolveRdate" | "exdateCountsTowardCount"
+  // The cap, wall UNTIL and set merge do not consume rule slots.
+  | "lastRecurrenceInstant" | "googleQueryIncludesRdate" | "googleHasEarlyAlternateRdate"
+  | "googleSelectFallback" | "useDateutilWallIdentity" | "preserveRruleJsDuplicates" | "rruleJsExruleWindow"
+  | "untilUsesWallTime"
+  // The rule checks separately reject the stateful yearly options.
+  | "googleSkipRewoundExclusions" | "scanGoogleYearlyHorizon" | "googleByweekno" | "useGoogleYearlyWeeks";
+
+type SeekSensitiveComposition =
+  | "resolveWallTime" | "wallOffsetBound" | "googleExcludedByRule" | "googleQueryStopAfter"
+  | "clipFirstWeek" | "countRepeatedSetPositions";
+
+/** @internal Coverage guard used by the recurrence type test. */
+export type UnclassifiedSeekComposition<T extends RecurrenceComposition> = Exclude<
+  keyof T,
+  SeekSensitiveComposition | SeekNeutralComposition
+>;
+const _everyCompositionOptionClassified: Record<UnclassifiedSeekComposition<RecurrenceComposition>, never> = {};
 
 function canSeekComposition(composition: RecurrenceComposition): boolean {
-  // A custom resolver can exceed the zone's offsets, and an exclusion
-  // callback or query stop can depend on trials before the seek.
-  return (composition.resolveWallTime == null || composition.resolveWallTime === resolveRfc5545WallTime) &&
-    composition.wallOffsetBound == null && composition.googleExcludedByRule == null &&
-    composition.googleQueryStopAfter == null &&
-    composition.clipFirstWeek !== true && composition.countRepeatedSetPositions !== true;
+  const resolver = composition.resolveWallTime;
+  // A custom resolver may exceed the zone bound. A callback, stop or
+  // extra COUNT consumption may depend on trials earlier than the window.
+  const compatible = {
+    resolveWallTime: resolver == null || resolver === resolveRfc5545WallTime,
+    wallOffsetBound: composition.wallOffsetBound == null,
+    googleExcludedByRule: composition.googleExcludedByRule == null,
+    googleQueryStopAfter: composition.googleQueryStopAfter == null,
+    clipFirstWeek: composition.clipFirstWeek !== true,
+    countRepeatedSetPositions: composition.countRepeatedSetPositions !== true,
+  } satisfies Record<SeekSensitiveComposition, boolean>;
+  return Object.values(compatible).every(Boolean);
+}
+
+function seekWindow(
+  master: DateTime, local: NaiveDate, zone: Option<TimezoneRegion>, hint: NaiveDate,
+): boolean {
+  return hint.dse - local.dse > MIN_SEEK_LOOKBEHIND_DAYS && local.yr >= 0 && canSeekZone(master, zone);
+}
+
+function seekRuleStart(raw: ICalendar.Raw, local: NaiveDate, hint: NaiveDate): NaiveDate | undefined {
+  if (!canSeekRulePeriods(raw)) return;
+  // Numbered weeks and alternate calendars can reach outside a period.
+  const options = raw.rrule?.inner.options;
+  const days = MIN_SEEK_LOOKBEHIND_DAYS + (options?.byweekno?.length ? 7 : 0) +
+    Math.ceil(options?.calendar?.maxShiftDays ?? 0);
+  if (hint.dse - local.dse > days) return hint.addDays(-days);
+}
+
+// The token has no public fields a caller or proxy can impersonate.
+const checkedRuleStarts = new WeakMap<object, NaiveDate>();
+
+/** @internal Decide one window as a unit: EXRULE and inclusion must agree
+ * on which history was skipped. Read shared bounds once and fall back if
+ * any plan fails. The constructor uses the same checks for bare hints. */
+export function prepareRuleSeek(
+  master: DateTime,
+  local: NaiveDate,
+  zone: Option<TimezoneRegion>,
+  hint: Option<NaiveDate>,
+  groups: readonly (readonly [readonly ICalendar.Raw[], RecurrenceComposition])[],
+) {
+  return hint == null ? undefined : tryWindow(() => {
+    if (!seekWindow(master, local, zone, hint)) return;
+    const starts = new Map<ICalendar.Raw, object>();
+    for (const [rules, composition] of groups) {
+      if (!canSeekComposition(composition)) return;
+      for (const raw of rules) {
+        const day = seekRuleStart(raw, local, hint);
+        if (day == null) return;
+        const token = {};
+        checkedRuleStarts.set(token, day);
+        starts.set(raw, token);
+      }
+    }
+    return starts;
+  });
+}
+
+/** @internal Pass the already checked start without exposing it in the
+ * legacy positional constructor's public signature. */
+export function generatorWithRuleStart(
+  raw: ICalendar.Raw,
+  instant: DateTime<FixedOffset>,
+  zone: Option<TimezoneRegion>,
+  composition: RecurrenceComposition,
+  limit: number | undefined,
+  local: NaiveDateTime,
+  start: object | undefined,
+): RecurrenceGenerator {
+  return new RecurrenceGenerator(raw, instant, zone, composition, limit, local, false, start as unknown as NaiveDate);
 }
 
 /**
- * Google Calendar-specific event generator that handles recurrence rules
- * with Google Calendar's specific behavior for DST and UNTIL dates.
+ * Incremental recurrence set generator. The default composition retains
+ * the legacy Google Calendar behavior.
  *
  * Key differences from standard RFC 5545 behavior:
  *
@@ -843,7 +959,7 @@ function canSeekComposition(composition: RecurrenceComposition): boolean {
  * ]);
  * ```
  */
-export class GoogleEventGenerator {
+export class RecurrenceGenerator {
   private state: RecurrenceGenerationState;
 
   constructor(
@@ -855,14 +971,11 @@ export class GoogleEventGenerator {
     startWall?: NaiveDateTime,
     preserveRuleWallTime = false,
     /**
-     * A hint that the caller reads only instances whose UTC date is on or
-     * after this day. The rule may then begin a few days before it (see
-     * `seekLookbehindDays`). Every instance from this day on is the one the
-     * full walk emits; earlier ones may be missing. The hint is ignored
-     * for stateful rules, custom wall resolvers and exclusion callbacks,
-     * or calendars without a finite shift bound.
+     * The earliest UTC day the caller needs. A checked hint can skip
+     * earlier periods, so occurrences before this day may be absent.
+     * An unsafe hint leaves the generator on the full walk.
      */
-    firstRuleDay?: NaiveDate,
+    hint?: NaiveDate,
   ) {
     if (generationLimit != null && (!Number.isSafeInteger(generationLimit) || generationLimit < 0)) {
       throw new RangeError("recurrence generation limit must be a nonnegative safe integer");
@@ -873,13 +986,12 @@ export class GoogleEventGenerator {
       ? startUtc.toTz(timezone.tzAtMse(startDateTime.mse)).ndt
       : startDateTime.ndt);
     const startDateParsed = startLocal.date;
-    if (firstRuleDay != null) {
-      const lookbehind = seekLookbehindDays(raw);
-      firstRuleDay = firstRuleDay.dse - startDateParsed.dse > lookbehind && startDateParsed.yr >= 0 &&
-          canSeekComposition(composition) && canSeekRulePeriods(raw) && canSeekZone(startDateTime, timezone ?? null)
-        ? firstRuleDay.addDays(-lookbehind)
-        : undefined;
-    }
+    const firstRuleDay = hint == null ? undefined : tryWindow(() =>
+      checkedRuleStarts.get(hint) ??
+        (seekWindow(startDateTime, startDateParsed, timezone, hint) && canSeekComposition(composition)
+          ? seekRuleStart(raw, startDateParsed, hint)
+          : undefined)
+    );
 
     // Check if RRULE has an UNTIL date
     const rrule = raw.rrule;
@@ -910,7 +1022,7 @@ export class GoogleEventGenerator {
         : composition.wallOffsetBound?.(timezone, untilDt.mse) ?? maxOffsetMsNear(
           timezone,
           untilDt.mse,
-          composition.name === "rule-only" ? undefined : startDateTime.tz.info.offset.toMs,
+          COMPOSITION_DEFAULTS[composition.name].useStartOffset ? startDateTime.tz.info.offset.toMs : undefined,
         );
       const absoluteWallBound = NaiveDateTime.fromMse((untilDt.mse + offsetMs) as MsSinceEpoch);
       if (wallUntilBound == null || absoluteWallBound.mse < wallUntilBound.mse) {
@@ -1067,6 +1179,9 @@ export class GoogleEventGenerator {
    * ]);
    * ```
    *
+   * @deprecated For Google Calendar API events, use GoogleRecurrence.make from
+   * `@tento/chrono/recurrence/google`. This method retains the legacy wall-time,
+   * yearly week and uncapped expansion semantics.
    * @returns the parse error when the lines do not parse.
    */
   static async fromLines(
@@ -1077,12 +1192,12 @@ export class GoogleEventGenerator {
       readonly composition?: RecurrenceComposition;
       readonly generationLimit?: number;
     } = {},
-  ): Promise<Result<GoogleEventGenerator>> {
+  ): Promise<Result<RecurrenceGenerator>> {
     const parsed = await ICalendar.Raw.parse([...lines]);
     const raw = parsed.asOk();
     if (raw == null) return Result.err(parsed.asErr()!);
     return Result.ok(
-      new GoogleEventGenerator(
+      new RecurrenceGenerator(
         raw,
         startDateTime,
         options.timezone ?? await raw.timezone(),
@@ -1144,16 +1259,18 @@ export class GoogleEventGenerator {
     // UNTIL bounds the rule's instances where they are generated (the date
     // generator and `untilDt`), not this read: an RDATE past UNTIL is still
     // in the set (RFC 5545 §3.8.5.2).
+    if (this.state.failure) throw this.state.failure.error;
     requireRecurrenceCoverage(endDate, this.state.coverageEnd);
-    if (this.state.failure != null) throw this.state.failure;
     try {
       return generateEventsUpToDate(this.state, endDate);
     } catch (error) {
-      if (error instanceof RecurrenceExpansionLimitError) this.state.failure = error;
+      this.state.failure = { error };
       throw error;
     }
   }
 }
+export { RecurrenceGenerator as GoogleEventGenerator };
+
 export function isDateOnlyDtstart(inner: ICalendar.Raw): boolean {
   const dtstart = inner.dtstart;
   return dtstart != null && (dtstart.value === "DATE" || dtstart.forms?.[0]?.timed === false);

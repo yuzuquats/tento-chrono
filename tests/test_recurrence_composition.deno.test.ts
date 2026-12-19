@@ -14,7 +14,8 @@ import { DateTime } from "../chrono/datetime.ts";
 import { NaiveDate } from "../chrono/naive-date.ts";
 import { ICalendar } from "../chrono/recurrence/ical.ts";
 import { RecurrenceRule } from "../chrono/recurrence/recurrence-rule.ts";
-import { RecurrenceComposition } from "../chrono/recurrence/recurrence.ts";
+import { GoogleEventGenerator, RecurrenceComposition } from "../chrono/mod.ts";
+import { readGoogle } from "./recurrence-readers.deno.ts";
 import { TimezoneRegion } from "../chrono/timezone-region.ts";
 import { Tzname, Utc } from "../chrono/timezone.ts";
 import { installTimezoneLoader } from "./utils.deno.ts";
@@ -125,3 +126,54 @@ Deno.test("Recurrence.generate(date, limit): COUNT still bounds the series; the 
   assertEquals([...recurr.generate(from, 2)].map(String), ["2025-01-17", "2025-01-24"], "a limit under COUNT");
   assertEquals([...recurr.generate(from)].map(String), ["2025-01-17", "2025-01-24", "2025-01-31"], "no limit");
 });
+
+const legacyGoogleCorpus = [
+  {
+    name: "plain counted series",
+    dateTime: "2026-01-05T09:00:00Z",
+    rule: "RRULE:FREQ=DAILY;COUNT=2",
+    through: "2026-01-10",
+    legacy: ["2026-01-05T09:00:00Z", "2026-01-06T09:00:00Z"],
+  },
+  {
+    name: "valid wall time after Lord Howe's half-hour spring gap",
+    dateTime: "2024-10-04T16:10:00Z",
+    timeZone: "Australia/Lord_Howe" as Tzname,
+    rule: "RRULE:FREQ=DAILY;COUNT=4",
+    through: "2024-10-09",
+    legacy: ["2024-10-04T16:10:00Z", "2024-10-05T16:10:00Z", "2024-10-06T15:40:00Z", "2024-10-07T15:40:00Z"],
+    google: ["2024-10-04T16:10:00Z", "2024-10-05T15:40:00Z", "2024-10-06T15:40:00Z", "2024-10-07T15:40:00Z"],
+  },
+  {
+    name: "negative yearly week with a Saturday WKST",
+    dateTime: "2019-01-01T09:00:00Z",
+    rule: "RRULE:FREQ=YEARLY;BYWEEKNO=-1;BYDAY=MO;WKST=SA;COUNT=3",
+    through: "2022-01-01",
+    legacy: ["2019-01-01T09:00:00Z", "2019-12-23T09:00:00Z", "2020-12-28T09:00:00Z", "2021-12-27T09:00:00Z"],
+    google: ["2019-01-01T09:00:00Z", "2019-12-30T09:00:00Z", "2020-12-28T09:00:00Z", "2021-12-27T09:00:00Z"],
+  },
+  {
+    name: "Google provider ceiling",
+    dateTime: "2099-12-30T09:00:00Z",
+    rule: "RRULE:FREQ=DAILY;COUNT=4",
+    through: "2100-01-05",
+    legacy: ["2099-12-30T09:00:00Z", "2099-12-31T09:00:00Z", "2100-01-01T09:00:00Z", "2100-01-02T09:00:00Z"],
+    google: ["2099-12-30T09:00:00Z", "2099-12-31T09:00:00Z"],
+  },
+];
+
+for (const { name, dateTime, timeZone, rule, through, legacy, google } of legacyGoogleCorpus) {
+  Deno.test(`legacy and bound Google recurrence: ${name}`, async () => {
+    const instant = Utc.parse(dateTime)!;
+    const timezone = timeZone == null ? undefined : await TimezoneRegion.get(timeZone);
+    const start = timezone?.toTz(instant) ?? instant;
+    const day = NaiveDate.parse(through);
+    const old = (await GoogleEventGenerator.fromLines([rule], start, { timezone })).exp();
+    const series = (await readGoogle([rule], { dtstart: { dateTime, timeZone } })).exp();
+    assertEquals(old.generateUpToDate(day).map(String), legacy);
+    assertEquals(old.generateUpToDate(day), []);
+    assertEquals(series.timedCursor().generateUpToDate(day).map(String), google ?? legacy);
+    assertEquals(series.occurrences({ through: day }).map(String), google ?? legacy);
+    assertEquals(series.occurrences({ through: day }).map(String), google ?? legacy);
+  });
+}

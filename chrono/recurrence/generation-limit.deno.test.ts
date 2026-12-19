@@ -1,7 +1,8 @@
-import { assertEquals, assertThrows } from "@std/assert";
-import { DateTime, NaiveDate, RecurrenceExpansionLimitError, TimezoneRegion } from "../mod.ts";
+import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
+import { DateTime, GoogleEventGenerator, ICalendar, NaiveDate, NaiveDateTime, RecurrenceComposition, RecurrenceExpansionLimitError, TimezoneRegion } from "../mod.ts";
+import type { LogicalTimezone } from "../timezone.ts";
 import { RecurrenceRule } from "./recurrence-rule.ts";
-import { readRfc5545 } from "../../tests/recurrence-readers.deno.ts";
+import { readGoogle, readRfc5545 } from "../../tests/recurrence-readers.deno.ts";
 
 const start = DateTime.fromRfc3339("2026-01-01T00:00:00Z").exp();
 const end = NaiveDate.parse("2026-12-31");
@@ -86,5 +87,71 @@ Deno.test("date cursor defers work beyond the requested window", async () => {
     assertEquals(cursor.generateUpToDate(NaiveDate.parse("2024-01-01")), []);
     assertThrows(() => cursor.generateUpToDate(NaiveDate.parse("2024-03-01")), RecurrenceExpansionLimitError);
     assertThrows(() => cursor.generateUpToDate(NaiveDate.parse("2024-03-01")), RecurrenceExpansionLimitError);
+  }
+});
+
+Deno.test("a failed direct generator rethrows the original callback failure", async () => {
+  for (const failure of [new RangeError("wall resolver failed"), undefined, null, "resolver failed"]) {
+    let calls = 0;
+    const generator = new GoogleEventGenerator(
+      (await ICalendar.Raw.parse(["RRULE:FREQ=DAILY;COUNT=4"])).exp(),
+      start,
+      TimezoneRegion.UTC,
+      {
+        ...RecurrenceComposition.GOOGLE,
+        resolveWallTime: (zone, wall) => {
+          if (wall.date.day1 === 2) {
+            calls++;
+            throw failure;
+          }
+          return zone.toRfc5545WallClock(wall);
+        },
+      },
+    );
+    assertEquals(generator.generateUpToDate(start.date).map(String), ["2026-01-01T00:00:00Z"]);
+    for (const through of [end, start.date]) {
+      try {
+        generator.generateUpToDate(through);
+        throw new Error("query unexpectedly returned");
+      } catch (error) {
+        assertStrictEquals(error, failure);
+      }
+    }
+    assertEquals(calls, 1);
+  }
+});
+
+Deno.test("UTC and composed cursors keep the thrown value when a rule trial fails", async () => {
+  const lines = ["DTSTART:20260101T000000Z", "RRULE:FREQ=DAILY;COUNT=4"];
+  const rfc = (await readRfc5545(lines)).exp();
+  const rfcDates = (await readRfc5545([...lines, "RDATE:20260105T000000Z"], { rfcDateMode: "written" })).exp();
+  const google = (await readGoogle(lines)).exp();
+  // A caught value need not be an Error or even support string conversion.
+  const failure = { toString() { throw new Error("failure was coerced"); } };
+  const withTz = NaiveDateTime.prototype.withTz;
+  for (const cursor of [rfc.cursor(), rfc.cursor({ generationLimit: 20 }), rfcDates.cursor(), google.timedCursor()]) {
+    assertEquals(cursor.generateUpToDate(start.date).map(String), ["2026-01-01T00:00:00Z"]);
+    let trials = 0;
+    try {
+      NaiveDateTime.prototype.withTz = function <Tz extends string>(this: NaiveDateTime, offset: LogicalTimezone<Tz>) {
+        if (this.date.day1 === 2) {
+          trials++;
+          throw failure;
+        }
+        const resolve = withTz<Tz>;
+        return resolve.call(this, offset);
+      };
+      for (const through of [end, start.date]) {
+        try {
+          cursor.generateUpToDate(through);
+          throw new Error("query unexpectedly returned");
+        } catch (error) {
+          assertStrictEquals(error, failure);
+        }
+      }
+      assertEquals(trials, 1);
+    } finally {
+      NaiveDateTime.prototype.withTz = withTz;
+    }
   }
 });

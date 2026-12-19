@@ -41,11 +41,13 @@ import {
 } from "./ical-attributes.ts";
 import { IsoDate } from "./iso-date.ts";
 import {
-  canSeekRulePeriods,
-  canSeekZone,
-  GoogleEventGenerator,
+  RecurrenceGenerator,
   RecurrenceComposition,
   resolveRfc5545WallTime,
+  tryWindow,
+  generatorWithRuleStart,
+  prepareRuleSeek,
+  stickyRecurrenceRead,
 } from "./recurrence.ts";
 import { filterDateLineValues, parseRuleParts, RULE_NUMBER_PARTS, ruleNumbersInRange } from "./rfc5545.ts";
 import { RRule, type RRuleLike } from "./rrule.ts";
@@ -464,15 +466,7 @@ export class GoogleRecurrence extends Recurrence {
 
   /** Keep DTSTART and explicit dates in the merge even when skipping rule periods. */
   private windowCursor(generationLimit?: number, firstDay?: NaiveDate): Recurrence.Cursor {
-    const master = this.start.instant;
-    const seek = firstDay != null && !GOOGLE_LAST_RECURRENCE.isBefore(master) && firstDay.dse > master.toUtc().date.dse &&
-      this.start.local.date.yr >= 0 && canSeekZone(master, this.start.zone) &&
-      this.rules.every(canSeekRulePeriods) && this.exclusionRules.every(canSeekRulePeriods);
-    // A window past 2099 can still use the ceiling's last day to prove
-    // that a capped start survived and no late fallback is needed.
-    const ceilingDay = GOOGLE_LAST_RECURRENCE.date;
-    const seekDay = !seek ? undefined : firstDay.dse > ceilingDay.dse ? ceilingDay : firstDay;
-    return this.createCursor(generationLimit, undefined, undefined, seekDay);
+    return this.createCursor(generationLimit, undefined, undefined, firstDay);
   }
 
   protected override fastOccurrences({ through }: Recurrence.Query): Recurrence.Occurrence[] | undefined {
@@ -535,10 +529,12 @@ export class GoogleRecurrence extends Recurrence {
     const { zone, local, instant } = this.start;
     if (fallbackScan) composition = { ...composition, lastRecurrenceInstant: undefined };
     const wrapped = (rule: ICalendar.Raw) => rule.rrule?.inner.options?.yearlyDayWrap != null;
+    let starts: ReturnType<typeof prepareRuleSeek>;
     const build = (rule: ICalendar.Raw, policy: RecurrenceComposition) => {
-      // The generator reserves its own lookbehind before the first day.
-      return this.ruleGenerator(
-        rule, wrapped(rule) ? { ...policy, scanGoogleYearlyHorizon: true } : policy, generationLimit, firstDay,
+      return generatorWithRuleStart(
+        rule, instant, zone,
+        wrapped(rule) ? { ...policy, scanGoogleYearlyHorizon: true } : policy,
+        generationLimit, local, starts?.get(rule),
       );
     };
     const allDay = this.start.kind === "date";
@@ -555,7 +551,7 @@ export class GoogleRecurrence extends Recurrence {
     const alternateKind = (kind: string) => !mainKind(kind);
     const alternateRdates = filterDateLineValues(dates.rdate ?? [], alternateKind);
     const midnight = new NaiveDateTime(local.date);
-    const alternate = alternateRdates.length === 0 ? null : new GoogleEventGenerator(
+    const alternate = alternateRdates.length === 0 ? null : new RecurrenceGenerator(
       new ICalendar.Raw({
         rdate: alternateRdates,
         exdate: filterDateLineValues(dates.exdate ?? [], alternateKind),
@@ -596,10 +592,25 @@ export class GoogleRecurrence extends Recurrence {
           mse <= fallbackAfter.mse && !googleExcludedByRule?.(NaiveDateTime.fromMse(mse as MsSinceEpoch).asUtc())
         ),
     };
-    const generators = this.rules.map((raw) => {
+    const recurringRules = this.rules.map(({ lines, order }) => new ICalendar.Raw({
+      ...lines,
+      rdate: filterDateLineValues(lines.rdate ?? [], mainKind),
+      exdate: filterDateLineValues(lines.exdate ?? [], mainKind),
+    }, order));
+    // A window after the ceiling may still prove a start survived before it.
+    if (firstDay != null) {
+      const requested = firstDay;
+      firstDay = tryWindow(() =>
+        hasWrappedRule || GOOGLE_LAST_RECURRENCE.isBefore(instant) ? undefined
+          : requested.dse > GOOGLE_LAST_RECURRENCE.date.dse ? GOOGLE_LAST_RECURRENCE.date : requested
+      );
+      starts = prepareRuleSeek(instant, local.date, zone, firstDay, [
+        [recurringRules, inclusionComposition], [this.exclusionRules, exclusionComposition],
+      ]);
+      if (starts == null) firstDay = undefined;
+    }
+    const generators = recurringRules.map((raw) => {
       const inTrialOrder = wrapped(raw);
-      const rdate = filterDateLineValues(raw.lines.rdate ?? [], mainKind);
-      const exdate = filterDateLineValues(raw.lines.exdate ?? [], mainKind);
       const policy = inTrialOrder
         ? {
           ...inclusionComposition,
@@ -608,8 +619,7 @@ export class GoogleRecurrence extends Recurrence {
           googleExcludedByRule,
         }
         : inclusionComposition;
-      const recurring = new ICalendar.Raw({ ...raw.lines, rdate, exdate }, raw.order);
-      return { cursor: build(recurring, policy), inTrialOrder };
+      return { cursor: build(raw, policy), inTrialOrder };
     });
     if (fallbackScan != null) {
       const record = (mse: number) => {
@@ -623,7 +633,6 @@ export class GoogleRecurrence extends Recurrence {
       ? this.exclusionRules.map(rule => build(rule, exclusionComposition))
       : [];
     let total = 0;
-    let failure: Error | undefined;
     let startDateExcluded = generators[0].cursor.startDateExcluded;
     let hasCappedOccurrence = false;
     let fallback: ReturnType<GoogleRecurrence["fallbackCursor"]> | undefined;
@@ -631,8 +640,7 @@ export class GoogleRecurrence extends Recurrence {
       get startDateExcluded() {
         return startDateExcluded;
       },
-      generateUpToDate: (through: NaiveDate): Recurrence.Occurrence[] => {
-        if (failure != null) throw failure;
+      generateUpToDate: stickyRecurrenceRead((through: NaiveDate): Recurrence.Occurrence[] => {
         if (fallback != null) {
           const occurrences = fallback.generateUpToDate(through);
           startDateExcluded ||= fallback.startDateExcluded === true;
@@ -640,87 +648,82 @@ export class GoogleRecurrence extends Recurrence {
         }
         const instances = new Map<number | string, DateTime<Utc>>();
         const alternateStarts = fallbackScan == null ? undefined : new Set<number>();
-        try {
-          let lastPositiveDay: NaiveDate | undefined;
-          // Wrapped rules already applied EXRULE in trial order. Keep those
-          // results out of the ordinary streams' chronological subtraction.
-          const wrappedInstances = exclusions.length > 0 && googleExcludedByRule != null
-            ? new Map<number | string, DateTime<Utc>>()
-            : undefined;
-          for (const { cursor, inTrialOrder } of generators) {
-            for (const { instant: instance, key } of cursor.generateOccurrencesUpToDate(through)) {
-              if (inTrialOrder && wrappedInstances != null) {
-                wrappedInstances.set(key, instance);
-                continue;
-              }
-              instances.set(key, instance);
-              const day = instance.ndt.date;
-              if (lastPositiveDay == null || day.dse > lastPositiveDay.dse) {
-                lastPositiveDay = day;
-              }
-              if (
-                generationLimit != null &&
-                total + instances.size > generationLimit
-              ) {
-                throw new RecurrenceExpansionLimitError(generationLimit);
-              }
+        let lastPositiveDay: NaiveDate | undefined;
+        // Wrapped rules already applied EXRULE in trial order. Keep those
+        // results out of the ordinary streams' chronological subtraction.
+        const wrappedInstances = exclusions.length > 0 && googleExcludedByRule != null
+          ? new Map<number | string, DateTime<Utc>>()
+          : undefined;
+        for (const { cursor, inTrialOrder } of generators) {
+          for (const { instant: instance, key } of cursor.generateOccurrencesUpToDate(through)) {
+            if (inTrialOrder && wrappedInstances != null) {
+              wrappedInstances.set(key, instance);
+              continue;
             }
-          }
-          if (lastPositiveDay != null) {
-            // A skipped EXRULE must still be checked on the master's day.
-            // DTSTART is emitted separately from the rule's period grid.
-            if (firstDay != null && this.exclusionRules.length > 0 && instances.has(instant.mse)) {
-              const masterDay = instant.toUtc().date;
-              for (const rule of this.exclusionRules) {
-                const probe = this.ruleGenerator(rule, exclusionComposition, generationLimit);
-                if (probe.generateOccurrencesUpToDate(masterDay).some(({ key }) => key === instant.mse)) {
-                  instances.delete(instant.mse);
-                  startDateExcluded = true;
-                  break;
-                }
-              }
-            }
-            for (const exclusion of exclusions) {
-              for (const { key } of exclusion.generateOccurrencesUpToDate(lastPositiveDay)) {
-                const removed = instances.delete(key);
-                if (removed && key === this.start.instant.mse) startDateExcluded = true;
-              }
-            }
-          }
-          if (generators[0].cursor.startDateExcluded) startDateExcluded = true;
-          for (const [key, instance] of wrappedInstances ?? []) {
             instances.set(key, instance);
-            if (generationLimit != null && total + instances.size > generationLimit) {
+            const day = instance.ndt.date;
+            if (lastPositiveDay == null || day.dse > lastPositiveDay.dse) {
+              lastPositiveDay = day;
+            }
+            if (
+              generationLimit != null &&
+              total + instances.size > generationLimit
+            ) {
               throw new RecurrenceExpansionLimitError(generationLimit);
             }
           }
-          if (alternate != null) {
-            // Once any occurrence enters an all-day query, Google considers
-            // the other timed RDATEs by their displayed dates.
-            let includeAlternate = !allDay || query == null || alternateOverlaps === true;
-            if (!includeAlternate && query != null) {
-              for (const instance of instances.values()) {
-                if (query.includesRdate(instance.mse)) {
-                  includeAlternate = true;
-                  break;
-                }
+        }
+        if (lastPositiveDay != null) {
+          // A skipped EXRULE must still be checked on the master's day.
+          // DTSTART is emitted separately from the rule's period grid.
+          if (firstDay != null && this.exclusionRules.length > 0 && instances.has(instant.mse)) {
+            const masterDay = instant.toUtc().date;
+            for (const rule of this.exclusionRules) {
+              const probe = new RecurrenceGenerator(rule, instant, zone, exclusionComposition, generationLimit, local);
+              if (probe.generateOccurrencesUpToDate(masterDay).some(({ key }) => key === instant.mse)) {
+                instances.delete(instant.mse);
+                startDateExcluded = true;
+                break;
               }
-            }
-            const explicit = alternate.generateUpToDate(through);
-            hasCappedOccurrence ||= fallbackAfter != null && explicit.length > 0;
-            if (includeAlternate) {
-              for (const instance of explicit) {
-                if (!instances.has(instance.mse)) alternateStarts?.add(instance.mse);
-                instances.set(instance.mse, instance);
-              }
-            }
-            if (generationLimit != null && total + instances.size > generationLimit) {
-              throw new RecurrenceExpansionLimitError(generationLimit);
             }
           }
-        } catch (error) {
-          failure = error instanceof Error ? error : new Error(String(error));
-          throw failure;
+          for (const exclusion of exclusions) {
+            for (const { key } of exclusion.generateOccurrencesUpToDate(lastPositiveDay)) {
+              const removed = instances.delete(key);
+              if (removed && key === this.start.instant.mse) startDateExcluded = true;
+            }
+          }
+        }
+        if (generators[0].cursor.startDateExcluded) startDateExcluded = true;
+        for (const [key, instance] of wrappedInstances ?? []) {
+          instances.set(key, instance);
+          if (generationLimit != null && total + instances.size > generationLimit) {
+            throw new RecurrenceExpansionLimitError(generationLimit);
+          }
+        }
+        if (alternate != null) {
+          // Once any occurrence enters an all-day query, Google considers
+          // the other timed RDATEs by their displayed dates.
+          let includeAlternate = !allDay || query == null || alternateOverlaps === true;
+          if (!includeAlternate && query != null) {
+            for (const instance of instances.values()) {
+              if (query.includesRdate(instance.mse)) {
+                includeAlternate = true;
+                break;
+              }
+            }
+          }
+          const explicit = alternate.generateUpToDate(through);
+          hasCappedOccurrence ||= fallbackAfter != null && explicit.length > 0;
+          if (includeAlternate) {
+            for (const instance of explicit) {
+              if (!instances.has(instance.mse)) alternateStarts?.add(instance.mse);
+              instances.set(instance.mse, instance);
+            }
+          }
+          if (generationLimit != null && total + instances.size > generationLimit) {
+            throw new RecurrenceExpansionLimitError(generationLimit);
+          }
         }
         if (!hasCappedOccurrence && fallbackAfter != null) {
           for (const instance of instances.values()) {
@@ -757,7 +760,7 @@ export class GoogleRecurrence extends Recurrence {
           return first == null ? [] : [toOccurrence(first)];
         }
         return ordered.map(toOccurrence);
-      },
+      }),
     };
   }
 
@@ -809,24 +812,6 @@ export class GoogleRecurrence extends Recurrence {
         return [];
       },
     };
-  }
-
-  private ruleGenerator(
-    raw: ICalendar.Raw,
-    policy: RecurrenceComposition,
-    generationLimit?: number,
-    firstRuleDay?: NaiveDate,
-  ): GoogleEventGenerator {
-    return new GoogleEventGenerator(
-      raw,
-      this.start.instant,
-      this.start.zone,
-      policy,
-      generationLimit,
-      this.start.local,
-      false,
-      firstRuleDay,
-    );
   }
 }
 

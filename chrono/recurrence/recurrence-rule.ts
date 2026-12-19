@@ -19,7 +19,7 @@ import { RRuleInstances } from "./instances.ts";
 import type { Option } from "../option.ts";
 import {
   generateUntilExcl,
-  GoogleEventGenerator,
+  RecurrenceGenerator,
   isDateOnlyDtstart,
   RecurrenceComposition,
   shouldUseTimeParts,
@@ -67,7 +67,7 @@ export class RecurrenceRule {
     startDateTime: DateTime<FixedOffset>,
     timezone: Option<TimezoneRegion>,
     generationLimit?: number,
-  ): Promise<GoogleEventGenerator> {
+  ): Promise<RecurrenceGenerator> {
     return await this.generateEvents(startDateTime, timezone, RecurrenceComposition.GOOGLE, generationLimit);
   }
 
@@ -77,9 +77,9 @@ export class RecurrenceRule {
     timezone: Option<TimezoneRegion>,
     composition: RecurrenceComposition,
     generationLimit?: number,
-  ): Promise<GoogleEventGenerator> {
+  ): Promise<RecurrenceGenerator> {
     const effectiveTimezone = timezone ?? (await this.timezone());
-    return new GoogleEventGenerator(this.inner, startDateTime, effectiveTimezone, composition, generationLimit);
+    return new RecurrenceGenerator(this.inner, startDateTime, effectiveTimezone, composition, generationLimit);
   }
 }
 function* mergeSortedDaysWithRdates(

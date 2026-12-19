@@ -1312,6 +1312,20 @@ Provider queries can additionally reproduce validation deferred by the
 provider, such as a dateutil comparison between aware and naive values
 or rrule.js encountering an unresolved TZID during rezoning.
 
+Budgeted cursors count work over the full lifetime of the cursor. See the
+[README example](../../README.md#typescript) for a starting budget and
+error handling. Retrying a cursor after a generation failure rethrows the
+original failure. Make a fresh cursor to retry with a different budget.
+A coverage rejection before the cursor starts a read still permits a
+query within the compiled interval.
+
+The shared recurrence modules serve the RFC and all four provider
+readers. File prefixes `google-`, `graph-`, `dateutil-` and `rrule-js-`
+mark reader-specific modules. The shared rule and generation modules
+reference the rrule.js calendar contract by type only. The root line-edit
+helpers use Google's timezone-name mapping. The dependency test records
+that line-edit dispatch as the root's existing exception.
+
 ## Low-level and existing callers
 
 `ICalendar.Raw` exposes one editable rule and its date lines. When
@@ -1339,5 +1353,20 @@ const raw = (await ICalendar.Raw.parse(lines)).exp();
 const same = new GoogleEventGenerator(raw, start, await raw.timezone(), RecurrenceComposition.GOOGLE);
 ```
 
-Use the readers for new imports and fixture replay. They include the
-provider-specific validation and expansion rules.
+Use `GoogleRecurrence.make` from `@tento/chrono/recurrence/google` to bind
+new Google Calendar API events. The deprecated `fromLines` retains the
+older expansion semantics. For example:
+
+- Across Lord Howe's spring transition the legacy wall resolver can use the
+  old offset for a valid wall time after the 30-minute gap. The reader uses
+  the zone's actual transition.
+- The reader applies Google's `WKST` and first-year negative week selection
+  to yearly `BYWEEKNO` rules. The legacy generator uses its older week rules.
+- The reader generally caps occurrences at the end of 2099 and applies
+  Google's late-start fallback when the capped series is empty. The legacy
+  generator has no provider ceiling.
+
+`fromLines` returns a stateful generator. Each read advances it and
+returns new occurrences through the requested date. A bound
+`GoogleRecurrence` series can create fresh cursors or run repeatable
+`occurrences()` queries.

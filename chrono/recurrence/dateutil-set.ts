@@ -14,7 +14,7 @@ import { UtcDaily } from "./utc-daily.ts";
 import { type DateutilZone, invalidDateutilOffset } from "./dateutil-tzif.ts";
 import { RecurrenceExpansionLimitError } from "./generation-limit.ts";
 import { RRuleInstances } from "./instances.ts";
-import { maxOffsetMsNear } from "./recurrence.ts";
+import { maxOffsetMsNear, stickyRecurrenceRead } from "./recurrence.ts";
 import { easterOffsets, RRule } from "./rrule.ts";
 
 interface Candidate {
@@ -727,7 +727,6 @@ function dateutilMerge(
   let last: Candidate | undefined;
   let throughMse = -Infinity;
   let generated = 0;
-  let failure: Error | undefined;
   let pending: Candidate[] = [];
 
   function* traverseStandalone(canRepeat?: () => boolean): Generator<Candidate> {
@@ -777,8 +776,7 @@ function dateutilMerge(
       if (!forceSet && standaloneSource != null) return traverseStandalone(canRepeat);
       return traverse();
     },
-    generateUpToDate(through: NaiveDate): Candidate[] {
-      if (failure != null) throw failure;
+    generateUpToDate: stickyRecurrenceRead((through: NaiveDate): Candidate[] => {
       const endMse = (through.dse + 1) * Time.MS_PER_DAY - 1;
       if (endMse <= throughMse) return [];
       const result: Candidate[] = [];
@@ -791,21 +789,16 @@ function dateutilMerge(
           later.push(item);
         }
       };
-      try {
-        pending.forEach(collect);
-        // A later wall candidate can move backwards in UTC across a gap.
-        for (const item of traverse((item, heap) => item.instant.mse > endMse && !heap.canReach(endMse))) {
-          collect(item);
-        }
-      } catch (error) {
-        failure = error instanceof Error ? error : new Error(String(error));
-        throw failure;
+      pending.forEach(collect);
+      // A later wall candidate can move backwards in UTC across a gap.
+      for (const item of traverse((item, heap) => item.instant.mse > endMse && !heap.canReach(endMse))) {
+        collect(item);
       }
 
       throughMse = endMse;
       pending = later;
       return result.sort((a, b) => a.instant.mse - b.instant.mse);
-    },
+    }),
   };
 }
 

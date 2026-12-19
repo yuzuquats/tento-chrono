@@ -18,6 +18,7 @@ import {
   rdateInstant,
   RecurrenceComposition,
   resolveNamedWall,
+  usesLegacyGoogleDateLines,
 } from "./recurrence.ts";
 
 /**
@@ -37,7 +38,7 @@ export function exclusionsOfLines(
   const localDays = new Set<number>();
   const localTimes = new Set<number>();
   const instants = new Set<number>();
-  const google = composition.name === "google";
+  const google = usesLegacyGoogleDateLines(composition);
   const loadedZone = google
     ? (name: Tzname) => loadedGoogleDateTimezone(name, regionOf)
     : regionOf;
@@ -71,7 +72,7 @@ export function exclusionsOfLines(
           ? region.toRfc5545WallClock(ndt)
           : resolveNamedWall(composition, region, ndt);
         instants.add(instant.mse);
-      } else if (composition.name === "rule-only" && seriesZone != null) {
+      } else if (!google && seriesZone != null) {
         const region = loadedZone(seriesZone);
         if (region == null) return null;
         instants.add(region.toRfc5545WallClock(ndt).toUtc().mse);
@@ -117,7 +118,7 @@ export async function splitRdatesAt(
 ): Promise<{ before: string[]; from: string[] }> {
   const before: string[] = [];
   const from: string[] = [];
-  const google = composition.name === "google";
+  const google = usesLegacyGoogleDateLines(composition);
   const seriesZone = google && timezone != null ? googleRecurrenceTimezone(timezone) : timezone;
   const startLocal = seriesZone
     ? startDateTime.toUtc().toTz(seriesZone.tzAtMse(startDateTime.mse)).ndt

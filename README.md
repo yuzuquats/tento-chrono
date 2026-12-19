@@ -40,6 +40,39 @@ Recurrence rules support every RFC 5545 RRULE part: all seven frequencies,
 INTERVAL, COUNT, UNTIL, WKST and BYMONTH, BYWEEKNO, BYYEARDAY, BYMONTHDAY,
 BYDAY, BYHOUR, BYMINUTE, BYSECOND and BYSETPOS, plus EXDATE and RDATE.
 
+Expansion has no default work budget. Pass a `generationLimit` when
+expanding rules from an external calendar or user input. Start with 10,000
+for an interactive query and tune it to your latency and workload. The
+budget is a nonnegative safe integer and covers generation work, including
+examined candidates and empty or excluded periods. Exhaustion throws
+`RecurrenceExpansionLimitError` before the call returns a partial answer.
+
+```ts
+import { NaiveDate, RecurrenceExpansionLimitError } from "@tento/chrono";
+import { ContentLines, Rfc5545Recurrence } from "@tento/chrono/recurrence";
+
+const lines = ContentLines.make([
+  "DTSTART:20260101T090000Z",
+  "RRULE:FREQ=SECONDLY",
+]).exp();
+const series = (await Rfc5545Recurrence.make({ lines })).exp();
+const through = NaiveDate.parse("2026-01-01");
+try {
+  const starts = series.occurrences({ through, generationLimit: 10_000 });
+  console.log(starts.length);
+} catch (error) {
+  if (!(error instanceof RecurrenceExpansionLimitError)) throw error;
+  console.log("Recurrence exceeds the work budget. Choose an earlier end date.");
+}
+```
+
+Cursor budgets accumulate across reads. A cursor can keep previously
+generated occurrences and deduplication keys for its lifetime. Use a
+bounded cursor and release it when the view closes or after a failed
+expansion. For independent queries, use `occurrences()` with a budget.
+Google event cursors also accept a lower date bound and can skip old
+periods for eligible series.
+
 ### Timezones
 
 A `TimezoneRegion` holds an IANA zone's offset transitions. By default they
