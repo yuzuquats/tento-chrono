@@ -27,6 +27,47 @@ requirements, and checked eager bundle integrity and reproducible package
 contents. Round 3 added workload evidence and test coverage over the same
 runtime source and locks that round 2 reviewed.
 
+## The readiness changes reached master independently of the Google drafts
+
+On December 19, 2026, `yuzuquats/tento-chrono` advanced `origin/master` from
+`db92efa40d0a7d42fafb2cf99ea10a30bc705e92` to `b60002e7b04365c27248808e47d292dc9ba517dd`.
+A fresh fetch verified the destination. The independent agent reviewer marked
+all 16 commits ready after both date-boundary regressions passed. The reviewed
+tree was `6a27c79b67f525d414fce51fda625779d87daad0`. The 13 Google recurrence
+drafts stayed local, and replay restored the full checkout tree byte for byte.
+
+The isolated published tree passed type checking, 51 focused tests, 112
+Deno documentation tests and 11,911 integration tests with seven ignored.
+Rust passed 70 tests with four ignored. The strict parity check passed and the
+Deno package dry run listed 100 files. Ordered calendar hashes matched the
+published comparator on all seven ordinary workloads. The 1,370-result
+long-history hash matched the round 3 evidence. The original campaign timings below apply to the
+assessed revision. The publication check compared outputs only.
+
+The review manifest has SHA-256
+`e4310fb371205fac60ff2219611cb8799541267c81acbff9073f5c176731bdd6`.
+The project evidence directory retains the review and push receipts under
+`publication/`.
+
+| Published commit | Change-Id |
+| --- | --- |
+| `513e703421fa5a11c3da6914d77a0b59f85c86a2` | `I57bd767d7b778b624401903cf39d8a95` |
+| `8c44b3e7864089108092ede072f79be3b35b02a7` | `Ica1caa7ef47c53464ef822c5340016ec` |
+| `892bbc12bbb64888d89066d5d4512d0952f9a453` | `Id6c189c3a90a75e6d6cfd4626158a095` |
+| `6c2f1d258bf0cb0506efe780884276320d2310ef` | `Icf81169ee86b684ea80c21715c211e0018a63e5c` |
+| `0551725c5d7af467caaf55a1b1685fe03fde67c5` | `I2d214fd524257c58eed46a1c8952c5f67000acc` |
+| `159f1cef6684ec56c973a95b6c9fc949006529ce` | `I518453afbadabcfcec24ee7ac8d2ff2cf4995` |
+| `d19b5ceab6d0cbbcd400cbbab95fe1ea7222cfde` | `Ia225b701967d45878fd64ae715923ec6` |
+| `8ac19f1d3ac8a2df54d609550778555ed2d9ad70` | `I82ef7953d6714475b5f363e531f28d97` |
+| `ee9f0ee132554db0d2145a87fb5f864994ffd0ab` | `I5f5ead7eeeda4069779046d192505306fda0c0272` |
+| `b99978bb9263d73abfe02e07680c0a0006546c69` | `I739e262e05770bfd42705dde702666a0ecdb11e57` |
+| `1628bdacf0fcd107a44aa998de55b2713140bb98` | `Ic3b07a4876214cf598c2cfdcbeb254c5` |
+| `4ba80a7115c76cb07e53da8b0db3de401f0fba26` | `I6eebdebcd4844d88bfe0cde7448edd0e` |
+| `c483fac15d469c45d5bd0ba88e976c3f072b276b` | `I1806bb464fea44c3a6de38fda5a05bb1` |
+| `a70ba78d7f9af469460a0a11ed2da326115a4233` | `I607be26f519444fabfa3aeeb4e500f4d` |
+| `387eda2cec6d917276e3214eeccb70228507a52a` | `I97b96c5e10c1400c9d23e1e3b95f7a00` |
+| `b60002e7b04365c27248808e47d292dc9ba517dd` | `I33b30e7615e4415ba8586f837dfdd480` |
+
 ## Publication scope
 
 The scores, timings and test counts below describe the original assessed
