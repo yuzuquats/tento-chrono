@@ -208,7 +208,7 @@ fn bounded(command: &mut Command, deadline: Duration) -> io::Result<ExitStatus> 
       reaped?;
       return Err(io::Error::new(
         io::ErrorKind::TimedOut,
-        "Deno build exceeded 60 seconds",
+        format!("Deno build exceeded its {deadline:?} deadline"),
       ));
     }
     thread::sleep(Duration::from_millis(20));
@@ -295,10 +295,34 @@ mod tests {
 #[cfg(test)]
 mod integrity_tests {
   use super::*;
+
+  struct TestDir(PathBuf);
+
+  impl TestDir {
+    fn new(label: &str) -> Self {
+      let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+      let root = env::temp_dir().join(format!(
+        "chrono-bindings-{label}-{}-{nonce}",
+        std::process::id()
+      ));
+      fs::create_dir(&root).expect("create isolated build-test directory");
+      Self(root)
+    }
+  }
+
+  impl Drop for TestDir {
+    fn drop(&mut self) {
+      let _ = fs::remove_dir_all(&self.0);
+    }
+  }
+
   #[test]
   fn receipt_rejects_missing_extra_and_corrupt_modules() {
-    let root = PathBuf::from(env::var_os("BINDINGS_TEST_TMP").expect("controlled test storage"));
-    let output = root.join(format!("integrity-{}", std::process::id()));
+    let root = TestDir::new("integrity");
+    let output = root.0.join("pkg");
     fs::create_dir(&output).unwrap();
     let expected = vec![PathBuf::from("mod.js"), PathBuf::from("types.js")];
     fs::write(output.join("mod.js"), "export const value = 1;").unwrap();
@@ -308,29 +332,36 @@ mod integrity_tests {
     assert!(valid(&output, "inputs", &expected));
     assert!(!valid(&output, "changed recipe", &expected));
     fs::write(output.join("mod.js"), "corrupted").unwrap();
-    assert!(!valid(&output, "inputs", &expected));
+    assert!(
+      !valid(&output, "inputs", &expected),
+      "accepted changed module bytes"
+    );
+    fs::write(output.join("mod.js"), "export const value = 1;").unwrap();
     fs::remove_file(output.join("types.js")).unwrap();
-    assert!(output_receipt(&output, "inputs", &expected).is_err());
+    assert!(!valid(&output, "inputs", &expected));
     fs::write(output.join("types.js"), "").unwrap();
     fs::write(output.join("unexpected.js"), "").unwrap();
-    assert!(output_receipt(&output, "inputs", &expected).is_err());
-    fs::remove_dir_all(output).unwrap();
+    assert!(!valid(&output, "inputs", &expected));
   }
   #[test]
   fn failed_candidate_preserves_previous_package() {
-    let root = PathBuf::from(env::var_os("BINDINGS_TEST_TMP").expect("controlled test storage"));
-    let output = root.join(format!("previous-{}", std::process::id()));
+    let root = TestDir::new("previous");
+    let output = root.0.join("pkg");
     fs::create_dir(&output).unwrap();
     fs::write(output.join("keeper.js"), "previous package").unwrap();
     // The real generator succeeds, but the deliberately mismatched required set
     // rejects the candidate before publication.
-    assert!(build(&output, "new inputs", &[PathBuf::from("absent.js")]).is_err());
+    let error = build(&output, "new inputs", &[PathBuf::from("absent.js")]).unwrap_err();
+    assert_eq!(
+      error.to_string(),
+      "Incomplete or unexpected generated module set"
+    );
     assert_eq!(
       fs::read_to_string(output.join("keeper.js")).unwrap(),
       "previous package"
     );
     assert_eq!(fs::read_dir(&output).unwrap().count(), 1);
-    fs::remove_dir_all(output).unwrap();
+    assert_eq!(fs::read_dir(&root.0).unwrap().count(), 1);
   }
   #[cfg(unix)]
   #[test]

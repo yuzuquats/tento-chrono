@@ -168,10 +168,28 @@ cargo run --example partial_dates
 
 ## Development
 
+Run from the package root. The qualified Deno release is 2.9.8, recorded
+in `.deno-version`. Install that version and confirm it with `deno --version`.
+The initial bootstrap can download the pinned test dependencies. The following
+checks then run from the same cache with the committed lock unchanged.
+
 ```sh
-deno task check   # type-check the library, tests and examples
-deno task test    # doc examples, unit tests and the examples
-cargo test        # Rust unit tests, doc tests, and the TypeScript build run in boa
+deno task bootstrap  # once per empty Deno cache or dependency update
+deno task check      # cached, frozen type checking
+deno task test       # cached, frozen doc, unit and integration suites
+```
+
+Direct Deno commands still use the network when needed. The package lock
+defaults to frozen. Pass `--frozen=false` for an intentional dependency
+update. Use the benchmark scope and locks for comparison libraries.
+
+Run the Rust integration suite inside the parent Cargo workspace, with the
+nightly pinned in `rust-toolchain.toml`. The build-script checks run as a
+Cargo test target, including the subprocess timeout on Unix.
+
+```sh
+cargo test --locked -p tento-chrono -p tento-chrono-bindings --all-features
+cargo test --locked -p tento-chrono-bindings --test test_package_build
 ```
 
 The Rust tests that run TypeScript in Boa need `deno` on `PATH`. Cargo
@@ -195,8 +213,9 @@ with the same Deno cache afterward. If you set `DENO_DIR`, use the same value
 for both commands. Rerun the bootstrap after switching to an empty cache or
 when updated generator dependencies are missing.
 
-See [bench/](bench/README.md) for the recurrence benchmarks, memory profiles,
-and recorded results.
+See [the test inventory](tests/README.md) for fixture ownership and
+[the benchmark index](bench/README.md) for separate benchmark locks,
+memory profiles and recorded results.
 
 ## Editing the guides
 

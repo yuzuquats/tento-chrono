@@ -50,7 +50,7 @@ impl Runtime {
   pub fn eval_module(&mut self, src: &str) -> anyhow::Result<JsObject> {
     let source = Source::from_reader(src.as_bytes(), Some(Path::new("./main.mjs")));
     let module = Module::parse(source, None, &mut self.context)
-      .map_err(|_| anyhow!("couldn't parse module src"))?;
+      .map_err(|error| anyhow!("couldn't parse module main.mjs: {error}"))?;
 
     self.loader.insert(
       Path::new(&self.pkg_dir).canonicalize()?.join("main.mjs"),

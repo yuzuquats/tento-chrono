@@ -17,16 +17,25 @@ the intended semantics.
 
 ## Package Layout
 
-- `chrono/` is the TypeScript API used by frontend and SDK code.
-- `src/` is the Rust API used by backend services and generated API types.
-- `chrono/recurrence/` parses iCalendar recurrence strings and generates
-  recurrence dates.
-- `chrono/secondary-calendars/` converts Gregorian dates into supported
-  alternate calendar systems for display.
-- `bindings/` exposes selected Rust behavior into JavaScript when generated
-  bindings are needed.
-- `tests/` contains cross-language, timezone, recurrence, and secondary-calendar
-  fixtures.
+- `chrono/` contains the TypeScript API. Its `recurrence/` modules parse and
+  expand calendar rules, and `secondary-calendars/` converts Gregorian dates
+  for display.
+- `src/` contains the Rust API for partial dates, date ranges and calendar
+  arithmetic. OpenAPI integration lives in the separate `tento-openapi` crate.
+- `bindings/` is the unpublished Rust test harness. Cargo builds the
+  TypeScript under `chrono/` and the Rust tests run it in Boa to check
+  cross-language date exchange.
+- `tests/` contains Rust and Deno suites and their pinned fixture inputs.
+  [The test inventory](../../tests/README.md) names their readers.
+- `tests.e2e/` exercises integration boundaries such as the served timezone
+  list. Some cases need a configured static origin.
+- `examples/` contains small programs using the public TypeScript and Rust APIs.
+- `bench/` holds timing and memory harnesses, dependency locks and recorded
+  comparisons. See [the benchmark index](../../bench/README.md).
+- `.docs/` holds the guide and its navigation. The documentation provider
+  renders `.docs/content/`.
+- Top-level `*.project.docs/` directories hold scoped design, verification and
+  change records.
 
 ## Main Type Groups
 

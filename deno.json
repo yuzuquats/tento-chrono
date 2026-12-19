@@ -21,9 +21,13 @@
       "dom.iterable"
     ]
   },
+  "lock": {
+    "frozen": true
+  },
   "tasks": {
-    "check": "deno check chrono tests tests.e2e examples",
-    "test": "deno test -A --doc chrono README.md && deno test -A tests tests.e2e"
+    "bootstrap": "deno check --frozen chrono tests tests.e2e examples",
+    "check": "deno check --cached-only --frozen chrono tests tests.e2e examples",
+    "test": "deno test -A --cached-only --frozen --doc chrono README.md && deno test -A --cached-only --frozen tests tests.e2e"
   },
   "publish": {
     "include": [

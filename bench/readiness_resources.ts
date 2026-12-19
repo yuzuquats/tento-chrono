@@ -3,9 +3,10 @@ import { read, series, viewEnd, yearEnd } from "./calendar_workloads.ts";
 
 const root = new URL(Deno.args[0].replace(/\/?$/, "/"), "file:///");
 const { NaiveDate } = await import(new URL("chrono/mod.ts", root).href);
-const { RecurrenceExpansionLimitError } = await import(
-  new URL("chrono/recurrence/generation-limit.ts", root).href
-);
+const { RecurrenceExpansionLimitError }:
+  typeof import("../chrono/recurrence/generation-limit.ts") = await import(
+    new URL("chrono/recurrence/generation-limit.ts", root).href
+  );
 const date = (s: string) => NaiveDate.parse(s);
 const cases = {
   utc5000: {

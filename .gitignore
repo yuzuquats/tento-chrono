@@ -1,2 +1,4 @@
 /target
 bindings/pkg
+
+/bench/__pycache__/

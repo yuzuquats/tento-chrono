@@ -39,6 +39,34 @@ shows benchmark results and the measured source revision for each partition.
 The [recurrence replay](PROFILE.md#calendar-only-catalog-replay) records
 the CPU placements, scores, and commands for the calendar allocation build.
 
+## Dependency locks
+
+Run direct commands from `bench/` to select its frozen configuration and
+default `peer.lock`. From the package root use `--config bench/deno.json`
+or pass the appropriate `--lock=bench/<lock>` on every command. The root
+lock is frozen and belongs to the package checks.
+
+| Deno entry points | Lock |
+| --- | --- |
+| `recurrence_bench.ts`, `monthly_permutations.ts`, `recurrence_read_bench.ts`, `recurrence_memory.ts`, `filter_pass.ts`, `library_profile.ts`, `operations_bench.ts`, `week_profile.ts`, `dateutil_count_profile.ts`, `calendar_workloads.ts`, `readiness_*.ts`, `peer_profile_dateutil.ts` | `deno.lock` covers the core suites and the original rrule.js filter comparison. |
+| `google_instance_profile.ts`, `ical_short_profile.ts`, `datetime_boundaries.ts`, `recurrence_rotations.ts`, `wire_profile.ts`, `peer_bench.ts`, `peer_profile.ts`, `peer_coverage*.ts`, `export_rrule_fixtures.ts` | `peer.lock` also covers ical.js, Luxon, date-fns and Day.js. |
+
+Python runners select the lock for their Deno subprocesses. The native
+operation runner uses `operations-native.lock`. The Rust peer coverage
+runners use `peer-coverage-native.lock` and `peer-coverage-rrule.lock`.
+The individual `.ts` helper modules use the lock of the entry point that
+imports them.
+
+For a fresh cache run this once with network access from the package root.
+The lockfiles pin the dependency versions for the commands that follow.
+
+```sh
+deno cache --config bench/deno.json --frozen bench/*.ts
+```
+
+[Calendar readiness budgets](BUDGETS.md) define the paired comparison,
+resource probes and local ceilings.
+
 ## Run a fresh comparison
 
 The checked-in result files preserve earlier measurements. See each
@@ -69,21 +97,21 @@ checkout. Choose another filter revision with `--baseline <git-ref>`.
 
 ## Run individual commands
 
-Run these from the repository root. `CHRONO_YEARS=1` uses the article's
+Run these from the package root after caching the dependencies. `CHRONO_YEARS=1` uses the article's
 short windows. The default expands 100 years.
 
 ```sh
-deno bench --lock=bench/deno.lock --frozen --allow-env=CHRONO_YEARS bench/recurrence_bench.ts
-deno test --lock=bench/deno.lock --frozen bench/monthly_permutations.ts
-deno bench --lock=bench/deno.lock --frozen bench/monthly_permutations.ts
-deno bench --lock=bench/deno.lock --frozen bench/recurrence_read_bench.ts
+deno bench --lock=bench/deno.lock --cached-only --frozen --allow-env=CHRONO_YEARS bench/recurrence_bench.ts
+deno test --lock=bench/deno.lock --cached-only --frozen bench/monthly_permutations.ts
+deno bench --lock=bench/deno.lock --cached-only --frozen bench/monthly_permutations.ts
+deno bench --lock=bench/deno.lock --cached-only --frozen bench/recurrence_read_bench.ts
 ```
 
 To capture one memory probe, keep V8's GC trace and the phase markers in
 separate files. The memory suite does this for all measured workloads.
 
 ```sh
-deno run --lock=bench/deno.lock --frozen --allow-env=CHRONO_YEARS \
+deno run --lock=bench/deno.lock --cached-only --frozen --allow-env=CHRONO_YEARS \
   --v8-flags=--expose-gc,--trace-gc-nvp bench/recurrence_memory.ts \
   last-friday chrono normalized > chrono-gc.log 2> chrono-phases.jsonl
 ```

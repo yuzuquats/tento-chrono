@@ -44,7 +44,14 @@ fn nonexistent_explicit_package_root_is_an_error() {
 
 #[test]
 fn invalid_javascript_returns_parse_error_and_runtime_recovers() {
-    assert_failure_then_recovery("export const result = ;", "parse module");
+    let mut runtime = Runtime::env_test().expect("generated package must load");
+    let error = runtime
+        .eval_module("\nexport const result = ;")
+        .expect_err("invalid module must fail")
+        .to_string();
+    assert!(error.contains("parse module main.mjs"), "{error}");
+    assert!(error.contains("line 2"), "{error}");
+    assert_working_export(&mut runtime);
 }
 
 #[test]
