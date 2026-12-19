@@ -334,7 +334,15 @@
         "lines": [
           "RRULE:FREQ=DAILY;BYHOUR=13;COUNT=2"
         ],
-        "dateutilNow": "2026-01-02T09:00:00Z"
+        "dateutilNow": "2026-01-02T09:00:00Z",
+        "dateutilHost": {
+          "names": ["UTC", "UTC"],
+          "standardOffsetSeconds": 0,
+          "daylightOffsetSeconds": 0,
+          "localTime": [
+            [0, false, 0]
+          ]
+        }
       },
       "expected": [
         "2026-01-02T13:00:00",

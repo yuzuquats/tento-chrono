@@ -149,6 +149,26 @@ async function readWithClock<T>(
   }
 }
 
+Deno.test("Dateutil compatible mode uses the process-local clock without a host override", async () => {
+  const through = NaiveDate.parse("2026-01-06");
+  for (const at of ["2026-01-02T00:00:00Z", "2026-01-02T23:00:00Z"]) {
+    // With the extreme UTC offsets, these instants can fall on Jan 1 or Jan 3 locally.
+    const now = new Date(at);
+    const first = new Date(now);
+    first.setHours(13, 0, 0, 0);
+    if (first < now) first.setDate(first.getDate() + 1);
+    const second = new Date(first);
+    second.setDate(second.getDate() + 1);
+    const expected = [first, second].map((day) => `2026-01-${String(day.getDate()).padStart(2, "0")}T13:00:00`);
+    const series = await readWithClock(at, async () =>
+      (await DateutilRecurrence.make({
+        source: ["RRULE:FREQ=DAILY;BYHOUR=13;COUNT=2"],
+        compatible: true,
+      })).exp());
+    assertEquals(series.occurrences({ through }).map(String), expected, at);
+  }
+});
+
 const dir = new URL("./fixtures/", import.meta.url).pathname;
 Fixtures.load<Input, Expected>(dir, "recurrence-profile").run<Expected, "written" | undefined>(
   async (input, rfcDateMode): Promise<Expected> => {
