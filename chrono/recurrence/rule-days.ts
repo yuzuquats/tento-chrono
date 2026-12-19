@@ -4,19 +4,25 @@ import type { ICalendar } from "./ical.ts";
 
 /**
  * Advance along the original period grid, preserving its day even when a
- * month or year on that grid cannot represent it.
+ * month or year on that grid cannot represent it. The walk steps one
+ * period at a time; only this jump multiplies a step, so a jump that
+ * throws stays at `start` with no slots skipped, as the full walk does.
  */
 export function seekRulePeriod(
   start: YearMonthDay.MaybeValid,
   step: DateUnit,
   firstDay: YearMonthDay,
 ): { period: YearMonthDay.MaybeValid; skipped: number } {
-  const years = firstDay.yr - start.yr;
-  const distance = step.type === "year" ? years
-    : step.type === "month" ? 12 * years + firstDay.month1 - start.month1
-    : (firstDay.dse - start.dse) / (step.type === "week" ? 7 : 1);
-  const skipped = Math.max(0, Math.floor(distance / step.value));
-  return { period: skipped > 0 ? start.addOpt(step.mult(skipped)) : start, skipped };
+  try {
+    const years = firstDay.yr - start.yr;
+    const distance = step.type === "year" ? years
+      : step.type === "month" ? 12 * years + firstDay.month1 - start.month1
+      : (firstDay.dse - start.dse) / (step.type === "week" ? 7 : 1);
+    const skipped = Math.max(0, Math.floor(distance / step.value));
+    return { period: skipped > 0 ? start.addOpt(step.mult(skipped)) : start, skipped };
+  } catch {
+    return { period: start, skipped: 0 };
+  }
 }
 
 /**

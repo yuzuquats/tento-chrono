@@ -18,7 +18,7 @@ import { ICalendar } from "./ical.ts";
 import { Result } from "../result.ts";
 import { RRuleInstances } from "./instances.ts";
 import type { RruleJsCalendar } from "./rrule-js-calendar.ts";
-import type { RRule, RRuleLike } from "./rrule.ts";
+import { RRule, type RRuleLike } from "./rrule.ts";
 import type { MsSinceEpoch } from "../units/units.ts";
 import type { Option } from "../option.ts";
 
@@ -789,6 +789,19 @@ export function stickyRecurrenceRead<T>(read: (through: NaiveDate) => T): (throu
   };
 }
 
+
+/** Every seek gate reads options, bounds and transitions the walk may
+ * never read, so a read that throws keeps the full walk rather than fail
+ * where the walk would not. A read must not change the series: a getter
+ * that edits it before throwing changes what the full walk returns. */
+function orFullWalk(seekable: () => boolean): boolean {
+  try {
+    return seekable();
+  } catch {
+    return false;
+  }
+}
+
 /** @internal The seek's first rule day, or undefined to keep the full walk
  * when deciding it reads a field or does arithmetic that throws. */
 export function seekHint<T>(decide: () => Option<T>): T | undefined {
@@ -799,18 +812,6 @@ export function seekHint<T>(decide: () => Option<T>): T | undefined {
   }
 }
 
-
-/** Every seek gate reads options, bounds and transitions the walk may
- * never read, so a read that throws keeps the full walk rather than fail
- * where the walk would not. */
-function orFullWalk(seekable: () => boolean): boolean {
-  try {
-    return seekable();
-  } catch {
-    return false;
-  }
-}
-
 /** Whether the generator can skip whole periods and still reproduce the
  * suffix, including the number of COUNT slots left at the new period. */
 export function canSeekRulePeriods(raw: ICalendar.Raw): boolean {
@@ -818,8 +819,11 @@ export function canSeekRulePeriods(raw: ICalendar.Raw): boolean {
 }
 
 function rulePeriodsSeekable(raw: ICalendar.Raw): boolean {
-  const rule = raw.rrule?.inner;
-  if (rule == null) return true;
+  if (raw.rrule == null) return true;
+  // The walk selects days with the filter the rule builds; the options say
+  // what that filter does only when the rule builds it the standard way.
+  if (raw.rrule.toFilterProps !== RRule.prototype.toFilterProps) return false;
+  const rule = raw.rrule.inner;
   const options = rule.options ?? {};
   const entries = RULE_OPTION_KEYS.map((key) => [key, (options as Record<string, unknown>)[key]] as const);
   const interval = options.interval ?? 1;

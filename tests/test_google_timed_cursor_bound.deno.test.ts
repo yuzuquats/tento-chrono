@@ -14,6 +14,7 @@ import { TimezoneRegion } from "../chrono/timezone-region.ts";
 import { type Tzname, Utc } from "../chrono/timezone.ts";
 import { RRule } from "../chrono/recurrence/rrule.ts";
 import { Weekday } from "../chrono/units/weekday.ts";
+import { DateUnit } from "../chrono/units/date-unit.ts";
 import { readGoogle } from "./recurrence-readers.deno.ts";
 import { GOOGLE_CONTINUOUS_CALENDAR } from "../chrono/recurrence/google-julian-calendar.ts";
 import { random32 } from "./fuzz/random.deno.ts";
@@ -567,6 +568,106 @@ Deno.test("the hint gives way to a composition bound the walk never reads when r
   assertEquals(full, ["2026-01-12T09:00:00Z", "2026-01-13T09:00:00Z", "2026-01-14T09:00:00Z"]);
   assertEquals(read(first), full);
 });
+
+/** Reads a GoogleEventGenerator the way the hinted and full walks differ:
+ * with and without a first rule day, keeping only days from `first`. */
+function hintedAndFull(raw: ICalendar.Raw, startUtc: string, first: NaiveDate, through: string) {
+  const at = TimezoneRegion.UTC.toTz(Utc.parse(startUtc)!);
+  const read = (hint?: NaiveDate) =>
+    new GoogleEventGenerator(raw, at, undefined, RecurrenceComposition.GOOGLE, undefined, undefined, false, hint)
+      .generateUpToDate(NaiveDate.parse(through))
+      .filter((instance) => instance.toUtc().date.dse >= first.dse)
+      .map(String);
+  return { full: read(), hinted: () => read(first) };
+}
+
+Deno.test("the hint gives way to a rule whose filter is not the one its options describe", async () => {
+  // The gate reads options; the walk reads the filter the rule builds. A
+  // subclass can build one that selects within each period.
+  const parsed = (await ICalendar.Raw.parse(["DTSTART:20260105T090000Z", "RRULE:FREQ=DAILY;COUNT=4"])).exp();
+  class MondayRule extends RRule {
+    override toFilterProps(...args: Parameters<RRule["toFilterProps"]>) {
+      // Daily periods, of which only Mondays fill a COUNT slot.
+      const props = super.toFilterProps(...args);
+      const own = props.options?.filter;
+      const filters = own == null ? [] : Array.isArray(own) ? own : [own];
+      return { ...props, options: { ...props.options, filter: [...filters, NaiveDate.Filter.byWeekday([Weekday.MON])] } };
+    }
+  }
+  const raw = new ICalendar.Raw({ ...parsed.lines, rrule: new MondayRule(parsed.rrule!.inner) }, parsed.order);
+  const { full, hinted } = hintedAndFull(raw, "2026-01-05T09:00:00Z", NaiveDate.parse("2026-01-19"), "2026-01-31");
+  assertEquals(full, ["2026-01-19T09:00:00Z", "2026-01-26T09:00:00Z"]);
+  assertEquals(hinted(), full);
+  assertEquals(canSeekRulePeriods(raw), false);
+});
+
+Deno.test("an all-day window gives way to a start field only the seek reads when reading it throws", async () => {
+  const series = (await readGoogle(["RDATE;VALUE=DATE:20260112,20260114"], {
+    dtstart: { date: "2026-01-05" },
+  })).exp();
+  const first = NaiveDate.parse("2026-01-10");
+  const through = NaiveDate.parse("2026-01-20");
+  const local = (series as unknown as { start: { local: { date: NaiveDate } } }).start.local;
+  const date = local.date;
+  local.date = Object.create(date, {
+    yr: {
+      get(): never {
+        throw new Error("start.yr read");
+      },
+    },
+  });
+  try {
+    const full = series.allDayCursor().generateUpToDate(through).filter((day) => day.dse >= first.dse).map(String);
+    assertEquals(full, ["2026-01-12", "2026-01-14"]);
+    assertEquals(series.allDayCursor({ fromDate: first }).generateUpToDate(through).map(String), full);
+  } finally {
+    local.date = date;
+  }
+});
+
+Deno.test("timed and all-day cursors give way to a lower bound whose seek arithmetic throws", async () => {
+  // Only the seek moves the bound back by its lookbehind; the output
+  // filter still compares days with it.
+  const first: NaiveDate = Object.create(NaiveDate.parse("2026-01-12"), {
+    addDays: {
+      get(): never {
+        throw new Error("addDays read");
+      },
+    },
+  });
+  const through = NaiveDate.parse("2026-01-14");
+  const timed = (await readGoogle(["RRULE:FREQ=DAILY;COUNT=10"], {
+    dtstart: { dateTime: "2026-01-05T09:00:00-08:00", timeZone: "America/Los_Angeles" },
+    startMode: "stored",
+  })).exp();
+  const fullTimed = timed.timedCursor().generateUpToDate(through).filter((at) => at.date.dse >= first.dse).map(String);
+  assertEquals(fullTimed, ["2026-01-12T17:00:00Z", "2026-01-13T17:00:00Z", "2026-01-14T17:00:00Z"]);
+  assertEquals(timed.timedCursor({ fromUtcDate: first }).generateUpToDate(through).map(String), fullTimed);
+
+  const allDay = (await readGoogle(["RRULE:FREQ=DAILY;COUNT=10"], { dtstart: { date: "2026-01-05" } })).exp();
+  const fullDays = allDay.allDayCursor().generateUpToDate(through).filter((day) => day.dse >= first.dse).map(String);
+  assertEquals(fullDays, ["2026-01-12", "2026-01-13", "2026-01-14"]);
+  assertEquals(allDay.allDayCursor({ fromDate: first }).generateUpToDate(through).map(String), fullDays);
+});
+
+for (const rule of ["RRULE:FREQ=DAILY;COUNT=10", "RRULE:FREQ=DAILY;BYHOUR=9"]) {
+  Deno.test(`a hinted ${rule} keeps its first period when the jump to the hint throws`, async () => {
+    // The walk steps one period at a time; only the seek multiplies a step.
+    const raw = (await ICalendar.Raw.parse(["DTSTART:20260105T090000Z", rule])).exp();
+    const first = NaiveDate.parse("2026-01-12");
+    const { full, hinted } = hintedAndFull(raw, "2026-01-05T09:00:00Z", first, "2026-01-14");
+    assertEquals(full, ["2026-01-12T09:00:00Z", "2026-01-13T09:00:00Z", "2026-01-14T09:00:00Z"]);
+    const mult = DateUnit.prototype.mult;
+    DateUnit.prototype.mult = function (): never {
+      throw new Error("mult read");
+    };
+    try {
+      assertEquals(hinted(), full);
+    } finally {
+      DateUnit.prototype.mult = mult;
+    }
+  });
+}
 
 Deno.test("the generator reads explicit dates a caller hides from listings", async () => {
   const parsed = (await ICalendar.Raw.parse([
