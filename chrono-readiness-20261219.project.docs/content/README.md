@@ -197,6 +197,13 @@ implementation (`I001e00905e7346f7a57834c0a88b202c`) passed type checking,
 112 documentation tests and 11,967 integration tests with seven ignored.
 All ten bundle checks passed within their existing limits.
 
+Publication review exposed an intermediate rounding error near both ends of
+JavaScript's safe day range. Summing leap corrections first restored distinct
+adjacent days and correct ISO week counts. A check against exact integer
+arithmetic covered 4,800 day and week bounds. The revised local suite passed
+11,968 integration tests, including rejection of unknown JavaScript period
+types in `SemanticTime.fromPartialDate`.
+
 ## Decisions pending operator review
 
 - **chrono-zone-r2-1 — agent-chosen, pending operator review.** Commit

@@ -14,10 +14,12 @@ export namespace Year {
         Math.floor((year - 1901) / 100) +
         Math.floor((year - 1601) / 400)) as DaysSinceEpoch;
     }
-    return (365 * (year - 1970) +
-      TentoMath.floorDiv(year - 1969, 4) -
+    // Adding all fourth years before subtracting centuries can overflow the
+    // safe integer range even when the final day number fits.
+    const leapDays = TentoMath.floorDiv(year - 1969, 4) -
       TentoMath.floorDiv(year - 1901, 100) +
-      TentoMath.floorDiv(year - 1601, 400)) as DaysSinceEpoch;
+      TentoMath.floorDiv(year - 1601, 400);
+    return (365 * (year - 1970) + leapDays) as DaysSinceEpoch;
   }
 
   export function isLeapYear(year: number): boolean {
@@ -57,11 +59,9 @@ export namespace Year {
   }
 
   export function numWeeks(yr: number): number {
-    const jan1 = YearMonthDay.fromYmd1Exp(yr, 1, 1);
-    const dec31 = YearMonthDay.fromYmd1Exp(yr, 12, 31);
-    const jan1Day = jan1.dayOfWeek; // 0 = Sunday, ..., 6 = Saturday
-    const dec31Day = dec31.dayOfWeek;
-    return jan1Day === Weekday.THU || dec31Day === Weekday.THU ? 53 : 52;
+    // A 53-week ISO year contains 53 Thursdays.
+    const first = YearMonthDay.fromYmd1Exp(yr, 1, 1).dayOfWeek;
+    return first === Weekday.THU || (first === Weekday.WED && isLeapYear(yr)) ? 53 : 52;
   }
 }
 

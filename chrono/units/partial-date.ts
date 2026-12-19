@@ -451,6 +451,7 @@ export function partialDateError({ type, yr, mth, day, wno }: PartialDate): stri
     return "year/bounds";
   }
   const needsMonth = type === "day" || type === "month";
+  if (!needsMonth && type !== "year" && type !== "week") return "unknown ty";
   if (needsMonth !== (mth != null) || (type === "day") !== (day != null) || (type === "week") !== (wno != null)) {
     return "incorrect date fields";
   }

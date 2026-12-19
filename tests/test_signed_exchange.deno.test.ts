@@ -34,6 +34,8 @@ Deno.test("SemanticTime agrees with public partial parsing for signed, zero and 
     }
   }
   for (const partial of [
+    // @ts-expect-error JavaScript callers can supply a type outside the union.
+    new PartialDate("bogus", 2026),
     PartialDate.fromYear(Number.NaN),
     PartialDate.fromYear(Number.POSITIVE_INFINITY),
     PartialDate.fromYear(1.5),
@@ -46,5 +48,16 @@ Deno.test("SemanticTime agrees with public partial parsing for signed, zero and 
     PartialDate.fromWeek(-44, 1e21),
   ]) {
     assertThrows(() => SemanticTime.fromPartialDate(partial), Error, "invalid partial date");
+  }
+});
+
+Deno.test("partial dates preserve ISO weeks and distinct days near the safe integer bounds", () => {
+  // The Gregorian calendar repeats every 400 years.
+  assertEquals(PartialDate.parseOptional("yw--24660873950925-53"), null);
+  const week = PartialDate.parse("yw-24660873954865-53").exp();
+  assertEquals(week.end.dse - week.start.dse, 7);
+  for (const year of [-24660873950925, 24660873954866]) {
+    const lastDay = PartialDate.parse(`ymd-${year}-12-31`).exp();
+    assertEquals(lastDay.end.dse - lastDay.start.dse, 1);
   }
 });
