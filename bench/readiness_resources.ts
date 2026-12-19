@@ -1,6 +1,7 @@
 import { getHeapStatistics } from "node:v8";
 import { read, series, viewEnd, yearEnd } from "./calendar_workloads.ts";
 
+const [, mode, name, budget] = Deno.args;
 const root = new URL(Deno.args[0].replace(/\/?$/, "/"), "file:///");
 const { NaiveDate } = await import(new URL("chrono/mod.ts", root).href);
 const { RecurrenceExpansionLimitError }:
@@ -13,6 +14,7 @@ const cases = {
     rule: ["DTSTART:20260101T000000Z", "RRULE:FREQ=SECONDLY;COUNT=5000"],
     through: date("2026-01-01"),
     count: 5000,
+    limit: 8192,
   },
   la365: {
     rule: [
@@ -21,6 +23,7 @@ const cases = {
     ],
     through: date("2026-12-31"),
     count: 365,
+    limit: 512,
   },
 };
 
@@ -42,8 +45,8 @@ async function prepare(name: string) {
         held.push(c);
         observe();
       }
-      if (n <= held.length) {
-        throw new Error("Cursor expansion did not produce its expected shape");
+      if (n !== 72_217) {
+        throw new Error("Expected 72,217 cursor occurrences");
       }
       return { held, cursors: held.length, n };
     };
@@ -51,21 +54,28 @@ async function prepare(name: string) {
   if (Object.hasOwn(cases, name)) {
     const input = cases[name as keyof typeof cases];
     const r = await read("rfc5545", input.rule);
+    const query = budget === "enabled"
+      ? { through: input.through, generationLimit: input.limit }
+      : { through: input.through };
     return () => {
-      const held = r.occurrences({ through: input.through });
+      const held = r.occurrences(query);
       if (held.length !== input.count) {
         throw new Error(`Unexpected result count: ${held.length}`);
       }
       return { held, n: held.length };
     };
   }
-  const [, size, horizon] = /^limit-(2000|10000)-(day|year)$/.exec(name) ?? [];
+  const [, shape, size, horizon] =
+    /^(limit|walker)-(2000|10000)-(day|year)$/.exec(name) ?? [];
   if (!size || !horizon) throw new Error(`Unknown measurement ${name}`);
   const generationLimit = Number(size);
   const through = date(horizon === "day" ? "2026-01-02" : "2026-12-31");
   const r = await read("rfc5545", [
     "DTSTART:20260101T000000Z",
-    "RRULE:FREQ=SECONDLY",
+    // The complete selector leaves the rule dense and excludes the direct path.
+    shape === "walker"
+      ? "RRULE:FREQ=SECONDLY;BYSECOND=" + Array.from({ length: 60 }, (_, i) => i).join(",")
+      : "RRULE:FREQ=SECONDLY",
   ]);
   return () => {
     try {
@@ -74,7 +84,10 @@ async function prepare(name: string) {
     } catch (err) {
       if (
         !(err instanceof RecurrenceExpansionLimitError) ||
-        err.limit !== generationLimit
+        err.limit !== generationLimit ||
+        err.name !== "RecurrenceExpansionLimitError" ||
+        err.message !== "recurrence expansion limit exceeded" ||
+        err.eventId !== undefined
       ) throw err;
       return { error: err.name, generationLimit, horizon };
     }
@@ -82,23 +95,34 @@ async function prepare(name: string) {
   };
 }
 
-const [, mode, name] = Deno.args;
+if (
+  budget !== undefined &&
+  (!(budget === "enabled" || budget === "omitted") || !Object.hasOwn(cases, name))
+) {
+  throw new Error("Use enabled or omitted with la365 or utc5000");
+}
 const run = await prepare(name);
 const noSample = () => {};
 const warmups = name === "cursors" ? 2 : 16;
 for (let i = 0; i < warmups; i++) await run(noSample);
 
 if (mode === "time") {
-  if (!name.startsWith("limit-")) {
-    throw new Error("Timing mode is for failure workloads");
-  }
+  if (name === "cursors") throw new Error("Use calendar_workloads.ts to time cursors");
   const elapsedMs = [];
   for (let i = 0; i < 100; i++) {
     const start = performance.now();
     run(noSample);
     elapsedMs.push(performance.now() - start);
   }
-  console.log(JSON.stringify({ name, elapsedMs, result: run(noSample) }));
+  const result = await run(noSample);
+  if ("held" in result) {
+    const { held, ...output } = result;
+    const bytes = new TextEncoder().encode(held.map(String).join("\n"));
+    const sha256 = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)).toHex();
+    console.log(JSON.stringify({ name, elapsedMs, result: { ...output, sha256 } }));
+  } else {
+    console.log(JSON.stringify({ name, elapsedMs, result }));
+  }
 } else if (mode === "heap") {
   const gc = (globalThis as { gc?: () => void }).gc;
   if (!gc) throw new Error("Use --v8-flags=--expose-gc");

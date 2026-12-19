@@ -103,6 +103,11 @@ until the current JavaScript job ends, and cleanup of dead entries depends on th
 runtime. Without either API, interning retains per-day answers and offsets
 strongly for the life of their cache, and table-owned answers are reused
 directly from the table.
+The recurrence memo is sized for a measured working set of up to 2,697
+days per region. A saturated alias retained 1.43 MiB in the V8 churn
+fixture. Long sequential scans can cycle past the FIFO capacity and repeat
+transition lookups. See [calendar performance budgets](bench/BUDGETS.md)
+for the measured memory cost and long-history timings.
 
 ### Examples
 

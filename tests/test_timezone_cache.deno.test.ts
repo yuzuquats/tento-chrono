@@ -100,6 +100,32 @@ Deno.test("regional caches preserve alias snapshots and transition behavior afte
   );
 });
 
+Deno.test("regional recurrence memo fits the calendar working set and evicts older days", () => {
+  const region = new TimezoneRegion(source, springTransitions().slice(0, 1));
+  let lookups = 0;
+  const transitionsBetween = region.transitionsBetween.bind(region);
+  region.transitionsBetween = (range) => {
+    lookups++;
+    return transitionsBetween(range);
+  };
+  // Table-owned offsets have no weak entry, so each transition lookup
+  // distinguishes a cache miss without relying on garbage collection.
+  const first = naivedatetime(2024, 1, 4, 12);
+  const resolve = (i: number) =>
+    region.toRfc5545WallClock(
+      new NaiveDateTime(first.date.addDays(i), first.time),
+    );
+  for (let i = 0; i < 2697; i++) resolve(i);
+  assertEquals(lookups, 2697);
+  for (let i = 2696; i >= 0; i--) resolve(i);
+  assertEquals(lookups, 2697, "calendar working set should stay cached");
+
+  for (let i = 2697; i <= 4096; i++) resolve(i);
+  assertEquals(lookups, 4097);
+  resolve(0);
+  assertEquals(lookups, 4098, "oldest day should miss after crossing the cap");
+});
+
 Deno.test("table-owned entries cannot evict fallback timezone interning", () => {
   const { WeakRef, FinalizationRegistry } = globalThis;
   try {

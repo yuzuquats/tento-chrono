@@ -2,7 +2,8 @@
 // tree: this checkout, or the tree named by the first argument.
 //
 //   deno run --frozen --lock=bench/deno.lock --allow-read bench/calendar_workloads.ts [tree] [rounds] [filter]
-// Use --samples as the fourth argument for readiness sample JSON.
+// Use --samples or --exact as the fourth argument for readiness JSON.
+// The RFC month row supports an optional fifth argument of enabled or omitted.
 //
 // Prints JSON: per-workload median and minimum ms, the occurrence count and an
 // output fingerprint, which must match between trees for a comparison to count.
@@ -21,7 +22,11 @@ const { NaiveDate } = mod;
 const layered = await Deno.stat(new URL("chrono/recurrence/core.ts", root)).then(() => true, () => false);
 
 type Cursor = { generateUpToDate(d: unknown): unknown[] };
-type Exp = { occurrences(q: { through: unknown }): unknown[]; cursor(): Cursor; timed(): Cursor };
+type Exp = {
+  occurrences(q: { through: unknown; generationLimit?: number }): unknown[];
+  cursor(generationLimit?: number): Cursor;
+  timed(): Cursor;
+};
 type Dialect = "rfc5545" | "google";
 export let read: (dialect: Dialect, lines: string[]) => Promise<Exp>;
 if (layered) {
@@ -32,12 +37,15 @@ if (layered) {
     const r = dialect === "google"
       ? (await google.GoogleRecurrence.make({ lines })).exp()
       : (await core.Rfc5545Recurrence.make({ lines })).exp();
-    return { occurrences: (q) => r.occurrences(q), cursor: () => r.cursor(), timed: () => r.timedCursor() };
+    return { occurrences: (q) => r.occurrences(q), cursor: (limit) => r.cursor(limit), timed: () => r.timedCursor() };
   };
 } else {
   read = async (dialect, source) => {
     const s = (await mod.Recurrence.fromICalendar(source, { profile: dialect })).exp();
-    return { occurrences: (q) => s.occurrences(q), cursor: () => s.generator(), timed: () => s.googleTimedGenerator() };
+    return { occurrences: (q) => s.occurrences(q), cursor: (limit) => {
+      if (limit !== undefined) throw new Error("This source tree does not support the budgeted month probe");
+      return s.generator();
+    }, timed: () => s.googleTimedGenerator() };
   };
 }
 
@@ -73,8 +81,9 @@ const months = Array.from({ length: 13 }, (_, k) => {
 });
 
 let fp = 0;
+let ordered: string[] | undefined;
 const mix = (xs: unknown[]) => {
-  for (const x of xs) { const s = String(x); for (let k = 0; k < s.length; k++) fp = (fp * 31 + s.charCodeAt(k)) | 0; }
+  for (const x of xs) { const s = String(x); ordered?.push(s); for (let k = 0; k < s.length; k++) fp = (fp * 31 + s.charCodeAt(k)) | 0; }
   return xs.length;
 };
 
@@ -85,7 +94,7 @@ export const workloads: Record<string, (d: Dialect, verify?: boolean) => Promise
   // Open the November month view on a freshly read calendar.
   "read+month": async (d) => {
     let n = 0;
-    for (const r of await readAll(d)) { const c = r.cursor(); c.generateUpToDate(viewStart.add({ days: -1 })); n += mix(c.generateUpToDate(viewEnd)); }
+    for (const r of await readAll(d)) { const c = d === "rfc5545" && Deno.args[4] === "enabled" ? r.cursor(10_000) : r.cursor(); c.generateUpToDate(viewStart.add({ days: -1 })); n += mix(c.generateUpToDate(viewEnd)); }
     return n;
   },
   // Scroll 12 months forward with one cursor per series.
@@ -118,18 +127,49 @@ export const workloads: Record<string, (d: Dialect, verify?: boolean) => Promise
   },
 };
 
+// The mixed calendar plus six daily Los Angeles masters dating to 2013.
+const longMonth = async (dialect: Dialect) => {
+  const oldMasters = Array.from({ length: 6 }, (_, i) => [
+    `DTSTART;TZID=America/Los_Angeles:20130101T${String(9 + i).padStart(2, "0")}0000`,
+    "RRULE:FREQ=DAILY",
+  ]);
+  let n = await workloads["read+month"](dialect);
+  for (const source of oldMasters) {
+    const cursor = (await read(dialect, source)).cursor();
+    cursor.generateUpToDate(viewStart.add({ days: -1 }));
+    n += mix(cursor.generateUpToDate(viewEnd));
+  }
+  return n;
+};
+
+const mode = Deno.args[3];
+const budget = Deno.args[4];
+const long = only === "rfc5545/long-month";
+if (import.meta.main && budget !== undefined &&
+    (only !== "rfc5545/read+month" || !(budget === "enabled" || budget === "omitted"))) {
+  throw new Error("Use enabled or omitted with rfc5545/read+month");
+}
+const measured = long ? { "long-month": longMonth } : workloads;
 const out: Record<string, { ms: number; min: number; n: number; fp: number }> = {};
-if (import.meta.main && Deno.args[3] === "--samples") {
-  const samples: Record<string, { n: number; fp: number; elapsedMs: number[] }> = {};
+if (import.meta.main && (mode === "--samples" || mode === "--exact")) {
+  const samples: Record<string, { n: number; fp: number; elapsedMs: number[] } |
+    { count: number; fp: number; sha256: string }> = {};
   for (const dialect of ["rfc5545", "google"] as const) {
-    for (const [name, run] of Object.entries(workloads)) {
+    for (const [name, run] of Object.entries(measured)) {
       if (name === "read" || (name === "timed-cursor" && dialect !== "google")) continue;
       const key = `${dialect}/${name}`;
       if (only && !key.includes(only)) continue;
       fp = 0;
+      if (mode === "--exact") ordered = [];
       const n = await run(dialect, true);
       const expected = fp;
       if (n <= 0) throw new Error(`Empty result: ${key}`);
+      if (ordered) {
+        const bytes = new TextEncoder().encode(JSON.stringify(ordered));
+        const sha256 = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)).toHex();
+        samples[key] = { count: n, fp: expected, sha256 };
+        continue;
+      }
       for (let i = 0; i < 3; i++) await run(dialect, true);
       const elapsedMs = [];
       for (let i = 0; i < rounds; i++) {
@@ -145,7 +185,7 @@ if (import.meta.main && Deno.args[3] === "--samples") {
   console.log(JSON.stringify(samples));
 } else if (import.meta.main) {
   for (const dialect of ["rfc5545", "google"] as const) {
-    for (const [name, run] of Object.entries(workloads)) {
+    for (const [name, run] of Object.entries(measured)) {
       const key = `${dialect}/${name}`;
       if (only && !key.includes(only)) continue;
       fp = 0; const n = await run(dialect); const f = fp;
