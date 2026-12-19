@@ -16,12 +16,14 @@ import { Hms } from "../chrono/units/hour-mins-secs.ts";
 import { Ms } from "../chrono/units/ms.ts";
 import { installTimezoneLoader } from "../tests/utils.deno.ts";
 import {
+  differenceInMilliseconds,
   eachDayOfInterval,
   formatISO,
   getISOWeek,
   getISOWeekYear,
   milliseconds,
   parseISO,
+  startOfSecond,
 } from "npm:date-fns@4.1.0";
 import ICAL from "npm:ical.js@2.2.1";
 // @ts-types="npm:@types/luxon@3.7.1"
@@ -38,6 +40,15 @@ dayjs.extend(dayjsDuration);
 
 const trial = Number(Deno.args[0] ?? "0");
 const selected = new Set(Deno.args.slice(1));
+// Allocation windows need a separate process with V8's GC flags. Reuse the
+// same rotating inputs, result checks and engine order as the timing probes.
+const measureMemory = selected.delete("--memory");
+const allocations: {
+  id: string;
+  engine: string;
+  run: () => unknown;
+  isAsync: boolean;
+}[] = [];
 const filtered = selected.size > 0;
 if (!Number.isSafeInteger(trial) || trial < 0) {
   throw Error("Expected a nonnegative trial number");
@@ -66,6 +77,15 @@ function add(
       }
     }
     let index = 0;
+    if (measureMemory) {
+      allocations.push({
+        id,
+        engine,
+        run: () => run(index++ % expected.length),
+        isAsync: false,
+      });
+      continue;
+    }
     Deno.bench({
       group: id,
       name: engine,
@@ -215,6 +235,15 @@ add("hours and minutes to milliseconds", [
   Chrono: (i) => Hms.toMs(chronoFields[i]),
   "date-fns": (i) => milliseconds(fields[i]),
 });
+add("duration sum in milliseconds", [
+  5_445_000,
+  43_515_000,
+  7_802_000,
+  1_208_000,
+], {
+  Chrono: (i) => Hms.toMs(chronoFields[i]) + Hms.toMs(deltas[i]),
+  "date-fns": (i) => milliseconds(fields[i]) + milliseconds(peerDeltas[i]),
+});
 function durationMs(result: unknown): number {
   if (result instanceof Duration.Time) return result.toMs;
   if (result instanceof Temporal.Duration) return result.total("milliseconds");
@@ -308,6 +337,8 @@ add(
   {
     Chrono: (i) => preparedInstants[i].nearest(roundStep, Math.floor).rfc3339(),
     "Date / Intl": (i) => wholeSecondIso(floorSecond(epochs[i])),
+    "date-fns": (i) =>
+      canonicalIso(startOfSecond(nativeInstants[i]).toISOString()),
     Temporal: (i) =>
       temporalInstants[i].round({
         smallestUnit: "second",
@@ -536,6 +567,15 @@ if (!filtered || selected.delete(awaitedLookup)) {
       }
     }
     let index = 0;
+    if (measureMemory) {
+      allocations.push({
+        id: awaitedLookup,
+        engine: name,
+        run: () => read(regions[index++ % regions.length]),
+        isAsync: true,
+      });
+      continue;
+    }
     Deno.bench({
       group: awaitedLookup,
       name,
@@ -572,6 +612,18 @@ const chronoFold = foldEpoch.map(([start, end]) =>
     DateTime.fromMse(end as DateTime["mse"], Utc),
   )
 );
+const nativeFold = foldEpoch.map((
+  [start, end],
+) => [new Date(start), new Date(end)]);
+add("prepared elapsed milliseconds across a fold", [
+  3_600_000,
+  3_600_000,
+  2_880_000,
+], {
+  Chrono: (i) => chronoFold[i].duration.toMs,
+  "date-fns": (i) =>
+    differenceInMilliseconds(nativeFold[i][1], nativeFold[i][0]),
+});
 const temporalFold = foldEpoch.map(([start, end]) => [
   Temporal.Instant.fromEpochMilliseconds(start),
   Temporal.Instant.fromEpochMilliseconds(end),
@@ -588,6 +640,14 @@ add("prepared fold range with both offsets", [
     const range = DateTimeRegion.Range.fromSingleTz(chronoFold[i], losAngeles);
     const local = range.asWallClock();
     return `${local.start}/${local.end}/${range.duration().toMs}`;
+  },
+  Luxon: (i) => {
+    const [first, last] = foldEpoch[i];
+    const start = Luxon.fromMillis(first, { zone });
+    const end = Luxon.fromMillis(last, { zone });
+    return `${start.toISO({ suppressMilliseconds: true })}/${
+      end.toISO({ suppressMilliseconds: true })
+    }/${end.toMillis() - start.toMillis()}`;
   },
   Temporal: (i) => {
     const [first, last] = temporalFold[i];
@@ -613,6 +673,7 @@ add("invalid civil optional result", invalidDates.map(() => true), {
     const date = new Date(text);
     return !Number.isFinite(+date) || date.toISOString().slice(0, 10) !== text;
   },
+  "date-fns": (i) => Number.isNaN(+parseISO(invalidDates[i])),
   Luxon: (i) => !Luxon.fromISO(invalidDates[i]).isValid,
 });
 
@@ -632,6 +693,12 @@ const badClocks = [
   "2026-05-01T12:60:00Z",
   "2026-05-01T25:00:00Z",
 ];
+add("invalid clock validation only", [true, true, true], {
+  Chrono: (i) => !DateTime.canParseRfc3339(badClocks[i]),
+  "Day.js": (i) => !dayjs(badClocks[i]).isValid(),
+  "date-fns": (i) => Number.isNaN(+parseISO(badClocks[i])),
+  Luxon: (i) => !Luxon.fromISO(badClocks[i]).isValid,
+});
 add("invalid clock boolean", [true, true, true], {
   Chrono: (i) => DateTime.fromRfc3339(badClocks[i]).isErr,
   "Date / Intl": (i) => Number.isNaN(Date.parse(badClocks[i])),
@@ -667,6 +734,16 @@ add("invalid clock with Error result", [true, true, true], {
 
 if (selected.size > 0) {
   throw Error(`Unknown benchmark groups: ${[...selected].join(", ")}`);
+}
+
+if (measureMemory) {
+  const { allocation, calibrate } = await import("./allocation.ts");
+  const calibration = await calibrate();
+  const memory = [];
+  for (const { id, engine, run, isAsync } of allocations) {
+    memory.push({ id, engine, ...await allocation(run, isAsync) });
+  }
+  console.log(JSON.stringify({ trial, calibration, memory }));
 }
 
 globalThis.addEventListener("unload", () => void sink);
