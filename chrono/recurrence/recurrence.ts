@@ -800,26 +800,39 @@ export function seekHint<T>(decide: () => Option<T>): T | undefined {
 }
 
 
+/** Every own option on a plain `options` object, non-enumerable ones too,
+ * or null for a class instance, whose inherited getters no list shows. The
+ * generator reads options by name, so a gate that missed one would skip
+ * periods that option selects within. */
+function ruleOptionEntries(options: object): Option<[string, unknown][]> {
+  const prototype = Object.getPrototypeOf(options);
+  return prototype === Object.prototype || prototype === null
+    ? Object.getOwnPropertyNames(options).map((name) => [name, (options as Record<string, unknown>)[name]])
+    : null;
+}
+
 /** Whether the generator can skip whole periods and still reproduce the
  * suffix, including the number of COUNT slots left at the new period. */
 export function canSeekRulePeriods(raw: ICalendar.Raw): boolean {
   const rule = raw.rrule?.inner;
   if (rule == null) return true;
   const options = rule.options ?? {};
+  const entries = ruleOptionEntries(options);
+  if (entries == null) return false;
   const interval = options.interval ?? 1;
   if (options.count != null) {
     // A bound daily or weekly rule without selectors consumes exactly one
     // slot per period, before EXDATE, EXRULE or timezone conversion. Keep
     // bare rules with an external anchor on the legacy generator path.
-    const { count, interval: _interval, wkst: _weekStart, ...selectors } = options;
+    const count = options.count;
     return raw.dtstart != null && (rule.freq === "daily" || rule.freq === "weekly") &&
       Number.isSafeInteger(count) && count > 0 && Number.isSafeInteger(interval) && interval > 0 &&
-      Object.values(selectors).every(value => value == null);
+      entries.every(([key, value]) => key === "count" || key === "interval" || key === "wkst" || value == null);
   }
   const maxShiftDays = options.calendar?.maxShiftDays;
   const boundedCalendar = options.calendar == null ||
     (maxShiftDays != null && maxShiftDays >= 0 && Number.isFinite(maxShiftDays));
-  const stateless = Object.entries(options).every(([key, value]) =>
+  const stateless = entries.every(([key, value]) =>
     value == null || value === false || (SEEKABLE_RULE_OPTIONS as readonly string[]).includes(key)
   );
   return boundedCalendar && stateless && (rule.freq === "daily" || rule.freq === "weekly" || rule.freq === "monthly" ||

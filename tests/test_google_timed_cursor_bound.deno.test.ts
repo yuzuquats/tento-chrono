@@ -6,6 +6,7 @@ import { GoogleEventGenerator, RecurrenceComposition, type UnclassifiedSeekCompo
 import { TimezoneRegion } from "../chrono/timezone-region.ts";
 import { type Tzname, Utc } from "../chrono/timezone.ts";
 import { RRule } from "../chrono/recurrence/rrule.ts";
+import { Weekday } from "../chrono/units/weekday.ts";
 import { readGoogle } from "./recurrence-readers.deno.ts";
 import { GOOGLE_CONTINUOUS_CALENDAR } from "../chrono/recurrence/google-julian-calendar.ts";
 import { random32 } from "./fuzz/random.deno.ts";
@@ -381,6 +382,48 @@ Deno.test("the hint ignores a calendar shift bound on a counted rule", async () 
   assertEquals(full, ["2020-01-10T09:00:00Z"]);
   assertEquals(bounded, full);
 });
+
+/** `lines` parsed, with `hidden` options set where object rest and
+ * `Object.entries` cannot see them: on the prototype of a class instance,
+ * or as non-enumerable fields of a plain object. */
+async function withHiddenOptions(
+  lines: string[],
+  hidden: Record<string, unknown>,
+  where: "inherited" | "non-enumerable",
+): Promise<ICalendar.Raw> {
+  const parsed = (await ICalendar.Raw.parse(lines)).exp();
+  const rule = parsed.rrule!;
+  const visible: Record<string, unknown> = { ...rule.inner.options };
+  for (const key of Object.keys(hidden)) delete visible[key];
+  let options: object;
+  if (where === "inherited") {
+    class Options {}
+    for (const [key, value] of Object.entries(hidden)) {
+      Object.defineProperty(Options.prototype, key, { get: () => value });
+    }
+    options = Object.assign(new Options(), visible);
+  } else {
+    options = visible;
+    for (const [key, value] of Object.entries(hidden)) {
+      Object.defineProperty(options, key, { value, enumerable: false });
+    }
+  }
+  return new ICalendar.Raw({
+    ...parsed.lines,
+    rrule: new RRule({ ...rule.inner, options: options as typeof rule.inner.options }, rule.parameterOrder),
+  }, parsed.order);
+}
+
+for (const where of ["inherited", "non-enumerable"] as const) {
+  Deno.test(`the hint keeps the full walk for a rule option it cannot see (${where})`, async () => {
+    // A daily COUNT=4 rule limited to Mondays: skipping days as plain daily
+    // slots would spend the count before January 19.
+    const raw = await withHiddenOptions(["DTSTART:20260105T090000Z", "RRULE:FREQ=DAILY;COUNT=4"], { byday: [Weekday.MON] }, where);
+    const { full, bounded } = await hinted(raw, "2026-01-05T09:00:00Z", TimezoneRegion.UTC, "2026-01-19", "2026-01-31");
+    assertEquals(full, ["2026-01-19T09:00:00Z", "2026-01-26T09:00:00Z"]);
+    assertEquals(bounded, full);
+  });
+}
 
 // These negative checks fail if adding an unclassified option silently
 // becomes legal. The module has the corresponding guard on its real type.
