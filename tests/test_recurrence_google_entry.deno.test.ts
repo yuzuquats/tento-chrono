@@ -70,6 +70,10 @@ Deno.test("GoogleRecurrence.make reports Google's errors as results", async () =
     "Unsupported Google recurrence frequency: HOURLY",
   );
   assertEquals(
+    await read({ lines: lines("RRULE:FREQ=HOURLY;COUNT=1"), dtstart: start, subDaily: "rfc5545" }),
+    "ok",
+  );
+  assertEquals(
     await read({ dtstart: { ...start, dateTime: "2026-01-05T09:00:00.5" }, dtend: { ...start, dateTime: "2026-01-05T10:00:00" } }),
     "Google recurring event duration must be a whole number of seconds",
   );

@@ -124,7 +124,8 @@ export class GoogleRecurrence extends Recurrence {
    */
   static async make(props: GoogleRecurrence.Props): Promise<Result<GoogleRecurrence>> {
     try {
-      const { lines: contentLines, dtstart: inputStart, dtend, startMode, timeZoneFallback } = props;
+      const { lines: contentLines, dtstart: inputStart, dtend, startMode, subDaily, timeZoneFallback } = props;
+      const expandSubDaily = subDaily === "rfc5545";
       let dtstart: RecurrenceStart | undefined;
       if (inputStart != null) {
         dtstart = "date" in inputStart ? { date: inputStart.date }
@@ -185,9 +186,9 @@ export class GoogleRecurrence extends Recurrence {
       for (const line of lines) {
         const name = icalPropertyName(line);
         if (name === "RRULE") {
-          ruleLines.push(googleRule(line));
+          ruleLines.push(googleRule(line, expandSubDaily));
         } else if (name === "EXRULE") {
-          exclusionLines.push(googleRule(line));
+          exclusionLines.push(googleRule(line, expandSubDaily));
         } else {
           if (name === "DTSTART" || name === "RDATE" || name === "EXDATE") {
             const property = splitICalProperty(line);
@@ -831,6 +832,13 @@ export namespace GoogleRecurrence {
      * start's instant and milliseconds.
      */
     startMode?: "submitted" | "stored";
+    /**
+     * `"refuse"` (the default) rejects an HOURLY, MINUTELY or SECONDLY rule, as
+     * the Calendar API does when an event is saved. `"rfc5545"` expands one by
+     * RFC 5545, with Google's handling of the start and the explicit dates, for
+     * a series Google never saved, such as one imported from another calendar.
+     */
+    subDaily?: "refuse" | "rfc5545";
     /** A zone for a TZID that Google's own names and the platform do not resolve. */
     timeZoneFallback?: (timeZone: string) =>
       TimezoneRegion | null | undefined | Promise<TimezoneRegion | null | undefined>;
@@ -997,7 +1005,7 @@ function googleRuleParts(value: string): Map<string, string> {
 }
 
 /** Parse an RRULE or EXRULE line under Google's limits and normalizations. */
-function googleRule(line: string): RRule.Raw {
+function googleRule(line: string, expandSubDaily: boolean): RRule.Raw {
   const property = splitICalProperty(line);
   if (property == null) throw new Error("Invalid recurrence rule property");
   const rule = "RRULE:" + property.value.toUpperCase();
@@ -1009,12 +1017,12 @@ function googleRule(line: string): RRule.Raw {
   }
   const parsed = googleRuleParts(property.value);
   const frequency = parsed.get("FREQ");
-  if (
-    frequency === "HOURLY" || frequency === "MINUTELY" ||
-    frequency === "SECONDLY"
-  ) {
+  const subDaily = frequency === "HOURLY" || frequency === "MINUTELY" || frequency === "SECONDLY";
+  if (subDaily && !expandSubDaily) {
     throw new Error("Unsupported Google recurrence frequency: " + frequency);
   }
+  // Google has no expansion of its own to copy (see `Props.subDaily`), so
+  // the clock lists and BYYEARDAY select instances as RFC 5545 defines.
   const name = property.attributes[0].toUpperCase();
   const until = parsed.get("UNTIL");
   if (until?.includes("T")) {
@@ -1025,8 +1033,9 @@ function googleRule(line: string): RRule.Raw {
     parsed.set("UNTIL", until.replace(/^(\d{8})$/, "$1T000000Z"));
   }
   for (const key of ["BYHOUR", "BYMINUTE", "BYSECOND"]) {
-    // A scalar overrides the clock field. A list uses the master's field.
-    if (parsed.get(key)?.includes(",")) parsed.delete(key);
+    // In a daily or longer rule, a scalar overrides the clock field and a
+    // list uses the master's field.
+    if (!subDaily && parsed.get(key)?.includes(",")) parsed.delete(key);
   }
   if (frequency === "DAILY") {
     parsed.delete("BYSETPOS");
@@ -1034,7 +1043,7 @@ function googleRule(line: string): RRule.Raw {
   }
   if (frequency !== "YEARLY") {
     parsed.delete("BYWEEKNO");
-    parsed.delete("BYYEARDAY");
+    if (!subDaily) parsed.delete("BYYEARDAY");
   } else if (parsed.has("BYMONTHDAY") || parsed.has("BYYEARDAY")) {
     parsed.delete("BYWEEKNO");
   }
