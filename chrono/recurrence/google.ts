@@ -180,15 +180,18 @@ export class GoogleRecurrence extends Recurrence {
       }
       if (startLines.length !== 1) throw new Error("Expected one DTSTART");
 
+      // RFC 5545 places an hourly or finer rule's slots by clock time, which
+      // a series of dates does not have, so such a series stays unread.
+      const timedStart = /T/i.test(splitICalProperty(startLines[0])?.value ?? "");
       const shared: string[] = [];
       const ruleLines: RRule.Raw[] = [];
       const exclusionLines: RRule.Raw[] = [];
       for (const line of lines) {
         const name = icalPropertyName(line);
         if (name === "RRULE") {
-          ruleLines.push(googleRule(line, expandSubDaily));
+          ruleLines.push(googleRule(line, expandSubDaily && timedStart));
         } else if (name === "EXRULE") {
-          exclusionLines.push(googleRule(line, expandSubDaily));
+          exclusionLines.push(googleRule(line, expandSubDaily && timedStart));
         } else {
           if (name === "DTSTART" || name === "RDATE" || name === "EXDATE") {
             const property = splitICalProperty(line);
@@ -987,7 +990,7 @@ function googleRuleParts(value: string): Map<string, string> {
     } else if (Object.hasOwn(RULE_NUMBER_PARTS, key)) {
       const [min, max, nonzero] = RULE_NUMBER_PARTS[key];
       const signed = min < 0 ? part : part.replace(/(^|,)\+(?=\d)/g, "$1");
-      if (!ruleNumbersInRange(signed, min, key === "BYSECOND" ? 59 : max, nonzero)) {
+      if (!ruleNumbersInRange(signed, min, max, nonzero)) {
         throw new Error("Invalid " + key);
       }
     }
@@ -1023,6 +1026,13 @@ function googleRule(line: string, expandSubDaily: boolean): RRule.Raw {
   }
   // Google has no expansion of its own to copy (see `Props.subDaily`), so
   // the clock lists and BYYEARDAY select instances as RFC 5545 defines.
+  const seconds = parsed.get("BYSECOND")?.split(",").map(Number);
+  if (seconds?.includes(60)) {
+    // RFC 5545 allows second 60, a positive leap second, and reads it as 59
+    // where leap seconds are not kept (section 3.3.12). Google stops at 59.
+    if (!subDaily) throw new Error("Invalid BYSECOND");
+    parsed.set("BYSECOND", [...new Set(seconds.map((second) => Math.min(second, 59)))].join(","));
+  }
   const name = property.attributes[0].toUpperCase();
   const until = parsed.get("UNTIL");
   if (until?.includes("T")) {

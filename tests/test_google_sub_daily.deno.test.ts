@@ -128,6 +128,16 @@ const cases: readonly {
     zone: "UTC",
     expected: ["2026-03-08T09:00:00Z", "2026-03-08T09:00:30Z", "2026-03-08T09:01:00Z"],
   },
+  {
+    // RFC 5545 reads a leap second as second 59 where leap seconds are not kept.
+    name: "second 60 of each minute, read as 59",
+    lines: ["RRULE:FREQ=MINUTELY;BYSECOND=60;COUNT=3"],
+    start: "2016-12-31T23:57:00",
+    zone: "UTC",
+    expected: [
+      "2016-12-31T23:57:00Z", "2016-12-31T23:57:59Z", "2016-12-31T23:58:59Z", "2016-12-31T23:59:59Z",
+    ],
+  },
 ];
 
 for (const { name, lines, start, zone, expected } of cases) {
@@ -193,4 +203,21 @@ Deno.test("Google sub-daily rules agree with the line generator on seeded series
   }
   // Most series finish inside the limit; the rest must fail the same way.
   assertEquals(compared > 120, true, `${compared} series compared`);
+});
+
+Deno.test("Google's own rules still stop at second 59", async () => {
+  const daily = await readGoogle(["RRULE:FREQ=DAILY;BYSECOND=60"], {
+    dtstart: { dateTime: "2026-01-01T09:00:00", timeZone: "UTC" },
+    subDaily: "rfc5545",
+  });
+  assertEquals(daily.isErr, true);
+});
+
+Deno.test("an hourly or finer rule on an all-day series stays unread", async () => {
+  // RFC 5545 gives such a rule no clock to place its slots by, and Google
+  // never saves one, so the series keeps its stored card.
+  for (const lines of [["RRULE:FREQ=HOURLY;COUNT=26"], ["RRULE:FREQ=DAILY", "EXRULE:FREQ=MINUTELY"]]) {
+    const series = await readGoogle(lines, { dtstart: { date: "2026-01-01" }, subDaily: "rfc5545" });
+    assertEquals(series.isErr, true, lines.join(" | "));
+  }
 });
