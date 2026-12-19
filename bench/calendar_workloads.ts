@@ -1,7 +1,8 @@
 // Calendar workloads on a 240-series mixed calendar, timed against one source
 // tree: this checkout, or the tree named by the first argument.
 //
-//   deno run -A --config <tree>/deno.json --no-lock bench/calendar_workloads.ts [tree] [rounds] [filter]
+//   deno run --frozen --lock=bench/deno.lock --allow-read bench/calendar_workloads.ts [tree] [rounds] [filter]
+// Use --samples as the fourth argument for readiness sample JSON.
 //
 // Prints JSON: per-workload median and minimum ms, the occurrence count and an
 // output fingerprint, which must match between trees for a comparison to count.
@@ -78,7 +79,7 @@ const mix = (xs: unknown[]) => {
 };
 
 async function readAll(dialect: Dialect) { const out: Exp[] = []; for (const s of series) out.push(await read(dialect, s)); return out; }
-export const workloads: Record<string, (d: Dialect) => Promise<number>> = {
+export const workloads: Record<string, (d: Dialect, verify?: boolean) => Promise<number>> = {
   // Import a calendar: read every series.
   "read": async (d) => (await readAll(d)).length,
   // Open the November month view on a freshly read calendar.
@@ -99,13 +100,17 @@ export const workloads: Record<string, (d: Dialect) => Promise<number>> = {
   // Expand every series from its start through next year (agenda / search index).
   "read+expand": async (d) => { let n = 0; for (const r of await readAll(d)) n += mix(r.occurrences({ through: yearEnd })); return n; },
   // Google timed cursor from DTSTART through a horizon, then one extension.
-  "timed-cursor": async (d) => {
+  "timed-cursor": async (d, verify = false) => {
     if (d !== "google") return 0;
     let n = 0;
-    for (const r of await readAll(d)) {
+    for (const [i, r] of (await readAll(d)).entries()) {
+      if (verify && series[i][0].startsWith("DTSTART;VALUE=DATE:")) continue;
       if (r === undefined) continue;
       let c: Cursor;
-      try { c = r.timed(); } catch { continue; } // skip all-day masters
+      try { c = r.timed(); } catch (error) {
+        if (verify) throw error;
+        continue; // legacy timing mode skips all-day masters
+      }
       n += mix(c.generateUpToDate(viewEnd.add({ days: 60 })));
       n += mix(c.generateUpToDate(yearEnd));
     }
@@ -114,16 +119,42 @@ export const workloads: Record<string, (d: Dialect) => Promise<number>> = {
 };
 
 const out: Record<string, { ms: number; min: number; n: number; fp: number }> = {};
-if (import.meta.main) for (const dialect of ["rfc5545", "google"] as const) {
-  for (const [name, run] of Object.entries(workloads)) {
-    const key = `${dialect}/${name}`;
-    if (only && !key.includes(only)) continue;
-    fp = 0; const n = await run(dialect); const f = fp;
-    for (let w = 0; w < 3; w++) await run(dialect);
-    const t: number[] = [];
-    for (let r = 0; r < rounds; r++) { const a = performance.now(); await run(dialect); t.push(performance.now() - a); }
-    t.sort((a, b) => a - b);
-    out[key] = { ms: +t[t.length >> 1].toFixed(2), min: +t[0].toFixed(2), n, fp: f };
+if (import.meta.main && Deno.args[3] === "--samples") {
+  const samples: Record<string, { n: number; fp: number; elapsedMs: number[] }> = {};
+  for (const dialect of ["rfc5545", "google"] as const) {
+    for (const [name, run] of Object.entries(workloads)) {
+      if (name === "read" || (name === "timed-cursor" && dialect !== "google")) continue;
+      const key = `${dialect}/${name}`;
+      if (only && !key.includes(only)) continue;
+      fp = 0;
+      const n = await run(dialect, true);
+      const expected = fp;
+      if (n <= 0) throw new Error(`Empty result: ${key}`);
+      for (let i = 0; i < 3; i++) await run(dialect, true);
+      const elapsedMs = [];
+      for (let i = 0; i < rounds; i++) {
+        fp = 0;
+        const start = performance.now();
+        const actual = await run(dialect, true);
+        elapsedMs.push(performance.now() - start);
+        if (actual !== n || fp !== expected) throw new Error(`Unstable output: ${key}`);
+      }
+      samples[key] = { n, fp: expected, elapsedMs };
+    }
   }
+  console.log(JSON.stringify(samples));
+} else if (import.meta.main) {
+  for (const dialect of ["rfc5545", "google"] as const) {
+    for (const [name, run] of Object.entries(workloads)) {
+      const key = `${dialect}/${name}`;
+      if (only && !key.includes(only)) continue;
+      fp = 0; const n = await run(dialect); const f = fp;
+      for (let w = 0; w < 3; w++) await run(dialect);
+      const t: number[] = [];
+      for (let r = 0; r < rounds; r++) { const a = performance.now(); await run(dialect); t.push(performance.now() - a); }
+      t.sort((a, b) => a - b);
+      out[key] = { ms: +t[t.length >> 1].toFixed(2), min: +t[0].toFixed(2), n, fp: f };
+    }
+  }
+  console.log(JSON.stringify(out));
 }
-if (import.meta.main) console.log(JSON.stringify(out));
