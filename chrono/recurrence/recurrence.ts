@@ -818,11 +818,16 @@ export function canSeekRulePeriods(raw: ICalendar.Raw): boolean {
   return orFullWalk(() => rulePeriodsSeekable(raw));
 }
 
+/** The implementations the gate reasons about, held before a caller can
+ * replace them on the prototype a rule inherits from. */
+const STANDARD_FILTER_PROPS = RRule.prototype.toFilterProps;
+const STANDARD_TIME_PARTS = RRule.prototype.hasTimeParts;
+
 function rulePeriodsSeekable(raw: ICalendar.Raw): boolean {
   if (raw.rrule == null) return true;
   // The walk selects days with the filter the rule builds; the options say
   // what that filter does only when the rule builds it the standard way.
-  if (raw.rrule.toFilterProps !== RRule.prototype.toFilterProps) return false;
+  if (raw.rrule.toFilterProps !== STANDARD_FILTER_PROPS) return false;
   const rule = raw.rrule.inner;
   const options = rule.options ?? {};
   const entries = RULE_OPTION_KEYS.map((key) => [key, (options as Record<string, unknown>)[key]] as const);
@@ -831,8 +836,11 @@ function rulePeriodsSeekable(raw: ICalendar.Raw): boolean {
     // A bound daily or weekly rule without selectors consumes exactly one
     // slot per period, before EXDATE, EXRULE or timezone conversion. Keep
     // bare rules with an external anchor on the legacy generator path.
+    // Only the date generator carries the slots a skipped period used; the
+    // wall-time generator restarts COUNT at the period it jumps to.
     const count = options.count;
     return raw.dtstart != null && (rule.freq === "daily" || rule.freq === "weekly") &&
+      raw.rrule.hasTimeParts === STANDARD_TIME_PARTS && !shouldUseTimeParts(raw) &&
       Number.isSafeInteger(count) && count > 0 && Number.isSafeInteger(interval) && interval > 0 &&
       entries.every(([key, value]) => key === "count" || key === "interval" || key === "wkst" || value == null);
   }

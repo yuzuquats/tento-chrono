@@ -428,7 +428,7 @@ export class GoogleRecurrence extends Recurrence {
           lateMasterEmitted ||= occurrences.some((occurrence) => occurrence.mse === master.mse);
           lateMasterPassed ||= through.dse >= master.ndt.date.dse;
         }
-        return firstDay == null ? occurrences : occurrences.filter((occurrence) => occurrence.date.dse >= firstDay.dse);
+        return firstDay == null ? occurrences : occurrences.filter((occurrence) => occurrence.ndt.date.dse >= firstDay.dse);
       },
     };
   }
@@ -682,7 +682,7 @@ export class GoogleRecurrence extends Recurrence {
           // A skipped EXRULE must still be checked on the master's day.
           // DTSTART is emitted separately from the rule's period grid.
           if (firstDay != null && this.exclusionRules.length > 0 && instances.has(instant.mse)) {
-            const masterDay = instant.toUtc().date;
+            const masterDay = instant.toUtc().ndt.date;
             for (const rule of this.exclusionRules) {
               const probe = new RecurrenceGenerator(rule, instant, zone, exclusionComposition, generationLimit, local);
               if (probe.generateOccurrencesUpToDate(masterDay).some(({ key }) => key === instant.mse)) {
@@ -738,7 +738,7 @@ export class GoogleRecurrence extends Recurrence {
             // separately, so without EXRULE every retained start counts.
             if (
               firstDay != null && this.exclusionRules.length > 0 &&
-              instance.date.dse < firstDay.dse && instance.mse !== instant.mse
+              instance.ndt.date.dse < firstDay.dse && instance.mse !== instant.mse
             ) continue;
             hasCappedOccurrence = true;
             break;

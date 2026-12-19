@@ -1,5 +1,6 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import { NaiveDate } from "../chrono/naive-date.ts";
+import { DateTime } from "../chrono/datetime.ts";
 import { RecurrenceExpansionLimitError } from "../chrono/recurrence/generation-limit.ts";
 import { ICalendar } from "../chrono/recurrence/ical.ts";
 import {
@@ -689,6 +690,96 @@ Deno.test("the generator reads explicit dates a caller hides from listings", asy
     "2026-01-30T09:00:00Z",
   ]);
   assertEquals(bounded, full);
+});
+
+Deno.test("the hint gives way to a counted rule that places its instances below the day", async () => {
+  // Only the date generator carries the COUNT slots a skipped period used;
+  // a rule reporting time parts is walked by the wall-time generator.
+  const parsed = (await ICalendar.Raw.parse(["DTSTART:20260105T090000Z", "RRULE:FREQ=DAILY;COUNT=4"])).exp();
+  class TimedRule extends RRule {
+    override hasTimeParts() {
+      return true;
+    }
+  }
+  const raw = new ICalendar.Raw({ ...parsed.lines, rrule: new TimedRule(parsed.rrule!.inner) }, parsed.order);
+  const { full, hinted } = hintedAndFull(raw, "2026-01-05T09:00:00Z", NaiveDate.parse("2026-01-19"), "2026-01-31");
+  assertEquals(full, []);
+  assertEquals(hinted(), full);
+  assertEquals(canSeekRulePeriods(raw), false);
+});
+
+Deno.test("the hint gives way to a rule filter replaced on the rule prototype", async () => {
+  // A rule that inherits a replacement compares equal to the prototype it
+  // reads it from; only the implementation the gate was written for counts.
+  const raw = (await ICalendar.Raw.parse(["DTSTART:20260105T090000Z", "RRULE:FREQ=DAILY;COUNT=4"])).exp();
+  const original = RRule.prototype.toFilterProps;
+  RRule.prototype.toFilterProps = function (this: RRule, ...args: Parameters<RRule["toFilterProps"]>) {
+    const props = original.apply(this, args);
+    const own = props.options?.filter;
+    const filters = own == null ? [] : Array.isArray(own) ? own : [own];
+    return { ...props, options: { ...props.options, filter: [...filters, NaiveDate.Filter.byWeekday([Weekday.MON])] } };
+  };
+  try {
+    const { full, hinted } = hintedAndFull(raw, "2026-01-05T09:00:00Z", NaiveDate.parse("2026-01-19"), "2026-01-31");
+    assertEquals(full, ["2026-01-19T09:00:00Z", "2026-01-26T09:00:00Z"]);
+    assertEquals(hinted(), full);
+    assertEquals(canSeekRulePeriods(raw), false);
+  } finally {
+    RRule.prototype.toFilterProps = original;
+  }
+});
+
+for (const [name, lines, day] of [
+  ["the master's exclusion probe", ["RRULE:FREQ=DAILY;COUNT=10", "EXRULE:FREQ=WEEKLY;COUNT=1"], "2026-01-05"],
+  ["the capped-start check", ["RRULE:FREQ=DAILY;COUNT=10", "EXRULE:FREQ=WEEKLY;COUNT=1", "RDATE;VALUE=DATE:20260107"], "2026-01-07"],
+] as const) {
+  Deno.test(`an all-day window reads ${name} the way the full walk does`, async () => {
+    // The walk reads each instance's wall date; a date getter only the
+    // seek reads must not decide whether the seek succeeds.
+    const series = (await readGoogle([...lines], { dtstart: { date: "2026-01-05" } })).exp();
+    const first = NaiveDate.parse("2026-01-12");
+    const through = NaiveDate.parse("2026-01-14");
+    const descriptor = Object.getOwnPropertyDescriptor(DateTime.prototype, "date")!;
+    Object.defineProperty(DateTime.prototype, "date", {
+      ...descriptor,
+      get(this: DateTime) {
+        const date: NaiveDate = descriptor.get!.call(this);
+        if (String(date) === day) throw new Error(`${day} date read`);
+        return date;
+      },
+    });
+    try {
+      const full = series.allDayCursor().generateUpToDate(through).filter((at) => at.dse >= first.dse).map(String);
+      assertEquals(full, ["2026-01-12", "2026-01-13", "2026-01-14"]);
+      assertEquals(series.allDayCursor({ fromDate: first }).generateUpToDate(through).map(String), full);
+    } finally {
+      Object.defineProperty(DateTime.prototype, "date", descriptor);
+    }
+  });
+}
+
+Deno.test("a timed window keeps the days it returns the way the full walk reads them", async () => {
+  // Only the hinted cursor filters its output; the walk reads wall dates.
+  const series = (await readGoogle(["RRULE:FREQ=DAILY;COUNT=10"], {
+    dtstart: { dateTime: "2026-01-05T09:00:00Z", timeZone: "UTC" },
+    startMode: "stored",
+  })).exp();
+  const first = NaiveDate.parse("2026-01-12");
+  const through = NaiveDate.parse("2026-01-14");
+  const descriptor = Object.getOwnPropertyDescriptor(DateTime.prototype, "date")!;
+  Object.defineProperty(DateTime.prototype, "date", {
+    ...descriptor,
+    get(this: DateTime) {
+      throw new Error("date read");
+    },
+  });
+  try {
+    const full = series.timedCursor().generateUpToDate(through).map(String).filter((at) => at >= "2026-01-12");
+    assertEquals(full, ["2026-01-12T09:00:00Z", "2026-01-13T09:00:00Z", "2026-01-14T09:00:00Z"]);
+    assertEquals(series.timedCursor({ fromUtcDate: first }).generateUpToDate(through).map(String), full);
+  } finally {
+    Object.defineProperty(DateTime.prototype, "date", descriptor);
+  }
 });
 
 // These negative checks fail if adding an unclassified option silently
