@@ -125,6 +125,29 @@ period. Legacy cell dates keep their existing arithmetic.
   candidate samples above 100 ms. These are median gates and sampled V8 heap
   measures, with no tail latency or process memory guarantee.
 
+## Keep generation budgets predictable across optimizations
+
+**chrono-gen-r2-1 — confirmed by the operator on December 19, 2026.** Keep
+reader-specific shortcuts and count the work prescribed by each rule. A
+shortcut must preserve the outcome at the same `generationLimit`, including
+which error a caller sees first. Use the general engine when that cannot be
+shown. Cursor reads share one budget.
+
+For a UTC start at 23:58:00 through the end of that day, `FREQ=MINUTELY`
+and `FREQ=SECONDLY;INTERVAL=60` both need a budget of 2. The published
+reader returned the same two starts for `FREQ=SECONDLY;BYSECOND=0` with a
+minimum budget of 120 because it examines each second. Rewriting the last
+rule as the first would change which calls succeed. A shared planner would
+also have to preserve each reader's treatment of `COUNT` and timezones.
+
+The original agent choice shipped in `ee9f0ee1` (assessed as `5e020a16`).
+Plain whole-second UTC RFC expansions can calculate work directly when
+conversion retains its built-in behavior. The operator kept that implementation
+and declined a general planner and automatic selector rewriting. Sharing
+more arithmetic is worthwhile only where it removes duplication and passes
+existing output, budget and performance checks. Date-range queries are a
+separate design question.
+
 ## Decisions pending operator review
 
 - **chrono-zone-r2-1 — agent-chosen, pending operator review.** Commit
@@ -148,15 +171,6 @@ period. Legacy cell dates keep their existing arithmetic.
   interoperate even when the two runtimes emit different spelling. Tightening
   the legacy readers instead would impose a compatibility change. Reverting
   strict exchange requires handling any adopters of the opt-in public API.
-- **chrono-gen-r2-1 — agent-chosen, pending operator review.** Commit
-  `5e020a1695f6f9fbaa0a5145eff27584e3f4fdb8` limits budgeted direct arithmetic
-  to the plain RFC UTC path. The subclass gate protects dialects whose direct
-  hooks cannot charge the same work, and the captured-converter identity
-  check preserves observable interception before budget failure. The walker
-  remains the fallback. Routing all budgeted requests through it is a small
-  code change followed by differential and performance requalification, with
-  the measured UTC success and rejection gains at risk. A capability-based
-  hook would reduce base-class coupling and needs dialect failure checks.
 - **chrono-test-r3-1 — agent-chosen, pending operator review.** The assessed
   revision separates the full-Date correctness scan from its strict timing
   ceiling and keeps the three focused recurrence timing guards. This removes
