@@ -18,7 +18,7 @@ import { ICalendar } from "./ical.ts";
 import { Result } from "../result.ts";
 import { RRuleInstances } from "./instances.ts";
 import type { RruleJsCalendar } from "./rrule-js-calendar.ts";
-import type { RRule, RRuleLike } from "./rrule.ts";
+import { RRule, type RRuleLike } from "./rrule.ts";
 import type { MsSinceEpoch } from "../units/units.ts";
 import type { Option } from "../option.ts";
 
@@ -800,15 +800,24 @@ export function seekHint<T>(decide: () => Option<T>): T | undefined {
 }
 
 
-/** Every own option on a plain `options` object, non-enumerable ones too,
- * or null for a class instance, whose inherited getters no list shows. The
- * generator reads options by name, so a gate that missed one would skip
- * periods that option selects within. */
-function ruleOptionEntries(options: object): Option<[string, unknown][]> {
-  const prototype = Object.getPrototypeOf(options);
-  return prototype === Object.prototype || prototype === null
-    ? Object.getOwnPropertyNames(options).map((name) => [name, (options as Record<string, unknown>)[name]])
-    : null;
+function ruleOptionEntries(options: object): [RuleOptionKey, unknown][] {
+  return RULE_OPTION_KEYS.map((key) => [key, (options as Record<string, unknown>)[key]]);
+}
+
+/** `raw` with its rule options read once, by name, into a plain record.
+ * The seek gate and the walk then judge the same values, even when the
+ * caller's options are getters or a proxy, and no other property of the
+ * caller's object is read. */
+function withOwnRuleOptions(raw: ICalendar.Raw): ICalendar.Raw {
+  const rule = raw.rrule;
+  const source = rule?.inner.options;
+  if (rule == null || source == null) return raw;
+  const options: Record<string, unknown> = {};
+  for (const [key, value] of ruleOptionEntries(source)) if (value !== undefined) options[key] = value;
+  return new ICalendar.Raw({
+    ...raw.lines,
+    rrule: new RRule({ freq: rule.inner.freq, options }, rule.parameterOrder),
+  }, raw.order);
 }
 
 /** Whether the generator can skip whole periods and still reproduce the
@@ -818,7 +827,6 @@ export function canSeekRulePeriods(raw: ICalendar.Raw): boolean {
   if (rule == null) return true;
   const options = rule.options ?? {};
   const entries = ruleOptionEntries(options);
-  if (entries == null) return false;
   const interval = options.interval ?? 1;
   if (options.count != null) {
     // A bound daily or weekly rule without selectors consumes exactly one
@@ -1000,6 +1008,7 @@ export class RecurrenceGenerator {
     if (generationLimit != null && (!Number.isSafeInteger(generationLimit) || generationLimit < 0)) {
       throw new RangeError("recurrence generation limit must be a nonnegative safe integer");
     }
+    raw = withOwnRuleOptions(raw);
     timezone ??= raw.dtstart?.region;
     const startUtc = startDateTime.toUtc();
     const startLocal = startWall ?? (timezone

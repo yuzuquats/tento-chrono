@@ -425,6 +425,72 @@ for (const where of ["inherited", "non-enumerable"] as const) {
   });
 }
 
+/** `lines` parsed, with the rule's options behind a proxy that reports
+ * `hidden` to no key listing but returns each from a read by name. */
+async function withProxiedOptions(lines: string[], hidden: Record<string, unknown>): Promise<ICalendar.Raw> {
+  const parsed = (await ICalendar.Raw.parse(lines)).exp();
+  const rule = parsed.rrule!;
+  const target: Record<string, unknown> = { ...rule.inner.options };
+  for (const key of Object.keys(hidden)) delete target[key];
+  const options = new Proxy(target, {
+    get: (object, key, receiver) =>
+      typeof key === "string" && Object.hasOwn(hidden, key) ? hidden[key] : Reflect.get(object, key, receiver),
+  });
+  return new ICalendar.Raw({
+    ...parsed.lines,
+    rrule: new RRule({ ...rule.inner, options: options as typeof rule.inner.options }, rule.parameterOrder),
+  }, parsed.order);
+}
+
+Deno.test("the hint keeps the full walk for a rule option a proxy hides from every listing", async () => {
+  const raw = await withProxiedOptions(["DTSTART:20260105T090000Z", "RRULE:FREQ=DAILY;COUNT=4"], {
+    byday: [Weekday.MON],
+  });
+  const { full, bounded } = await hinted(raw, "2026-01-05T09:00:00Z", TimezoneRegion.UTC, "2026-01-19", "2026-01-31");
+  assertEquals(full, ["2026-01-19T09:00:00Z", "2026-01-26T09:00:00Z"]);
+  assertEquals(bounded, full);
+});
+
+Deno.test("the hint ignores a stateful rule option a proxy hides from every listing", async () => {
+  // dateutil's single period makes the first period the only one: a seek
+  // past the hidden option would move its 09:00 slot from 2020 into 2026.
+  const raw = await withProxiedOptions(["RRULE:FREQ=DAILY;BYHOUR=9"], { dateutilSinglePeriod: true });
+  const { full, bounded } = await hinted(raw, "2020-01-01T08:00:00Z", TimezoneRegion.UTC, "2026-01-01", "2026-01-03");
+  assertEquals(bounded, full);
+});
+
+Deno.test("the hint reads no option the generator does not know", async () => {
+  const raw = await withOptions(["DTSTART:20260105T090000Z", "RRULE:FREQ=DAILY"], {});
+  Object.defineProperty(raw.rrule!.inner.options!, "metadata", {
+    get: () => {
+      throw new Error("metadata read");
+    },
+    enumerable: false,
+  });
+  const { full, bounded } = await hinted(raw, "2026-01-05T09:00:00Z", TimezoneRegion.UTC, "2026-01-19", "2026-01-21");
+  assertEquals(full, ["2026-01-19T09:00:00Z", "2026-01-20T09:00:00Z", "2026-01-21T09:00:00Z"]);
+  assertEquals(bounded, full);
+});
+
+Deno.test("one generator reads each rule option once, so the hint and the walk see the same rule", async () => {
+  // The first read of BYDAY finds none and later reads find Mondays: the
+  // generator must expand the rule its gate judged.
+  const raw = await withOptions(["DTSTART:20260105T090000Z", "RRULE:FREQ=DAILY;COUNT=10"], {});
+  let reads = 0;
+  Object.defineProperty(raw.rrule!.inner.options!, "byday", {
+    get: () => reads++ === 0 ? undefined : [Weekday.MON],
+    enumerable: true,
+  });
+  const at = TimezoneRegion.UTC.toTz(Utc.parse("2026-01-05T09:00:00Z")!);
+  const bounded = new GoogleEventGenerator(
+    raw, at, TimezoneRegion.UTC, undefined, undefined, undefined, false, NaiveDate.parse("2026-01-12"),
+  ).generateUpToDate(NaiveDate.parse("2026-01-31"))
+    .filter((instance) => instance.toUtc().date.dse >= NaiveDate.parse("2026-01-12").dse)
+    .map(String);
+  assertEquals(reads, 1);
+  assertEquals(bounded, ["2026-01-12T09:00:00Z", "2026-01-13T09:00:00Z", "2026-01-14T09:00:00Z"]);
+});
+
 // These negative checks fail if adding an unclassified option silently
 // becomes legal. The module has the corresponding guard on its real type.
 type SeekCoverage<T extends never> = T;
