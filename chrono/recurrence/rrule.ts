@@ -1,3 +1,4 @@
+import type { DateTime } from "../datetime.ts";
 import { DateUnit } from "../units/date-unit.ts";
 import { Month } from "../units/month.ts";
 import { NaiveDate } from "../naive-date.ts";
@@ -215,6 +216,17 @@ function formatOrdinalWeekdays(days: Option<Weekday.Nth[]>): string[] {
     : days.map((day) => day.n + Weekday.toString2cap(day.weekday));
 }
 
+const NUMBER_SELECTORS = {
+  BYSETPOS: "bysetpos",
+  BYMONTH: "bymonth",
+  BYMONTHDAY: "bymonthday",
+  BYWEEKNO: "byweekno",
+  BYYEARDAY: "byyearday",
+  BYHOUR: "byhour",
+  BYMINUTE: "byminute",
+  BYSECOND: "bysecond",
+} as const;
+
 function formatNonScalarParameter(
   param: string,
   options: RRuleLike["options"],
@@ -225,10 +237,6 @@ function formatNonScalarParameter(
       if (options?.wkst)
         part = `WKST=${Weekday.toString2cap(options.wkst)}`;
       break;
-    case "BYSETPOS":
-      if (options?.bysetpos != null && options.bysetpos.length > 0)
-        part = `BYSETPOS=${options.bysetpos.join(",")}`;
-      break;
     case "BYDAY":
       if (!options?.byday?.length && !options?.bynthday?.length) break;
       const selectors = [
@@ -237,39 +245,16 @@ function formatNonScalarParameter(
       ];
       if (selectors.length > 0) part = "BYDAY=" + selectors.join(",");
       break;
-    case "BYMONTH":
-      if (options?.bymonth != null && options.bymonth.length > 0)
-        part = `BYMONTH=${options.bymonth.join(",")}`;
-      break;
-    case "BYMONTHDAY":
-      if (options?.bymonthday != null && options.bymonthday.length > 0)
-        part = `BYMONTHDAY=${options.bymonthday.join(",")}`;
-      break;
-    case "BYWEEKNO":
-      if (options?.byweekno != null && options.byweekno.length > 0)
-        part = `BYWEEKNO=${options.byweekno.join(",")}`;
-      break;
-    case "BYYEARDAY":
-      if (options?.byyearday != null && options.byyearday.length > 0)
-        part = `BYYEARDAY=${options.byyearday.join(",")}`;
-      break;
-    case "BYHOUR":
-      if (options?.byhour != null && options.byhour.length > 0)
-        part = `BYHOUR=${options.byhour.join(",")}`;
-      break;
-    case "BYMINUTE":
-      if (options?.byminute != null && options.byminute.length > 0)
-        part = `BYMINUTE=${options.byminute.join(",")}`;
-      break;
-    case "BYSECOND":
-      if (options?.bysecond != null && options.bysecond.length > 0)
-        part = `BYSECOND=${options.bysecond.join(",")}`;
-      break;
     case "UNTIL":
       if (options?.until != null) {
         part = `UNTIL=${options.until.ical()}`;
       }
       break;
+    default:
+      if (Object.hasOwn(NUMBER_SELECTORS, param)) {
+        const key = NUMBER_SELECTORS[param as keyof typeof NUMBER_SELECTORS];
+        if (options?.[key] != null && options[key].length > 0) part = `${param}=${options[key].join(",")}`;
+      }
   }
   return part;
 }
@@ -323,6 +308,53 @@ export function easterOffsets(selector: EasterSelector): readonly (number | stri
   return exactEasterOffsets.get(selector) ?? selector.offsets;
 }
 
+/** Build a rule without applying the validation or defaults of any one reader. */
+function buildRule(freq: Frequency, input: RRule.Options = {}): RRule {
+  const options = ruleOptions();
+  options.wkst = input.weekStart;
+  options.interval = input.interval;
+  options.count = input.count;
+  options.bysetpos = input.bySetPos?.slice();
+  options.bymonth = input.byMonth?.slice();
+  options.bymonthday = input.byMonthDay?.slice();
+  options.byweekno = input.byWeekNo?.slice();
+  options.byyearday = input.byYearDay?.slice();
+  options.byhour = input.byHour?.slice();
+  options.byminute = input.byMinute?.slice();
+  options.bysecond = input.bySecond?.slice();
+  for (const day of input.byDay ?? []) {
+    if ("weekday" in day) (options.bynthday ??= []).push({ ...day });
+    else (options.byday ??= []).push(day);
+  }
+  const until = input.until;
+  if (until instanceof IsoDate) options.until = until;
+  else if (until && "toUtc" in until) {
+    const utc = until.toUtc();
+    options.until = new IsoDate(utc.date, utc.time, "Z");
+  } else if (until && "time" in until) options.until = new IsoDate(until.date, until.time, null);
+  else if (until) options.until = new IsoDate(until, null, null);
+  return new RRule({ freq, options });
+}
+
+const FREQUENCY_LABELS: Record<Frequency, [string, string]> = {
+  daily: ["Daily", "days"],
+  weekly: ["Weekly", "weeks"],
+  monthly: ["Monthly", "months"],
+  yearly: ["Yearly", "years"],
+  hourly: ["Hourly", "hours"],
+  minutely: ["Every minute", "minutes"],
+  secondly: ["Every second", "seconds"],
+};
+
+function weekdayName(day: Weekday): string {
+  return Weekday.DOW1.includes(day) ? Weekday.fullName(day.dow) : day.toString();
+}
+
+function displayList(values: string[]): string {
+  if (values.length === 1) return values[0];
+  return `${values.slice(0, -1).join(", ")} and ${values.at(-1)}`;
+}
+
 export class RRule {
   readonly exdates: IsoDate[] = [];
   /**
@@ -346,6 +378,34 @@ export class RRule {
     readonly inner: RRuleLike,
     readonly parameterOrder: Option<string[]> = null,
   ) {}
+
+  static yearly(options?: RRule.Options): RRule {
+    return buildRule("yearly", options);
+  }
+
+  static monthly(options?: RRule.Options): RRule {
+    return buildRule("monthly", options);
+  }
+
+  static weekly(options?: RRule.Options): RRule {
+    return buildRule("weekly", options);
+  }
+
+  static daily(options?: RRule.Options): RRule {
+    return buildRule("daily", options);
+  }
+
+  static hourly(options?: RRule.Options): RRule {
+    return buildRule("hourly", options);
+  }
+
+  static minutely(options?: RRule.Options): RRule {
+    return buildRule("minutely", options);
+  }
+
+  static secondly(options?: RRule.Options): RRule {
+    return buildRule("secondly", options);
+  }
 
   static parse(ser: string, parseUntil?: typeof IsoDate.parse): Result<RRule> {
     const scalar = parseScalarRule(ser);
@@ -451,96 +511,11 @@ export class RRule {
   toReadableDisplay(): string {
     const options = this.inner.options;
     const interval = options?.interval === 0 ? 1 : (options?.interval ?? 1);
-    let description = "";
+    const [label, units] = FREQUENCY_LABELS[this.inner.freq];
+    let description = interval === 1 ? label : `Every ${interval} ${units}`;
 
-    // Build frequency description
-    switch (this.inner.freq) {
-      case "daily":
-        if (interval === 1) {
-          description = "Daily";
-        } else {
-          description = `Every ${interval} days`;
-        }
-        break;
-      case "weekly":
-        if (interval === 1) {
-          description = "Weekly";
-        } else {
-          description = `Every ${interval} weeks`;
-        }
-        break;
-      case "monthly":
-        if (interval === 1) {
-          description = "Monthly";
-        } else {
-          description = `Every ${interval} months`;
-        }
-        break;
-      case "yearly":
-        if (interval === 1) {
-          description = "Yearly";
-        } else {
-          description = `Every ${interval} years`;
-        }
-        break;
-      case "hourly":
-        if (interval === 1) {
-          description = "Hourly";
-        } else {
-          description = `Every ${interval} hours`;
-        }
-        break;
-      case "minutely":
-        if (interval === 1) {
-          description = "Every minute";
-        } else {
-          description = `Every ${interval} minutes`;
-        }
-        break;
-      case "secondly":
-        if (interval === 1) {
-          description = "Every second";
-        } else {
-          description = `Every ${interval} seconds`;
-        }
-        break;
-    }
-
-    // Add weekday constraints for weekly frequency
-    if (
-      this.inner.freq === "weekly" &&
-      options?.byday &&
-      options.byday.length > 0
-    ) {
-      const dayNames = options.byday.map((day) => {
-        switch (day) {
-          case Weekday.SUN:
-            return "Sunday";
-          case Weekday.MON:
-            return "Monday";
-          case Weekday.TUE:
-            return "Tuesday";
-          case Weekday.WED:
-            return "Wednesday";
-          case Weekday.THU:
-            return "Thursday";
-          case Weekday.FRI:
-            return "Friday";
-          case Weekday.SAT:
-            return "Saturday";
-          default:
-            return day.toString();
-        }
-      });
-
-      if (dayNames.length === 1) {
-        description += ` on ${dayNames[0]}`;
-      } else if (dayNames.length === 2) {
-        description += ` on ${dayNames[0]} and ${dayNames[1]}`;
-      } else {
-        const lastDay = dayNames.pop();
-        description += ` on ${dayNames.join(", ")} and ${lastDay}`;
-      }
+    if (this.inner.freq === "weekly" && options?.byday?.length) {
+      description += ` on ${displayList(options.byday.map(weekdayName))}`;
     }
 
     // Add nth weekday constraints for monthly frequency
@@ -561,47 +536,14 @@ export class RRule {
                   ? "3rd"
                   : `${nthDay.n}th`;
 
-        const dayName = (() => {
-          switch (nthDay.weekday) {
-            case Weekday.SUN:
-              return "Sunday";
-            case Weekday.MON:
-              return "Monday";
-            case Weekday.TUE:
-              return "Tuesday";
-            case Weekday.WED:
-              return "Wednesday";
-            case Weekday.THU:
-              return "Thursday";
-            case Weekday.FRI:
-              return "Friday";
-            case Weekday.SAT:
-              return "Saturday";
-            default:
-              return nthDay.weekday.toString();
-          }
-        })();
-
-        return `${ordinal} ${dayName}`;
+        return `${ordinal} ${weekdayName(nthDay.weekday)}`;
       });
-
-      if (nthDayDescriptions.length === 1) {
-        description += ` on the ${nthDayDescriptions[0]}`;
-      } else {
-        const lastDesc = nthDayDescriptions.pop();
-        description += ` on the ${nthDayDescriptions.join(", ")} and ${lastDesc}`;
-      }
+      description += ` on the ${displayList(nthDayDescriptions)}`;
     }
 
-    // Add month day constraints
-    if (options?.bymonthday && options.bymonthday.length > 0) {
-      const dayNumbers = options.bymonthday.map((day) => day.toString());
-      if (dayNumbers.length === 1) {
-        description += ` on day ${dayNumbers[0]}`;
-      } else {
-        const lastDay = dayNumbers.pop();
-        description += ` on days ${dayNumbers.join(", ")} and ${lastDay}`;
-      }
+    if (options?.bymonthday?.length) {
+      const days = options.bymonthday;
+      description += days.length === 1 ? ` on day ${days[0]}` : ` on days ${displayList(days.map(String))}`;
     }
 
     // Add month constraints for yearly frequency
@@ -616,12 +558,7 @@ export class RRule {
         return monthName ?? month.toString();
       });
 
-      if (monthNames.length === 1) {
-        description += ` in ${monthNames[0]}`;
-      } else {
-        const lastMonth = monthNames.pop();
-        description += ` in ${monthNames.join(", ")} and ${lastMonth}`;
-      }
+      description += ` in ${displayList(monthNames)}`;
     }
 
     // Add ending conditions
@@ -992,6 +929,25 @@ export class RRule {
 }
 
 export namespace RRule {
+  /** Calendar selectors shared by all frequencies. The reader validates the combination against DTSTART. */
+  export interface Options {
+    interval?: number;
+    count?: number;
+    /** A civil date, floating clock or instant (written in UTC), at whole-second precision. */
+    until?: NaiveDate | NaiveDateTime | DateTime | IsoDate;
+    weekStart?: Weekday;
+    /** Use Weekday.MON.nth(2) for the second Monday. */
+    byDay?: readonly (Weekday | Weekday.Nth)[];
+    bySetPos?: readonly number[];
+    byMonth?: readonly number[];
+    byMonthDay?: readonly number[];
+    byWeekNo?: readonly number[];
+    byYearDay?: readonly number[];
+    byHour?: readonly number[];
+    byMinute?: readonly number[];
+    bySecond?: readonly number[];
+  }
+
   export class Raw {
     constructor(readonly attributes: ICalAttributes) {}
 
@@ -1046,35 +1002,16 @@ export namespace RRule {
           case "COUNT":
             options.count = TentoMath.parseOpt(value);
             break;
-          case "BYSETPOS":
-            if (value) options.bysetpos = ruleNumberList(value).filter((position) => position !== 0);
-            break;
-          case "BYMONTH":
-            if (value) options.bymonth = ruleNumberList(value);
-            break;
-          case "BYMONTHDAY":
-            if (value) options.bymonthday = ruleNumberList(value);
-            break;
-          case "BYWEEKNO":
-            if (value) options.byweekno = ruleNumberList(value);
-            break;
-          case "BYYEARDAY":
-            if (value) options.byyearday = ruleNumberList(value);
-            break;
-          case "BYHOUR":
-          case "BYMINUTE":
-          case "BYSECOND": {
-            if (!value) break;
-            const times = ruleNumberList(value);
-            if (times.length === 0) break;
-            if (key === "BYHOUR") options.byhour = times;
-            else if (key === "BYMINUTE") options.byminute = times;
-            else options.bysecond = times;
-            break;
-          }
           case "TZID":
             options.tzid = value as Option<Tzname>;
             break;
+          default: {
+            if (!value || !Object.hasOwn(NUMBER_SELECTORS, key)) break;
+            const selector = NUMBER_SELECTORS[key as keyof typeof NUMBER_SELECTORS];
+            const values = ruleNumberList(value);
+            if (!values.length && (key === "BYHOUR" || key === "BYMINUTE" || key === "BYSECOND")) break;
+            options[selector] = key === "BYSETPOS" ? values.filter((position) => position !== 0) : values;
+          }
         }
       }
       return ok(new RRule({ freq, options }, rules.order));

@@ -317,3 +317,26 @@ Deno.test("rrule serializer reads ordinal selectors after consuming plain select
   const rule = new RRule({ freq: "monthly", options }, ["FREQ", "BYDAY"]);
   assertEquals(rule.toString(), "RRULE:FREQ=MONTHLY;BYDAY=MO,-1FR");
 });
+
+Deno.test("typed rule constructors cover each frequency and preserve selector inputs", () => {
+  const days = [Weekday.MON, Weekday.FRI];
+  const minutes = [0, 30];
+  const weekly = RRule.weekly({ interval: 2, byDay: days, weekStart: Weekday.SUN });
+  const hourly = RRule.hourly({ count: 4, byMinute: minutes });
+  days.pop();
+  minutes.push(45);
+  assertEquals(weekly.toString(), "RRULE:FREQ=WEEKLY;WKST=SU;INTERVAL=2;BYDAY=MO,FR");
+  assertEquals(weekly.toReadableDisplay(), "Every 2 weeks on Monday and Friday");
+  assertEquals(hourly.toString(), "RRULE:FREQ=HOURLY;COUNT=4;BYMINUTE=0,30");
+  assertEquals(RRule.monthly({ byDay: [Weekday.MON.nth(2)] }).toReadableDisplay(), "Monthly on the 2nd Monday");
+  assertEquals(RRule.yearly({ byMonth: [3], byMonthDay: [-1] }).toString(), "RRULE:FREQ=YEARLY;BYMONTH=3;BYMONTHDAY=-1");
+  assertEquals(RRule.minutely({ bySecond: [5] }).toString(), "RRULE:FREQ=MINUTELY;BYSECOND=5");
+  assertEquals(RRule.secondly().toString(), "RRULE:FREQ=SECONDLY");
+  const date = naivedate(2026, 3, 1);
+  const wall = naivedatetime(2026, 3, 1, 9);
+  assertEquals(RRule.daily({ until: date }).toString(), "RRULE:FREQ=DAILY;UNTIL=20260301");
+  assertEquals(RRule.daily({ until: wall }).toString(), "RRULE:FREQ=DAILY;UNTIL=20260301T090000");
+  assertEquals(RRule.daily({ until: wall.asUtc() }).toString(), "RRULE:FREQ=DAILY;UNTIL=20260301T090000Z");
+  // @ts-expect-error Reader-specific controls are not rule constructor options.
+  RRule.daily({ googlePositiveWeeklyPositions: true });
+});
