@@ -411,7 +411,7 @@ export function ruleNumbersInRange(
   });
 }
 
-function validateRule(line: string, start: Form): RRule | RRule.Raw {
+export function validateRule(line: string, start: Form): RRule | RRule.Raw {
   // A canonical frequency with positive COUNT and INTERVAL is independent
   // of DTSTART. Other spellings and larger integers use full RFC validation.
   if (line.startsWith("RRULE:")) {

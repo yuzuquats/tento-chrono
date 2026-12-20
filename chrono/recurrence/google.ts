@@ -49,7 +49,7 @@ import {
   prepareRuleSeek,
   stickyRecurrenceRead,
 } from "./recurrence.ts";
-import { filterDateLineValues, parseRuleParts, RULE_NUMBER_PARTS, ruleNumbersInRange } from "./rfc5545.ts";
+import { filterDateLineValues, parseRuleParts, RULE_NUMBER_PARTS, ruleNumbersInRange, validateRule } from "./rfc5545.ts";
 import { RRule, type RRuleLike } from "./rrule.ts";
 
 /** A recorded Google exception, keyed by the provider's originalStartTime field. */
@@ -182,16 +182,18 @@ export class GoogleRecurrence extends Recurrence {
 
       // RFC 5545 places an hourly or finer rule's slots by clock time, which
       // a series of dates does not have, so such a series stays unread.
-      const timedStart = /T/i.test(splitICalProperty(startLines[0])?.value ?? "");
+      const start = splitICalProperty(startLines[0]);
+      const subDailyForm = !expandSubDaily || !start || !/T/i.test(start.value) ? undefined
+        : /Z$/i.test(start.value) || start.attributes.some((attr) => /^TZID=/i.test(attr)) ? "utc" : "floating";
       const shared: string[] = [];
-      const ruleLines: RRule.Raw[] = [];
-      const exclusionLines: RRule.Raw[] = [];
+      const ruleLines: (RRule | RRule.Raw)[] = [];
+      const exclusionLines: (RRule | RRule.Raw)[] = [];
       for (const line of lines) {
         const name = icalPropertyName(line);
         if (name === "RRULE") {
-          ruleLines.push(googleRule(line, expandSubDaily && timedStart));
+          ruleLines.push(googleRule(line, subDailyForm));
         } else if (name === "EXRULE") {
-          exclusionLines.push(googleRule(line, expandSubDaily && timedStart));
+          exclusionLines.push(googleRule(line, subDailyForm));
         } else {
           if (name === "DTSTART" || name === "RDATE" || name === "EXDATE") {
             const property = splitICalProperty(line);
@@ -221,7 +223,7 @@ export class GoogleRecurrence extends Recurrence {
           shared.push(line);
         }
       }
-      const readRule = (rule: RRule.Raw | null, properties: readonly string[]) =>
+      const readRule = (rule: RRule | RRule.Raw | null, properties: readonly string[]) =>
         readCalendarLines(rule == null ? properties : [...properties, rule], false, regions, undefined, undefined, undefined);
       const rules: ICalendar.Raw[] = [];
       for (const rule of ruleLines.length ? ruleLines : [null]) {
@@ -980,10 +982,9 @@ const GOOGLE_RULE_PARTS = new Set([
   "BYSETPOS", "WKST", "BYEASTER",
 ]);
 
-function googleRuleParts(value: string): Map<string, string> {
+function normalizeGoogleRule(parts: Map<string, string>): void {
   const minInteger = -2_147_483_648;
   const maxInteger = 2_147_483_647;
-  const parts = parseRuleParts(value.split(";").filter(Boolean).join(";"));
   for (const [key, part] of parts) {
     if (!GOOGLE_RULE_PARTS.has(key)) throw new Error("Unknown RRULE part: " + key);
     if (key === "COUNT" || key === "INTERVAL") {
@@ -1022,11 +1023,10 @@ function googleRuleParts(value: string): Map<string, string> {
   if (parts.has("INTERVAL") && Number(parts.get("INTERVAL")) <= 0) {
     parts.delete("INTERVAL");
   }
-  return parts;
 }
 
 /** Parse an RRULE or EXRULE line under Google's limits and normalizations. */
-function googleRule(line: string, expandSubDaily: boolean): RRule.Raw {
+function googleRule(line: string, subDailyForm?: "utc" | "floating"): RRule | RRule.Raw {
   const property = splitICalProperty(line);
   if (property == null) throw new Error("Invalid recurrence rule property");
   const rule = "RRULE:" + property.value.toUpperCase();
@@ -1036,21 +1036,15 @@ function googleRule(line: string, expandSubDaily: boolean): RRule.Raw {
   if (property.attributes.length > 1) {
     throw new Error("Unsupported Google recurrence property parameter: " + property.attributes[1]);
   }
-  const parsed = googleRuleParts(property.value);
+  const parsed = parseRuleParts(property.value.split(";").filter(Boolean).join(";"));
   const frequency = parsed.get("FREQ");
-  const subDaily = frequency === "HOURLY" || frequency === "MINUTELY" || frequency === "SECONDLY";
-  if (subDaily && !expandSubDaily) {
-    throw new Error("Unsupported Google recurrence frequency: " + frequency);
+  if (frequency === "HOURLY" || frequency === "MINUTELY" || frequency === "SECONDLY") {
+    if (!subDailyForm) throw new Error("Unsupported Google recurrence frequency: " + frequency);
+    // Google accepts EXRULE here. Only its original rule body uses the RFC grammar.
+    return validateRule("RRULE:" + property.value, subDailyForm);
   }
-  // Google has no expansion of its own to copy (see `Props.subDaily`), so
-  // the clock lists and BYYEARDAY select instances as RFC 5545 defines.
-  const seconds = parsed.get("BYSECOND")?.split(",").map(Number);
-  if (seconds?.includes(60)) {
-    // RFC 5545 allows second 60, a positive leap second, and reads it as 59
-    // where leap seconds are not kept (section 3.3.12). Google stops at 59.
-    if (!subDaily) throw new Error("Invalid BYSECOND");
-    parsed.set("BYSECOND", [...new Set(seconds.map((second) => Math.min(second, 59)))].join(","));
-  }
+  normalizeGoogleRule(parsed);
+  if (parsed.get("BYSECOND")?.split(",").map(Number).includes(60)) throw new Error("Invalid BYSECOND");
   const name = property.attributes[0].toUpperCase();
   const until = parsed.get("UNTIL");
   if (until?.includes("T")) {
@@ -1063,7 +1057,7 @@ function googleRule(line: string, expandSubDaily: boolean): RRule.Raw {
   for (const key of ["BYHOUR", "BYMINUTE", "BYSECOND"]) {
     // In a daily or longer rule, a scalar overrides the clock field and a
     // list uses the master's field.
-    if (!subDaily && parsed.get(key)?.includes(",")) parsed.delete(key);
+    if (parsed.get(key)?.includes(",")) parsed.delete(key);
   }
   if (frequency === "DAILY") {
     parsed.delete("BYSETPOS");
@@ -1071,7 +1065,7 @@ function googleRule(line: string, expandSubDaily: boolean): RRule.Raw {
   }
   if (frequency !== "YEARLY") {
     parsed.delete("BYWEEKNO");
-    if (!subDaily) parsed.delete("BYYEARDAY");
+    parsed.delete("BYYEARDAY");
   } else if (parsed.has("BYMONTHDAY") || parsed.has("BYYEARDAY")) {
     parsed.delete("BYWEEKNO");
   }

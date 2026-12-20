@@ -192,12 +192,18 @@ Deno.test("Google sub-daily rules agree with the line generator on seeded series
       timezone: zone,
       generationLimit,
     })).exp();
-    const recurrence = (await readGoogle(lines, {
+    const recurrence = await readGoogle(lines, {
       dtstart: { dateTime: instant.toString(), timeZone: zoneName },
       subDaily: "rfc5545",
-    })).exp();
+    });
+    // Keep the seed stream intact, including BYSETPOS without a selector.
+    if (parts.some((part) => part.startsWith("BYSETPOS=")) && parts.filter((part) => part.startsWith("BY")).length === 1) {
+      assertEquals(recurrence.asErr()?.message, "BYSETPOS requires another BY selector", lines[0]);
+      continue;
+    }
+    const series = recurrence.exp();
     const expected = read(() => generator.generateUpToDate(through).map(String));
-    const actual = read(() => recurrence.occurrences({ through, generationLimit }).map(String));
+    const actual = read(() => series.occurrences({ through, generationLimit }).map(String));
     assertEquals(actual, expected, `${zoneName} ${instant} ${lines[0]}`);
     if (!expected.startsWith("error:")) compared++;
   }
@@ -220,4 +226,38 @@ Deno.test("an hourly or finer rule on an all-day series stays unread", async () 
     const series = await readGoogle(lines, { dtstart: { date: "2026-01-01" }, subDaily: "rfc5545" });
     assertEquals(series.isErr, true, lines.join(" | "));
   }
+});
+
+Deno.test("opted-in Google rules validate the original RRULE and EXRULE bodies", async () => {
+  const options = { dtstart: { dateTime: "2026-03-08T09:00:00", timeZone: "UTC" }, subDaily: "rfc5545" } as const;
+  for (const body of [
+    "FREQ=HOURLY;COUNT=0",
+    "FREQ=HOURLY;INTERVAL=0",
+    "FREQ=HOURLY;BYDAY=1MO",
+    "FREQ=SECONDLY;BYWEEKNO=1",
+    "FREQ=MINUTELY;UNTIL=20260309",
+    "FREQ=HOURLY;BYMONTH=-1",
+    "FREQ=HOURLY;BYSETPOS=1",
+    "FREQ=MINUTELY;;COUNT=1",
+    "FREQ=HOURLY;UNTIL=20260309T090000",
+    "COUNT=0;freq=hourly",
+  ]) {
+    for (const property of ["RRULE", "EXRULE"]) {
+      const line = `${property}:${body}`;
+      assertEquals((await readGoogle(["RRULE:FREQ=DAILY;COUNT=2", line], options)).isErr, true, line);
+    }
+  }
+});
+
+Deno.test("Google validates UNTIL against the start and keeps ordinary rules in a mixed series", async () => {
+  const floating = await readGoogle(["DTSTART:20260308T090000", "RRULE:FREQ=HOURLY;UNTIL=20260308T100000"], {
+    subDaily: "rfc5545",
+  });
+  assertEquals(floating.exp().occurrences({ through }).map(String), ["2026-03-08T09:00:00", "2026-03-08T10:00:00"]);
+  const mixed = await google([
+    "RRULE:FREQ=DAILY;INTERVAL=0;COUNT=2",
+    "RRULE:FREQ=HOURLY;COUNT=3",
+    "EXRULE:FREQ=MINUTELY;INTERVAL=60;COUNT=2",
+  ], "2026-03-08T09:00:00", "UTC");
+  assertEquals(mixed, ["2026-03-08T11:00:00Z", "2026-03-09T09:00:00Z"]);
 });
