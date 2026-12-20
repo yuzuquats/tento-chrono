@@ -25,9 +25,30 @@ export function seekRulePeriod(
   }
 }
 
-/**
- * Utilities for Google Calendar-specific recurrence behavior
- */
+export function isPositiveSafeInteger(value: number): boolean {
+  return Number.isSafeInteger(value) && value > 0;
+}
+
+const isIdentity = YearMonthDay.Filter.isIdentity;
+
+/** Install a jump on the date iterator after it builds its actual filter.
+ * A counted jump consumes one slot per period. Custom periods, a shorter
+ * limit or a week aligned before DTSTART can break that correspondence. */
+export function seekDatePeriods(props: YearMonthDay.FilterProps, firstDay: YearMonthDay, count?: number): void {
+  const { step } = props;
+  const options = props.options ??= {};
+  if (count != null) {
+    if (options.periods != null || options.limit !== count || !isIdentity(options.filter)) return;
+    if (step.type !== "day" && step.type !== "week") return;
+    if (step.type === "week" && options.weekStart != null) return;
+    if (!isPositiveSafeInteger(step.value)) return;
+  }
+  options.periods = (start) => {
+    const { period, skipped } = seekRulePeriod(start, step, firstDay);
+    const remaining = count == null ? Number.MAX_SAFE_INTEGER : Math.max(0, count - skipped);
+    return YearMonthDay.ndsucc(period, step, remaining);
+  };
+}
 
 /**
  * Detects the recurrence pattern for COUNT logic handling

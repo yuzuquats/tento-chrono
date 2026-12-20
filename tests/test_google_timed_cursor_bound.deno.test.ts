@@ -214,6 +214,20 @@ Deno.test("an old counted Google series needs only the suffix budget", async () 
   assertThrows(() => cursor.generateUpToDate(first.addDays(30)), RecurrenceExpansionLimitError);
 });
 
+Deno.test("a filtered counted EXRULE keeps the inclusion on the same budgeted walk", async () => {
+  const series = (await readGoogle([
+    "RRULE:FREQ=DAILY;COUNT=100",
+    "EXRULE:FREQ=DAILY;BYDAY=MO;COUNT=1",
+  ], { dtstart: { dateTime: "2026-01-05T09:00:00Z", timeZone: "UTC" } })).exp();
+  const fromUtcDate = NaiveDate.parse("2026-01-19");
+  const through = NaiveDate.parse("2026-01-20");
+  const cursor = series.timedCursor({ fromUtcDate, generationLimit: 12 });
+  assertThrows(() => cursor.generateUpToDate(through), RecurrenceExpansionLimitError);
+  const full = series.timedCursor({ fromUtcDate });
+  assertEquals(full.generateUpToDate(through).map(String), ["2026-01-19T09:00:00Z", "2026-01-20T09:00:00Z"]);
+  assertEquals(full.startDateExcluded, true);
+});
+
 Deno.test("a surviving explicit date settles the late fallback without the prefix", async () => {
   // The master is excluded, but the 2000 date survives before Google's
   // ceiling, so a read after 2099 has no late fallback. Proving that
@@ -896,6 +910,36 @@ Deno.test("the hint gives way to a rule filter replaced before the walk first bu
     RRule.prototype.toFilterProps = original;
   }
 });
+
+// The rule can build a different period source after the cursor has checked
+// the window. All three sources still use the built-in identity filter.
+for (const [name, start, rule, options, expected] of [
+  ["custom periods", "20260105", "DAILY;COUNT=4", {
+    periods: (day: NaiveDate.MaybeValid) => NaiveDate.ndsucc(day, DateUnit.weeks(1), 4),
+  }, ["2026-01-19", "2026-01-26"]],
+  ["a shorter limit", "20260105", "DAILY;COUNT=40", { limit: 4 }, []],
+  ["a clipped first week", "20260106", "WEEKLY;COUNT=4", { weekStart: Weekday.MON },
+    ["2026-01-19", "2026-01-26", "2026-02-02"]],
+] as const) {
+  Deno.test(`a counted hint respects ${name} selected on first read`, async () => {
+    const raw = (await ICalendar.Raw.parse([`DTSTART:${start}T090000Z`, `RRULE:FREQ=${rule}`])).exp();
+    const at = raw.dtstart!.dates[0].asUtc();
+    const first = NaiveDate.parse("2026-01-19");
+    const open = (hint?: NaiveDate) =>
+      new GoogleEventGenerator(raw, at, undefined, RecurrenceComposition.GOOGLE, undefined, undefined, false, hint);
+    const full = open();
+    const bounded = open(first);
+    const build = raw.rrule!.toFilterProps.bind(raw.rrule!);
+    raw.rrule!.toFilterProps = (...args) => {
+      const props = build(...args);
+      return { ...props, options: { ...props.options, ...options } };
+    };
+    const dates = (cursor: GoogleEventGenerator) => cursor.generateUpToDate(NaiveDate.parse("2026-02-03"))
+      .filter(at => at.date.dse >= first.dse).map(at => String(at.date));
+    assertEquals(dates(full), [...expected]);
+    assertEquals(dates(bounded), [...expected]);
+  });
+}
 
 for (const jump of ["steps", "throws"] as const) {
   Deno.test(`the hint gives way to a replaced identity filter when the jump ${jump}`, async () => {

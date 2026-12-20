@@ -11,7 +11,8 @@ import {
   createExcludedDatesSet,
   detectCountPattern,
   processAllEvents,
-  seekRulePeriod,
+  isPositiveSafeInteger,
+  seekDatePeriods,
 } from "./rule-days.ts";
 import { ICalDateLine } from "./ical-date-line.ts";
 import { ICalendar } from "./ical.ts";
@@ -791,18 +792,6 @@ const RULE_OPTION_KEYS = [...SEEKABLE_RULE_OPTIONS, ...ORDERED_RULE_OPTIONS];
 // Fails to compile when the rule type gains an option this list lacks.
 const _everyRuleOptionListed: Record<Exclude<RuleOptionKey, typeof RULE_OPTION_KEYS[number]>, never> = {};
 
-/** Every seek gate reads options, bounds and transitions the walk may
- * never read, so a read that throws keeps the full walk rather than fail
- * where the walk would not. A read must not change the series: a getter
- * that edits it before throwing changes what the full walk returns. */
-function orFullWalk(seekable: () => boolean): boolean {
-  try {
-    return seekable();
-  } catch {
-    return false;
-  }
-}
-
 /** @internal Keep a composed cursor failed if a read partially advances it. */
 export function stickyRecurrenceRead<T>(read: (through: NaiveDate) => T): (through: NaiveDate) => T {
   let failure: { error: unknown } | undefined;
@@ -817,8 +806,8 @@ export function stickyRecurrenceRead<T>(read: (through: NaiveDate) => T): (throu
   };
 }
 
-/** @internal The seek's first rule day, or undefined to keep the full walk
- * when deciding it reads a field or does arithmetic that throws. */
+/** @internal A seek may read options or bounds the walk never needs.
+ * If that throws, keep the full walk. Reads must not mutate the series. */
 export function seekHint<T>(decide: () => Option<T>): T | undefined {
   try {
     return decide() ?? undefined;
@@ -830,28 +819,24 @@ export function seekHint<T>(decide: () => Option<T>): T | undefined {
 /** Whether the generator can skip whole periods and still reproduce the
  * suffix, including the number of COUNT slots left at the new period. */
 export function canSeekRulePeriods(raw: ICalendar.Raw): boolean {
-  return orFullWalk(() => rulePeriodsSeekable(raw));
+  return seekHint(() => rulePeriodsSeekable(raw)) ?? false;
 }
 
 /** The implementations the gate reasons about, held before a caller can
  * replace them on the prototype a rule inherits from. */
 const STANDARD_FILTER_PROPS = RRule.prototype.toFilterProps;
 const STANDARD_TIME_PARTS = RRule.prototype.hasTimeParts;
-/** Recognises the filter that keeps each period's own day, the only one
- * under which a counted rule fills one COUNT slot per period. */
-const IS_IDENTITY_FILTER = NaiveDate.Filter.isIdentity;
 /** The zone implementation the lookbehind is derived for: the resolver
  * places each wall time within the offsets its transitions list. */
-const STANDARD_ZONE = Object.getOwnPropertyNames(TimezoneRegion.prototype)
-  .map((name) => [name, Object.getOwnPropertyDescriptor(TimezoneRegion.prototype, name)!] as const);
+const STANDARD_ZONE = Object.entries(Object.getOwnPropertyDescriptors(TimezoneRegion.prototype));
 
 function rulePeriodsSeekable(raw: ICalendar.Raw): boolean {
   if (raw.rrule == null) return true;
   // The walk selects days with the filter the rule builds; the options say
   // what that filter does only when the rule builds it the standard way.
   if (raw.rrule.toFilterProps !== STANDARD_FILTER_PROPS) return false;
-  const rule = raw.rrule.inner;
-  const options = rule.options ?? {};
+  const { freq, options: supplied } = raw.rrule.inner;
+  const options = supplied ?? {};
   // A walk can copy the options, reading every enumerable one, listed or not.
   void { ...options };
   const values = RULE_OPTION_KEYS.map((key) => options[key]);
@@ -863,9 +848,9 @@ function rulePeriodsSeekable(raw: ICalendar.Raw): boolean {
     // Only the date generator carries the slots a skipped period used; the
     // wall-time generator restarts COUNT at the period it jumps to.
     const count = options.count;
-    return raw.dtstart != null && (rule.freq === "daily" || rule.freq === "weekly") &&
+    return raw.dtstart != null && (freq === "daily" || freq === "weekly") &&
       raw.rrule.hasTimeParts === STANDARD_TIME_PARTS && !shouldUseTimeParts(raw) &&
-      Number.isSafeInteger(count) && count > 0 && Number.isSafeInteger(interval) && interval > 0 &&
+      isPositiveSafeInteger(count) && isPositiveSafeInteger(interval) &&
       values.every((value, i) => {
         const key = RULE_OPTION_KEYS[i];
         return key === "count" || key === "interval" || key === "wkst" || value == null;
@@ -875,14 +860,14 @@ function rulePeriodsSeekable(raw: ICalendar.Raw): boolean {
   const boundedCalendar = options.calendar == null ||
     (maxShiftDays != null && maxShiftDays >= 0 && Number.isFinite(maxShiftDays));
   const stateless = values.slice(SEEKABLE_RULE_OPTIONS.length).every(value => value == null || value === false);
-  return boundedCalendar && stateless && (rule.freq === "daily" || rule.freq === "weekly" || rule.freq === "monthly" ||
-    (rule.freq === "yearly" && interval < 20_000));
+  return boundedCalendar && stateless && (freq === "daily" || freq === "weekly" || freq === "monthly" ||
+    (freq === "yearly" && interval < 20_000));
 }
 
 /** Whether every offset of the series stays under a day, the bound the
  * seek's lookbehind assumes; a custom timezone can exceed it. */
 export function canSeekZone(master: DateTime, zone: Option<TimezoneRegion>): boolean {
-  return orFullWalk(() => zoneSeekable(master, zone));
+  return seekHint(() => zoneSeekable(master, zone)) ?? false;
 }
 
 function zoneSeekable(master: DateTime, zone: Option<TimezoneRegion>): boolean {
@@ -1429,34 +1414,16 @@ export function* generateUntilExcl(
       props.options.onExhausted = () => { throw new RecurrenceExpansionLimitError(generationLimit); };
     }
   }
-  const count = inner.rrule.inner.options?.count;
-  // One period fills one COUNT slot only under the identity filter; the
-  // filter the walk receives decides, however the rule came to build it.
-  if (firstRuleDay != null && (count == null || IS_IDENTITY_FILTER(props.options?.filter))) {
-    props.options ??= {};
-    // The scan aligns weekly periods before calling periods. Its DTSTART
-    // bound and filters still use the original dates.
-    props.options.periods = (start) => {
-      const { period, skipped } = seekRulePeriod(start, props.step, firstRuleDay);
-      // Each skipped period consumed one slot before exclusions or DST
-      // conversion. Exhaustion stops this rule, leaving RDATE independent.
-      const remaining = count == null ? Number.MAX_SAFE_INTEGER : Math.max(0, count - skipped);
-      return YearMonthDay.ndsucc(period, props.step, remaining);
-    };
-  }
+  const count = inner.rrule.inner.options?.count ?? undefined;
+  if (firstRuleDay != null) seekDatePeriods(props, firstRuleDay, count);
   const rawGenerator = window == null
     ? generatorStartDate.rangeProps(props)
     : generatorStartDate.scanRangeProps(props, window);
 
-  // Detect COUNT pattern and use comprehensive post-processor
-  const pattern = detectCountPattern(inner, useGoogleCalendarBehavior);
-  const countLimit = inner.rrule?.inner.options?.count ?? undefined;
-
-  // Use comprehensive post-processor that handles ALL event emission logic
   yield* processAllEvents(
     rawGenerator,
-    pattern,
-    countLimit,
+    detectCountPattern(inner, useGoogleCalendarBehavior),
+    count,
     originalStartDate!,
     excl,
     inner,
@@ -1474,7 +1441,7 @@ export function plainDailyUtcRule(rrule: RRule, local: NaiveDateTime, through: N
   if (freq !== "daily") return;
   const { count, interval, wkst: _weekStart, ...selectors } = options ?? {};
   const step = interval ?? 1;
-  if (count == null || count <= 0 || !Number.isSafeInteger(count) || step <= 0 || !Number.isSafeInteger(step) ||
+  if (count == null || !isPositiveSafeInteger(count) || !isPositiveSafeInteger(step) ||
     Object.values(selectors).some((value) => value != null)) return;
   const start = local.date;
   const length = Math.min(count, Math.floor((through.dse - start.dse) / step) + 1);
