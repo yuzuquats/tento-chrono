@@ -20,7 +20,7 @@ import type { Duration } from "../units/duration.ts";
 import type { MsSinceEpoch } from "../units/units.ts";
 import { readAsciiDigitPair } from "../utils.ts";
 import { ContentLines } from "./content-lines.ts";
-import type { GoogleEvent } from "./google-event.ts";
+import { GoogleEvent, toRaw } from "./google-event.ts";
 import { type BoundStart, Recurrence, type RecurrenceStart } from "./core.ts";
 import { RecurrenceExpansionLimitError } from "./generation-limit.ts";
 import {
@@ -53,7 +53,7 @@ import {
 import { filterDateLineValues, parseRuleParts, RULE_NUMBER_PARTS, ruleNumbersInRange, validateRule } from "./rfc5545.ts";
 import { RRule, type RRuleLike } from "./rrule.ts";
 
-export { GoogleEvent, type GoogleEventTime } from "./google-event.ts";
+export { GoogleEvent };
 
 /** Two edits claim the same original occurrence of one Google series. */
 export class DuplicateGoogleInstanceEditError extends Error {
@@ -130,11 +130,11 @@ export class GoogleRecurrence extends Recurrence {
 
   /** Bind an event master using the same options and validation as `make`. */
   static async fromEvent(
-    event: GoogleEvent.Raw | GoogleEvent,
+    event: GoogleEvent,
     options: GoogleRecurrence.EventOptions = {},
   ): Promise<Result<GoogleRecurrence>> {
     try {
-      const { start, end, recurrence } = "toRaw" in event ? event.toRaw() : event;
+      const { start, end, recurrence } = toRaw(event);
       const lines = ContentLines.make(recurrence);
       if (lines.isErr) return lines.expeCast();
       return GoogleRecurrence.make({ ...options, lines: lines.exp(), dtstart: start, dtend: end });
@@ -1113,70 +1113,52 @@ function googleRule(line: string, subDailyForm?: "utc" | "floating"): RRule | RR
 
 /** Put Google's dialect objects and bounds on a rule read from its lines. */
 function googleRuleRaw(raw: ICalendar.Raw): ICalendar.Raw {
-  let rule = raw.rrule;
-  if (rule?.inner.options?.bynthday?.length) {
-    const frequency = rule.inner.freq;
-    if (frequency === "daily" || frequency === "weekly") {
-      const ordinalWeekdayPeriod: "year" | "month" = frequency === "daily" ? "year" : "month";
-      const options = { ...rule.inner.options, ordinalWeekdayPeriod };
-      rule = new RRule({ ...rule.inner, options }, rule.parameterOrder);
-      raw = new ICalendar.Raw({ ...raw.lines, rrule: rule }, raw.order);
-    }
-  }
-  if (rule?.inner.freq === "daily" || rule?.inner.freq === "weekly") {
-    const options = rule.inner.options;
-    const start = raw.dtstart?.dates[0]?.date;
-    if (start != null && options != null) {
-      const julianCalendar = googleUsesJulianCalendar(start) && options.bymonth?.[0] !== 13;
-      const calendar = rule.inner.freq === "daily" && options.bymonthday?.length
-        ? GOOGLE_NOMINAL_CALENDAR
-        : GOOGLE_CONTINUOUS_CALENDAR;
-      let adjusted: typeof options = julianCalendar ? { ...options, calendar } : options;
-      if (rule.inner.freq === "weekly") {
-        const interval = options.interval ?? 1;
-        const positions = options.bysetpos;
-        const positivePositions = positions != null && positions.length > 0 && positions.every((position) => position > 0);
-        if (positivePositions) adjusted = { ...adjusted, googlePositiveWeeklyPositions: true };
+  const rule = raw.rrule;
+  if (rule == null || rule.inner.options == null) return raw;
+  const { freq, options } = rule.inner;
+  const start = raw.dtstart?.dates[0]?.date;
+  let adjusted = options;
+  // Ranking and the month-13 search need the options accumulated so far.
+  // Rebuild the enclosing calendar only once, after all adjustments.
+  const adjustedRule = () => adjusted === options
+    ? rule
+    : new RRule({ ...rule.inner, options: adjusted }, rule.parameterOrder);
 
-        if (!options.byday?.length && !options.bynthday?.length) {
-          // The implicit weekday path steps by an integer number of days.
-          const days = interval * 7;
-          const wrappedDays = days >>> 0;
-          if (wrappedDays !== days) {
-            const anchor = julianCalendar ? googleDateToGregorian(start) : start;
-            adjusted = { ...adjusted, googleWeeklyCadence: { start: anchor, days: wrappedDays } };
-          } else if (options.bymonthday?.length) {
-            const weekday = (julianCalendar ? googleDateToGregorian(start) : start).dayOfWeek;
-            adjusted = { ...adjusted, byday: [weekday] };
-          }
-        } else if (!positivePositions && positions?.length && options.bymonth?.[0] !== 13) {
-          const rankedRule = julianCalendar ? new RRule({ ...rule.inner, options: adjusted }, rule.parameterOrder) : rule;
-          const end = googleWeeklyRankingEnd(rankedRule, start, julianCalendar);
-          if (end != null) {
-            adjusted = boundGoogleRuleEnd(adjusted, raw, end.dse < start.dse ? null : end);
-          }
+  if ((freq === "daily" || freq === "weekly") && options.bynthday?.length) {
+    adjusted = { ...adjusted, ordinalWeekdayPeriod: freq === "daily" ? "year" : "month" };
+  }
+  if (start != null && (freq === "daily" || freq === "weekly" || freq === "monthly" || freq === "yearly")) {
+    const julianCalendar = googleUsesJulianCalendar(start) && options.bymonth?.[0] !== 13;
+    if (julianCalendar) {
+      const nominal = freq === "monthly" || freq === "yearly" || (freq === "daily" && options.bymonthday?.length);
+      adjusted = { ...adjusted, calendar: nominal ? GOOGLE_NOMINAL_CALENDAR : GOOGLE_CONTINUOUS_CALENDAR };
+    }
+    if (freq === "weekly") {
+      const interval = options.interval ?? 1;
+      const positions = options.bysetpos;
+      const positivePositions = positions != null && positions.length > 0 && positions.every((position) => position > 0);
+      if (positivePositions) adjusted = { ...adjusted, googlePositiveWeeklyPositions: true };
+
+      if (!options.byday?.length && !options.bynthday?.length) {
+        // The implicit weekday path steps by an integer number of days.
+        const days = interval * 7;
+        const wrappedDays = days >>> 0;
+        if (wrappedDays !== days) {
+          const anchor = julianCalendar ? googleDateToGregorian(start) : start;
+          adjusted = { ...adjusted, googleWeeklyCadence: { start: anchor, days: wrappedDays } };
+        } else if (options.bymonthday?.length) {
+          const weekday = (julianCalendar ? googleDateToGregorian(start) : start).dayOfWeek;
+          adjusted = { ...adjusted, byday: [weekday] };
+        }
+      } else if (!positivePositions && positions?.length && options.bymonth?.[0] !== 13) {
+        const rankedRule = adjustedRule();
+        const end = googleWeeklyRankingEnd(rankedRule, start, julianCalendar);
+        if (end != null) {
+          adjusted = boundGoogleRuleEnd(adjusted, raw, end.dse < start.dse ? null : end);
         }
       }
-      if (adjusted !== options) {
-        rule = new RRule({ ...rule.inner, options: adjusted }, rule.parameterOrder);
-        raw = new ICalendar.Raw({ ...raw.lines, rrule: rule }, raw.order);
-      }
     }
-  }
-  if (rule?.inner.freq === "monthly" || rule?.inner.freq === "yearly") {
-    const start = raw.dtstart?.dates[0]?.date;
-    const options = rule.inner.options;
-    if (start != null && options != null && googleUsesJulianCalendar(start) &&
-      options.bymonth?.[0] !== 13) {
-      rule = new RRule({ ...rule.inner, options: { ...options, calendar: GOOGLE_NOMINAL_CALENDAR } }, rule.parameterOrder);
-      raw = new ICalendar.Raw({ ...raw.lines, rrule: rule }, raw.order);
-    }
-  }
-  if (rule?.inner.freq === "yearly") {
-    const options = rule.inner.options;
-    const start = raw.dtstart?.dates[0]?.date;
-    if (start != null && options != null) {
-      let adjusted = options;
+    if (freq === "yearly") {
       if (options.interval != null) {
         const rewind = googleYearlyOrdinalRewinds(start.yr, options.interval);
         if (rewind || googleUsesWrappedYearlyPeriods(start.yr, options.interval)) {
@@ -1186,22 +1168,13 @@ function googleRuleRaw(raw: ICalendar.Raw): ICalendar.Raw {
       if (options.bymonthday?.length && !options.bymonth?.length && !options.byyearday?.length) {
         adjusted = { ...adjusted, implicitYearlyMonth: start.month1 };
       }
-      if (adjusted !== options) {
-        rule = new RRule({ ...rule.inner, options: adjusted }, rule.parameterOrder);
-        raw = new ICalendar.Raw({ ...raw.lines, rrule: rule }, raw.order);
-      }
     }
   }
-  if (rule != null && rule.inner.options?.bymonth?.[0] === 13) {
-    const start = raw.dtstart?.dates[0]?.date;
-    const end = start?.month1 === 1
-      ? googleMonthThirteenEnd(rule, start)
-      : null;
-    const options = boundGoogleRuleEnd({ ...rule.inner.options, bymonth: [1] }, raw, end);
-    const rrule = new RRule({ ...rule.inner, options }, rule.parameterOrder);
-    return new ICalendar.Raw({ ...raw.lines, rrule }, raw.order);
+  if (options.bymonth?.[0] === 13) {
+    const end = start?.month1 === 1 ? googleMonthThirteenEnd(adjustedRule(), start) : null;
+    adjusted = boundGoogleRuleEnd({ ...adjusted, bymonth: [1] }, raw, end);
   }
-  return raw;
+  return adjusted === options ? raw : new ICalendar.Raw({ ...raw.lines, rrule: adjustedRule() }, raw.order);
 }
 
 /**

@@ -140,12 +140,12 @@ Deno.test("raw and typed Google masters share the same reader and capture before
     recurrence: ["RRULE:FREQ=WEEKLY;COUNT=4;INTERVAL=2;BYDAY=MO,FR", "EXDATE:20260306T170000Z"],
   };
   const rule = RRule.weekly({ interval: 2, count: 4, byDay: [Weekday.MON, Weekday.FRI] });
-  const typed = new GoogleEvent({
+  const typed: GoogleEvent = {
     start: { dateTime: naivedatetime(2026, 3, 2, 9), timeZone: raw.start.timeZone },
     end: { dateTime: naivedatetime(2026, 3, 2, 10), timeZone: raw.end.timeZone },
     recurrence: [rule, raw.recurrence[1]],
-  });
-  assertEquals(typed.toRaw(), { start: raw.start, end: raw.end, recurrence: raw.recurrence });
+  };
+  assertEquals(GoogleEvent.toRaw(typed), { start: raw.start, end: raw.end, recurrence: raw.recurrence });
   const fromRaw = GoogleEvent.fromRaw(raw).exp();
   const pending = [raw, typed, fromRaw].map((event) => GoogleRecurrence.fromEvent(event));
   raw.start.dateTime = "invalid";
@@ -158,6 +158,25 @@ Deno.test("raw and typed Google masters share the same reader and capture before
   }
 });
 
+Deno.test("Google event fields can mix raw timestamps, typed rules and original exceptions", async () => {
+  const master = {
+    start: { dateTime: "2026-01-05T09:00:00.123456789Z" },
+    end: { dateTime: naivedatetime(2026, 1, 5, 10).asUtc() },
+    recurrence: [RRule.daily({ count: 2 }), "EXDATE:20260106T090000Z"],
+    toRaw: () => { throw new Error("Unexpected call to a provider method"); },
+  };
+  const raw: GoogleEvent.Raw = GoogleEvent.toRaw(master);
+  assertEquals(raw, {
+    start: master.start,
+    end: { dateTime: "2026-01-05T10:00:00Z" },
+    recurrence: ["RRULE:FREQ=DAILY;COUNT=2", "EXDATE:20260106T090000Z"],
+  });
+  const invalid = await GoogleRecurrence.fromEvent(master);
+  assertEquals(invalid.expe().message, "Google recurring event duration must be a whole number of seconds");
+  const series = (await GoogleRecurrence.fromEvent({ start: master.start, recurrence: master.recurrence })).exp();
+  assertEquals(series.occurrences({ through }).map(String), ["2026-01-05T09:00:00Z"]);
+});
+
 Deno.test("Google event conversion preserves timestamp precision, date forms and original lines", async () => {
   const raw = {
     start: { dateTime: "2026-01-05T09:00:00.999600001-05:00", timeZone: "America/New_York" },
@@ -165,17 +184,21 @@ Deno.test("Google event conversion preserves timestamp precision, date forms and
     recurrence: ["RRULE:FREQ=DAILY;COUNT=2", "EXRULE:FREQ=WEEKLY;COUNT=1", "RDATE:20260109T140000Z"],
   };
   const event = GoogleEvent.fromRaw(raw).exp();
-  assertEquals(event.toRaw(), raw);
+  assertEquals(GoogleEvent.toRaw(event), raw);
   if (!("dateTime" in event.start)) throw new Error("Expected an instant");
   assertEquals(event.start.dateTime instanceof DateTime, true);
   assertEquals(String(event.start.dateTime), "2026-01-05T09:00:00.999-05:00");
+  assertEquals(GoogleEvent.toRaw({ ...event, start: { ...event.start } }), raw);
+  const edited = { ...event, start: { ...event.start, dateTime: naivedatetime(2026, 1, 6, 9) } };
+  assertEquals(GoogleEvent.toRaw(edited), { ...raw, start: { dateTime: "2026-01-06T09:00:00", timeZone: "America/New_York" } });
+  assertEquals(GoogleEvent.toRaw({ ...event, recurrence: [RRule.daily()] }).start, raw.start);
   const mismatch = { ...raw, end: { dateTime: "2026-01-05T09:30:00-05:00" } };
   for (const input of [mismatch, GoogleEvent.fromRaw(mismatch).exp()]) {
     assertEquals((await GoogleRecurrence.fromEvent(input)).expe().message, "Google recurring event duration must be a whole number of seconds");
     assertEquals((await GoogleRecurrence.fromEvent(input, { startMode: "stored" })).isOk, true);
   }
-  const allDay = new GoogleEvent({ start: { date: naivedate(2026, 1, 5) }, recurrence: [RRule.daily({ count: 2 })] });
-  assertEquals(allDay.toRaw(), { start: { date: "2026-01-05" }, recurrence: ["RRULE:FREQ=DAILY;COUNT=2"] });
+  const allDay: GoogleEvent = { start: { date: naivedate(2026, 1, 5) }, recurrence: [RRule.daily({ count: 2 })] };
+  assertEquals(GoogleEvent.toRaw(allDay), { start: { date: "2026-01-05" }, recurrence: ["RRULE:FREQ=DAILY;COUNT=2"] });
   assertEquals((await GoogleRecurrence.fromEvent(allDay)).exp().occurrences({ through }).map(String), ["2026-01-05", "2026-01-06"]);
   assertEquals(GoogleEvent.fromRaw({ ...raw, start: { dateTime: "invalid" } }).isErr, true);
 });
@@ -183,8 +206,8 @@ Deno.test("Google event conversion preserves timestamp precision, date forms and
 Deno.test("constructing a Google event never opts into sub-daily expansion or bypasses validation", async () => {
   const start = { dateTime: naivedatetime(2026, 1, 5, 9).asUtc() };
   const extension = { subDaily: "rfc5545" } as const;
-  const hourly = new GoogleEvent({ start, recurrence: [RRule.hourly({ count: 2 })] });
-  for (const event of [hourly, hourly.toRaw()]) {
+  const hourly: GoogleEvent = { start, recurrence: [RRule.hourly({ count: 2 })] };
+  for (const event of [hourly, GoogleEvent.toRaw(hourly)]) {
     assertEquals((await GoogleRecurrence.fromEvent(event)).isErr, true);
     const series = (await GoogleRecurrence.fromEvent(event, extension)).exp();
     assertEquals(series.occurrences({ through }).map(String), ["2026-01-05T09:00:00Z", "2026-01-05T10:00:00Z"]);
@@ -193,11 +216,11 @@ Deno.test("constructing a Google event never opts into sub-daily expansion or by
     RRule.hourly({ count: 0 }), RRule.minutely({ interval: 0 }), RRule.hourly({ byDay: [Weekday.MON.nth(1)] }),
     RRule.secondly({ byWeekNo: [1] }), RRule.hourly({ until: naivedate(2026, 1, 6) }),
   ]) {
-    const event = new GoogleEvent({ start, recurrence: [rule] });
+    const event: GoogleEvent = { start, recurrence: [rule] };
     assertEquals((await GoogleRecurrence.fromEvent(event, extension)).isErr, true, String(rule));
-    assertEquals((await GoogleRecurrence.fromEvent(event.toRaw(), extension)).isErr, true, String(rule));
+    assertEquals((await GoogleRecurrence.fromEvent(GoogleEvent.toRaw(event), extension)).isErr, true, String(rule));
   }
-  const allDay = new GoogleEvent({ start: { date: naivedate(2026, 1, 5) }, recurrence: hourly.recurrence });
+  const allDay: GoogleEvent = { start: { date: naivedate(2026, 1, 5) }, recurrence: hourly.recurrence };
   assertEquals((await GoogleRecurrence.fromEvent(allDay, extension)).isErr, true);
 });
 

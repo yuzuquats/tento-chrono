@@ -97,26 +97,29 @@ includes it once.
 ## Compatibility readers
 
 A Google Calendar master supplies `start`, `recurrence` and optionally `end`.
-Pass a raw event directly or build one from Chrono values.
+Pass a raw event directly or mix strings and Chrono values in a plain object.
 
 ```ts
 import { naivedatetime, RRule, Weekday } from "@tento/chrono";
 import { GoogleEvent, GoogleRecurrence } from "@tento/chrono/recurrence/google";
 
 const series = (await GoogleRecurrence.fromEvent(master)).exp();
-const event = new GoogleEvent({
+const event: GoogleEvent = {
   start: { dateTime: naivedatetime(2026, 1, 5, 9), timeZone: "Europe/Paris" },
   recurrence: [RRule.weekly({ byDay: [Weekday.MON, Weekday.FRI] }), "EXDATE:20260109T080000Z"],
-});
+};
 const meetings = (await GoogleRecurrence.fromEvent(event)).exp();
 ```
 
 `GoogleEvent.fromRaw(master)` returns a `Result`. It converts dates to
 `NaiveDate`, local clocks to `NaiveDateTime` and offset timestamps to
 `DateTime`. It keeps every recurrence line in order so Google can validate
-the original spelling when binding. `event.toRaw()` writes the three event
-fields and preserves the original timestamps even beyond millisecond
-precision. Use `GoogleRecurrence.make` for already unfolded `ContentLines`.
+the original spelling when binding.
+
+`GoogleEvent.toRaw(event)` writes `start`, optional `end` and `recurrence`.
+It preserves the original timestamp spelling, including digits beyond
+milliseconds, until you replace the clock. Use `GoogleRecurrence.make` for
+already unfolded `ContentLines`.
 
 `RRule.yearly`, `monthly`, `weekly`, `daily`, `hourly`, `minutely` and
 `secondly` accept `RRule.Options`. Use `Weekday.MON.nth(2)` for the second

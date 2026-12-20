@@ -76,8 +76,8 @@ periods for eligible series.
 ### Google Calendar events
 
 Pass an event master directly to `GoogleRecurrence.fromEvent`. The reader
-uses `start`, `recurrence` and an optional `end` for duration checks. To
-build the same event with Chrono values, use `GoogleEvent` and `RRule`.
+uses `start`, `recurrence` and an optional `end` for duration checks. The
+`GoogleEvent` interface lets a plain object mix strings and Chrono values.
 
 ```ts
 import { assertEquals } from "@std/assert";
@@ -89,11 +89,11 @@ const master = {
   recurrence: ["RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR"],
 };
 const series = (await GoogleRecurrence.fromEvent(master)).exp();
-const event = new GoogleEvent({
+const event: GoogleEvent = {
   start: { dateTime: naivedatetime(2026, 1, 5, 9), timeZone: "UTC" },
   recurrence: [RRule.weekly({ interval: 2, byDay: [Weekday.MON, Weekday.FRI] })],
-});
-assertEquals(event.toRaw(), master);
+};
+assertEquals(GoogleEvent.toRaw(event), master);
 const typed = (await GoogleRecurrence.fromEvent(event)).exp();
 const query = { through: naivedate(2026, 1, 19), generationLimit: 100 };
 assertEquals(typed.occurrences(query), series.occurrences(query));

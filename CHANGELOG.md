@@ -2,9 +2,11 @@
 
 ## Construct recurrence rules and read Google events directly
 
-`GoogleRecurrence.fromEvent` takes a Google event master or a `GoogleEvent`
-built with Chrono values. `RRule` now has constructors for all seven
-frequencies. Existing `GoogleRecurrence.make` callers can keep passing lines.
+`GoogleRecurrence.fromEvent` accepts plain objects that mix Google Calendar
+strings with Chrono dates, times and rules. `GoogleEvent.fromRaw` and
+`GoogleEvent.toRaw` convert the recurrence fields in either direction.
+`RRule` now has constructors for all seven frequencies. Existing
+`GoogleRecurrence.make` callers can keep passing lines.
 The optional `subDaily: "rfc5545"` extension validates timed sub-daily rule
 bodies strictly, including exclusion rules. An invalid `COUNT=0` returns an
 error instead of creating an unbounded sub-daily rule.
