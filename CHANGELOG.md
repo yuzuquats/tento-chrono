@@ -1,5 +1,17 @@
 # Changelog
 
+## Construct recurrence rules and read Google events directly
+
+`GoogleRecurrence.fromEvent` takes a Google event master or a `GoogleEvent`
+built with Chrono values. `RRule` now has constructors for all seven
+frequencies. Existing `GoogleRecurrence.make` callers can keep passing lines.
+The optional `subDaily: "rfc5545"` extension validates timed sub-daily rule
+bodies strictly, including exclusion rules. An invalid `COUNT=0` returns an
+error instead of creating an unbounded sub-daily rule.
+
+`calendarInstances` reports conflicting original slots as
+`DuplicateGoogleInstanceEditError` and distinguishes submillisecond edits.
+
 ## Recurrence readers replace the series
 
 Each iCalendar dialect is read by its own class, from its own package entry.

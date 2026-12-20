@@ -19,7 +19,8 @@ import { Utc } from "../timezone.ts";
 import type { Duration } from "../units/duration.ts";
 import type { MsSinceEpoch } from "../units/units.ts";
 import { readAsciiDigitPair } from "../utils.ts";
-import type { ContentLines } from "./content-lines.ts";
+import { ContentLines } from "./content-lines.ts";
+import type { GoogleEvent } from "./google-event.ts";
 import { type BoundStart, Recurrence, type RecurrenceStart } from "./core.ts";
 import { RecurrenceExpansionLimitError } from "./generation-limit.ts";
 import {
@@ -51,6 +52,16 @@ import {
 } from "./recurrence.ts";
 import { filterDateLineValues, parseRuleParts, RULE_NUMBER_PARTS, ruleNumbersInRange, validateRule } from "./rfc5545.ts";
 import { RRule, type RRuleLike } from "./rrule.ts";
+
+export { GoogleEvent, type GoogleEventTime } from "./google-event.ts";
+
+/** Two edits claim the same original occurrence of one Google series. */
+export class DuplicateGoogleInstanceEditError extends Error {
+  constructor(readonly originalStartTime: RecurrenceStart) {
+    super("Duplicate Google instance edit slot");
+    this.name = "DuplicateGoogleInstanceEditError";
+  }
+}
 
 /** A recorded Google exception, keyed by the provider's originalStartTime field. */
 export type GoogleCalendarInstanceEdit =
@@ -115,6 +126,21 @@ export class GoogleRecurrence extends Recurrence {
     private readonly exclusionRules: readonly ICalendar.Raw[],
   ) {
     super();
+  }
+
+  /** Bind an event master using the same options and validation as `make`. */
+  static async fromEvent(
+    event: GoogleEvent.Raw | GoogleEvent,
+    options: GoogleRecurrence.EventOptions = {},
+  ): Promise<Result<GoogleRecurrence>> {
+    try {
+      const { start, end, recurrence } = "toRaw" in event ? event.toRaw() : event;
+      const lines = ContentLines.make(recurrence);
+      if (lines.isErr) return lines.expeCast();
+      return GoogleRecurrence.make({ ...options, lines: lines.exp(), dtstart: start, dtend: end });
+    } catch (error) {
+      return err(error instanceof Error ? error : new Error(String(error)));
+    }
   }
 
   /**
@@ -319,20 +345,30 @@ export class GoogleRecurrence extends Recurrence {
       if ("dateTime" in value && !allDay) return readTimestamp(value.dateTime);
       throw new Error("Google instance edit must match the series date or time form");
     };
-    const slots = new Set<number>();
-    const replacements: { slot: number; start: NaiveDate | DateTime<Utc> }[] = [];
+    const slots = new Set<number | string>();
+    const replacements: { slot: number; fraction: string; start: NaiveDate | DateTime<Utc> }[] = [];
     for (const edit of edits) {
-      const original = readInstance(edit.originalStartTime);
+      const { originalStartTime } = edit;
+      // DateTime rounds to milliseconds. Split off finer digits before parsing
+      // so an edit at :59.9996 cannot claim a generated start at :00.
+      let fraction = "";
+      const original = "dateTime" in originalStartTime && !allDay
+        ? readTimestamp(originalStartTime.dateTime.replace(/(\.\d{3})(\d+)/, (_, millis, rest) => {
+          fraction = rest.replace(/0+$/, "");
+          return millis;
+        }))
+        : readInstance(originalStartTime);
       const slot = original instanceof DateTime ? original.mse : original.dse;
-      if (slots.has(slot)) throw new Error("Duplicate Google instance edit slot");
-      slots.add(slot);
+      const key = fraction ? `${slot}.${fraction}` : slot;
+      if (slots.has(key)) throw new DuplicateGoogleInstanceEditError(originalStartTime);
+      slots.add(key);
       if (edit.status === "cancelled") continue;
       const start = readInstance(edit.start);
       const end = readInstance(edit.end);
       const startMse = start instanceof DateTime ? start.mse : midnight(start);
       const endMse = end instanceof DateTime ? end.mse : midnight(end);
       if (endMse < startMse) throw new RangeError("Google instance edit end precedes start");
-      if (overlaps(startMse, endMse)) replacements.push({ slot, start });
+      if (overlaps(startMse, endMse)) replacements.push({ slot, fraction, start });
     }
 
     const through = upper.ndt.date.addDays(allDay ? 1 : 0);
@@ -389,7 +425,7 @@ export class GoogleRecurrence extends Recurrence {
       }
     }
     // The endpoint appends exceptions in original-slot order.
-    replacements.sort((a, b) => a.slot - b.slot);
+    replacements.sort((a, b) => a.slot - b.slot || a.fraction.localeCompare(b.fraction));
     for (const { start } of replacements) starts.push(start);
     return starts;
   }
@@ -842,12 +878,15 @@ export class GoogleRecurrence extends Recurrence {
 
 export namespace GoogleRecurrence {
   /** A Google event's recurrence lines and the event fields that bind them. */
-  export interface Props {
+  export interface Props extends EventOptions {
     lines: ContentLines;
     /** The event's start, as the Calendar API returns it; conflicts with a written DTSTART. */
     dtstart?: RecurrenceStart;
     /** The event's end, used to check a submitted fractional duration. */
     dtend?: RecurrenceStart;
+  }
+  /** Reader policy is separate from the event payload. */
+  export interface EventOptions {
     /**
      * `"submitted"` (the default) normalizes the start as the Calendar API
      * does when it accepts an event: whole seconds, and an offset start moved

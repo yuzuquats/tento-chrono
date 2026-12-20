@@ -73,6 +73,41 @@ expansion. For independent queries, use `occurrences()` with a budget.
 Google event cursors also accept a lower date bound and can skip old
 periods for eligible series.
 
+### Google Calendar events
+
+Pass an event master directly to `GoogleRecurrence.fromEvent`. The reader
+uses `start`, `recurrence` and an optional `end` for duration checks. To
+build the same event with Chrono values, use `GoogleEvent` and `RRule`.
+
+```ts
+import { assertEquals } from "@std/assert";
+import { naivedate, naivedatetime, RRule, Weekday } from "@tento/chrono";
+import { GoogleEvent, GoogleRecurrence } from "@tento/chrono/recurrence/google";
+
+const master = {
+  start: { dateTime: "2026-01-05T09:00:00", timeZone: "UTC" },
+  recurrence: ["RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR"],
+};
+const series = (await GoogleRecurrence.fromEvent(master)).exp();
+const event = new GoogleEvent({
+  start: { dateTime: naivedatetime(2026, 1, 5, 9), timeZone: "UTC" },
+  recurrence: [RRule.weekly({ interval: 2, byDay: [Weekday.MON, Weekday.FRI] })],
+});
+assertEquals(event.toRaw(), master);
+const typed = (await GoogleRecurrence.fromEvent(event)).exp();
+const query = { through: naivedate(2026, 1, 19), generationLimit: 100 };
+assertEquals(typed.occurrences(query), series.occurrences(query));
+assertEquals(series.occurrences(query).map(String), [
+  "2026-01-05T09:00:00Z", "2026-01-09T09:00:00Z", "2026-01-19T09:00:00Z",
+]);
+```
+
+`GoogleEvent.fromRaw(master).exp()` converts the event times to Chrono values
+and keeps the original recurrence lines. Use `{ date: naivedate(2026, 1, 5) }`
+for an all-day start. For an imported timed series with hourly, minutely or
+secondly rules, pass `{ subDaily: "rfc5545" }` as the second argument to
+`fromEvent`. The default Google reader rejects these frequencies.
+
 ### Timezones
 
 A `TimezoneRegion` holds an IANA zone's offset transitions. By default they

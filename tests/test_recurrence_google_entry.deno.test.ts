@@ -1,7 +1,7 @@
 // The Google entry, `@tento/chrono/recurrence/google` (chrono/recurrence/google.ts):
 // its documented signatures and the capture contract of `GoogleRecurrence.make`.
-import { assertEquals, assertThrows } from "@std/assert";
-import type { DateTime } from "../chrono/datetime.ts";
+import { assertEquals, assertRejects, assertThrows } from "@std/assert";
+import { DateTime, naivedate, naivedatetime, RRule, Weekday } from "@tento/chrono";
 import { NaiveDate } from "../chrono/naive-date.ts";
 import type { Result } from "../chrono/result.ts";
 import { TimezoneRegion } from "../chrono/timezone-region.ts";
@@ -9,7 +9,12 @@ import type { Utc } from "../chrono/timezone.ts";
 import { Duration } from "../chrono/units/duration.ts";
 import { ContentLines, Recurrence } from "../chrono/recurrence/core.ts";
 import { RecurrenceExpansionLimitError } from "../chrono/recurrence/generation-limit.ts";
-import { type GoogleCalendarInstanceEdit, GoogleRecurrence } from "../chrono/recurrence/google.ts";
+import {
+  DuplicateGoogleInstanceEditError,
+  type GoogleCalendarInstanceEdit,
+  GoogleEvent,
+  GoogleRecurrence,
+} from "@tento/chrono/recurrence/google";
 import type { RecurrenceStart } from "../chrono/recurrence/core.ts";
 
 const through = NaiveDate.parse("2026-12-31");
@@ -125,4 +130,112 @@ Deno.test("GoogleRecurrence.make captures its inputs before its first await", as
       "2026-03-20T09:00:00Z",
     ]);
   }
+});
+
+Deno.test("raw and typed Google masters share the same reader and capture before suspension", async () => {
+  const raw = {
+    id: "master",
+    start: { dateTime: "2026-03-02T09:00:00", timeZone: "America/Los_Angeles" },
+    end: { dateTime: "2026-03-02T10:00:00", timeZone: "America/Los_Angeles" },
+    recurrence: ["RRULE:FREQ=WEEKLY;COUNT=4;INTERVAL=2;BYDAY=MO,FR", "EXDATE:20260306T170000Z"],
+  };
+  const rule = RRule.weekly({ interval: 2, count: 4, byDay: [Weekday.MON, Weekday.FRI] });
+  const typed = new GoogleEvent({
+    start: { dateTime: naivedatetime(2026, 3, 2, 9), timeZone: raw.start.timeZone },
+    end: { dateTime: naivedatetime(2026, 3, 2, 10), timeZone: raw.end.timeZone },
+    recurrence: [rule, raw.recurrence[1]],
+  });
+  assertEquals(typed.toRaw(), { start: raw.start, end: raw.end, recurrence: raw.recurrence });
+  const fromRaw = GoogleEvent.fromRaw(raw).exp();
+  const pending = [raw, typed, fromRaw].map((event) => GoogleRecurrence.fromEvent(event));
+  raw.start.dateTime = "invalid";
+  raw.recurrence.length = 0;
+  rule.inner.options!.count = 1;
+  for (const made of await Promise.all(pending)) {
+    assertEquals(made.exp().occurrences({ through }).map(String), [
+      "2026-03-02T17:00:00Z", "2026-03-16T16:00:00Z", "2026-03-20T16:00:00Z",
+    ]);
+  }
+});
+
+Deno.test("Google event conversion preserves timestamp precision, date forms and original lines", async () => {
+  const raw = {
+    start: { dateTime: "2026-01-05T09:00:00.999600001-05:00", timeZone: "America/New_York" },
+    end: { dateTime: "2026-01-05T09:30:00.999-05:00" },
+    recurrence: ["RRULE:FREQ=DAILY;COUNT=2", "EXRULE:FREQ=WEEKLY;COUNT=1", "RDATE:20260109T140000Z"],
+  };
+  const event = GoogleEvent.fromRaw(raw).exp();
+  assertEquals(event.toRaw(), raw);
+  if (!("dateTime" in event.start)) throw new Error("Expected an instant");
+  assertEquals(event.start.dateTime instanceof DateTime, true);
+  assertEquals(String(event.start.dateTime), "2026-01-05T09:00:00.999-05:00");
+  const mismatch = { ...raw, end: { dateTime: "2026-01-05T09:30:00-05:00" } };
+  for (const input of [mismatch, GoogleEvent.fromRaw(mismatch).exp()]) {
+    assertEquals((await GoogleRecurrence.fromEvent(input)).expe().message, "Google recurring event duration must be a whole number of seconds");
+    assertEquals((await GoogleRecurrence.fromEvent(input, { startMode: "stored" })).isOk, true);
+  }
+  const allDay = new GoogleEvent({ start: { date: naivedate(2026, 1, 5) }, recurrence: [RRule.daily({ count: 2 })] });
+  assertEquals(allDay.toRaw(), { start: { date: "2026-01-05" }, recurrence: ["RRULE:FREQ=DAILY;COUNT=2"] });
+  assertEquals((await GoogleRecurrence.fromEvent(allDay)).exp().occurrences({ through }).map(String), ["2026-01-05", "2026-01-06"]);
+  assertEquals(GoogleEvent.fromRaw({ ...raw, start: { dateTime: "invalid" } }).isErr, true);
+});
+
+Deno.test("constructing a Google event never opts into sub-daily expansion or bypasses validation", async () => {
+  const start = { dateTime: naivedatetime(2026, 1, 5, 9).asUtc() };
+  const extension = { subDaily: "rfc5545" } as const;
+  const hourly = new GoogleEvent({ start, recurrence: [RRule.hourly({ count: 2 })] });
+  for (const event of [hourly, hourly.toRaw()]) {
+    assertEquals((await GoogleRecurrence.fromEvent(event)).isErr, true);
+    const series = (await GoogleRecurrence.fromEvent(event, extension)).exp();
+    assertEquals(series.occurrences({ through }).map(String), ["2026-01-05T09:00:00Z", "2026-01-05T10:00:00Z"]);
+  }
+  for (const rule of [
+    RRule.hourly({ count: 0 }), RRule.minutely({ interval: 0 }), RRule.hourly({ byDay: [Weekday.MON.nth(1)] }),
+    RRule.secondly({ byWeekNo: [1] }), RRule.hourly({ until: naivedate(2026, 1, 6) }),
+  ]) {
+    const event = new GoogleEvent({ start, recurrence: [rule] });
+    assertEquals((await GoogleRecurrence.fromEvent(event, extension)).isErr, true, String(rule));
+    assertEquals((await GoogleRecurrence.fromEvent(event.toRaw(), extension)).isErr, true, String(rule));
+  }
+  const allDay = new GoogleEvent({ start: { date: naivedate(2026, 1, 5) }, recurrence: hourly.recurrence });
+  assertEquals((await GoogleRecurrence.fromEvent(allDay, extension)).isErr, true);
+});
+
+Deno.test("Google edits conflict by exact original instant, including equivalent offset spellings", async () => {
+  const series = (await GoogleRecurrence.fromEvent({
+    start: { dateTime: "2026-01-05T09:00:00Z" }, recurrence: ["RRULE:FREQ=DAILY;COUNT=1"],
+  })).exp();
+  const query = {
+    timeMin: "2026-01-05T00:00:00Z", timeMax: "2026-01-06T00:00:00Z", duration: Duration.Time.from({ mins: 30 }),
+  };
+  const originalStartTime = { dateTime: "2026-01-05T04:00:00-05:00" };
+  const conflict = await assertRejects(() => series.calendarInstances({ ...query, edits: [
+    { originalStartTime: { dateTime: "2026-01-05T09:00:00Z" }, status: "cancelled" },
+    { originalStartTime, start: { dateTime: "2026-01-05T10:00:00Z" }, end: { dateTime: "2026-01-05T11:00:00Z" } },
+  ] }), DuplicateGoogleInstanceEditError, "Duplicate Google instance edit slot");
+  assertEquals(conflict.originalStartTime, originalStartTime);
+  const starts = await series.calendarInstances({ ...query, edits: [
+    { originalStartTime: { dateTime: "2026-01-05T08:59:59.9996Z" }, status: "cancelled" },
+    { originalStartTime: { dateTime: "2026-01-05T08:59:59.9997Z" }, status: "cancelled" },
+  ] });
+  assertEquals(starts.map(String), ["2026-01-05T09:00:00Z"]);
+});
+
+Deno.test("Google orders moves by original fractional slot and rejects equivalent fractions", async () => {
+  const series = (await GoogleRecurrence.fromEvent({
+    start: { dateTime: "2026-01-05T09:00:00Z" }, recurrence: ["RRULE:FREQ=DAILY;COUNT=1"],
+  })).exp();
+  const move = (fraction: string, hour: number) => ({
+    originalStartTime: { dateTime: `2026-01-05T09:00:00.${fraction}Z` },
+    start: { dateTime: `2026-01-05T${hour}:00:00Z` },
+    end: { dateTime: `2026-01-05T${hour}:30:00Z` },
+  });
+  const query = {
+    timeMin: "2026-01-05T10:00:00Z", timeMax: "2026-01-06T00:00:00Z", duration: Duration.Time.from({ mins: 30 }),
+  };
+  const starts = await series.calendarInstances({ ...query, edits: [move("1234567", 11), move("123456", 12)] });
+  assertEquals(starts.map(String), ["2026-01-05T12:00:00Z", "2026-01-05T11:00:00Z"]);
+  await assertRejects(() => series.calendarInstances({
+    ...query, edits: [move("123456000", 12), move("123456", 11)],
+  }), DuplicateGoogleInstanceEditError);
 });

@@ -96,25 +96,45 @@ includes it once.
 
 ## Compatibility readers
 
-Choose the reader at the import boundary. A Google Calendar event master
-supplies the recurrence lines and start separately.
+A Google Calendar master supplies `start`, `recurrence` and optionally `end`.
+Pass a raw event directly or build one from Chrono values.
 
 ```ts
-import { ContentLines } from "@tento/chrono/recurrence";
-import { GoogleRecurrence } from "@tento/chrono/recurrence/google";
+import { naivedatetime, RRule, Weekday } from "@tento/chrono";
+import { GoogleEvent, GoogleRecurrence } from "@tento/chrono/recurrence/google";
 
-const series = (await GoogleRecurrence.make({
-  lines: ContentLines.make(master.recurrence).exp(),
-  dtstart: master.start,
-})).exp();
+const series = (await GoogleRecurrence.fromEvent(master)).exp();
+const event = new GoogleEvent({
+  start: { dateTime: naivedatetime(2026, 1, 5, 9), timeZone: "Europe/Paris" },
+  recurrence: [RRule.weekly({ byDay: [Weekday.MON, Weekday.FRI] }), "EXDATE:20260109T080000Z"],
+});
+const meetings = (await GoogleRecurrence.fromEvent(event)).exp();
 ```
 
-Google uses the master’s clock time for date-level rules and rejects
-subdaily frequencies. Google accepts up to nine fractional digits in
-recurring event timestamps. When replaying a submitted event, pass its
-`end` as `dtend` to check that the start and end have matching
-millisecond remainders after truncation to milliseconds. Google stores
-accepted timestamps at whole-second precision and expands from that clock.
+`GoogleEvent.fromRaw(master)` returns a `Result`. It converts dates to
+`NaiveDate`, local clocks to `NaiveDateTime` and offset timestamps to
+`DateTime`. It keeps every recurrence line in order so Google can validate
+the original spelling when binding. `event.toRaw()` writes the three event
+fields and preserves the original timestamps even beyond millisecond
+precision. Use `GoogleRecurrence.make` for already unfolded `ContentLines`.
+
+`RRule.yearly`, `monthly`, `weekly`, `daily`, `hourly`, `minutely` and
+`secondly` accept `RRule.Options`. Use `Weekday.MON.nth(2)` for the second
+Monday. The reader checks each rule against its start and dialect.
+
+The default Google reader rejects sub-daily rules. For imported timed events,
+`GoogleRecurrence.fromEvent(event, { subDaily: "rfc5545" })` checks each
+hourly, minutely or secondly rule body with the strict RFC validator.
+Google supports `EXRULE` alongside `RRULE`. The RFC reader rejects `EXRULE`.
+Ordinary Google rules keep their own normalization in mixed series. All-day
+series reject sub-daily rules in both modes.
+
+Google accepts up to nine fractional digits in submitted timestamps.
+`fromEvent` forwards the optional end as `dtend` to check that start and end
+have matching millisecond remainders after truncation. Submitted starts
+expand at whole seconds. Pass `{ startMode: "stored" }` for persisted starts.
+`calendarInstances` throws `DuplicateGoogleInstanceEditError` if two edits
+identify one original slot. Resolve competing revisions before the query.
 
 Choose the cursor that matches the Google master. Both bounds are inclusive.
 
@@ -1366,7 +1386,7 @@ const raw = (await ICalendar.Raw.parse(lines)).exp();
 const same = new GoogleEventGenerator(raw, start, await raw.timezone(), RecurrenceComposition.GOOGLE);
 ```
 
-Use `GoogleRecurrence.make` from `@tento/chrono/recurrence/google` to bind
+Use `GoogleRecurrence.fromEvent` from `@tento/chrono/recurrence/google` to bind
 new Google Calendar API events. The deprecated `fromLines` retains the
 older expansion semantics. For example:
 
